@@ -1,0 +1,27 @@
+---
+const { total = 24, active = 0 } = Astro.props;
+---
+
+<div class="ticks" aria-hidden="true">
+  {Array.from({ length: total }, (_, i) => (
+    <i class:list={[i < active && 'on']}></i>
+  ))}
+</div>
+<style>
+  .ticks {
+    display: flex;
+    gap: 4px;
+  }
+  .ticks i {
+    flex: 1;
+    height: 4px;
+    background: var(--line);
+    border-radius: 999px;
+  }
+  .ticks i.on {
+    background: var(--signal);
+  }
+  :global(.dark) .ticks i:not(.on) {
+    background: var(--iron-line);
+  }
+</style>

@@ -1,0 +1,17 @@
+[Unit]
+Description=Boji Daily SQLite Online Backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=boji-service
+Group=boji-service
+WorkingDirectory=/opt/boji/app
+Environment=BOJI_RUNTIME_DIR=/var/lib/boji
+Environment=BOJI_DATA_DIR=/var/lib/boji/data
+Environment=BOJI_BACKUP_DIR=/var/backups/boji-daily
+Environment=BOJI_BACKUP_KEEP_DAYS=14
+ExecStart=/usr/bin/env node /opt/boji/app/dist/scripts/backup-server.js
+UMask=0077
+Nice=10
+IOSchedulingClass=idle

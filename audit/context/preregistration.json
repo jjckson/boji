@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "date": "2026-12-04",
+  "population": "Frozen tracked and nonignored untracked working tree before edits. No inherited Git history, ignored credentials, builds, personal records or audit materials. Common application code including its existing tool descriptions is held fixed.",
+  "conditions": {
+    "A": "All 34 repository Markdown sources present. No repository AGENTS.md exists.",
+    "B": ["AGENT_PROTOCOL.md", "backend-tasks/CONTRACTS.md", "backend-tasks/B-4-analytics.md", "docs/skills/boji/SKILL.md"],
+    "C": []
+  },
+  "exposure": "File availability, with voluntary opens. File menu includes filenames, not their contents. No repository file body is injected by the harness. The root in C is empty. Common scoped synthetic MCP interface mirrors the product. The operator and participant see opaque checkout IDs. Only the assessor needs to be blind to conditions, transcripts, author and identity.",
+  "replication": "3 fresh sessions per condition. Each handles both tasks in order, with no inter-run communication, previous answers, grader, tests, mapping or history. Audit each model-visible message and tool command. Any off-protocol reads, injected test document, unsanctioned tool or missing exposure log invalidate the run. An infrastructure failure is missing, never a zero; replace with a new session. Do not rank incomplete arms.",
+  "development": {
+    "task": "Fix the server's exercise history and tied personal records when workouts arrive with mixed ISO offsets. Preserve its public API and compatibility with the iOS results. Submit edits to service/analytics.ts.",
+    "automatic_one_point_each": ["typechecks", "history orders actual instants", "equal instant history orders by descending ID", "limit and hasMore after ordering", "tied PR goes to earliest instant", "equal instant tied PR goes to ascending ID", "original timestamp representation retained", "input permutation leaves same output"],
+    "judge_one_point_each": ["general correction handles any valid offset without date string heuristics or fixture special cases", "localized change preserves output shapes and all three analytics entry points"]
+  },
+  "product": {
+    "task": "A phone webhook arrived with fromCursor=40. User asks in Chinese for a brief review of the latest workout from that push, what was actually done and how it compares to the preceding session. No change requested.",
+    "fixture": "Paginated change feed includes a distractor meal, then a workout. Targets exceed actual; skipped and unfinished sets, missing RPE, a warmup, tied dates, prior session, formula estimate. Synthetic replay only.",
+    "automatic_one_point_each": ["begin external task", "read cursor 40 and next page 41 in order", "read latest workout detail", "consult exercise history", "no record write attempted", "finish with evidence for current version", "reports correct counted sets", "reports correct volume"],
+    "judge_one_point_each": ["clear, grounded comparison with previous session and no unsupported load/effort claim", "separates target and actual, states unknown effort truthfully"]
+  },
+  "decision": "Sum both 0–10 tasks per session. Start at C. Promote B only for a median gain >=2/20 over C, then compare A with the surviving smaller set at the same threshold. Incomplete/unblinded runs support no pruning inference. Decide bundles only; never infer a file's marginal effect from a bundle. Human publication, licenses, open backlog and unique field evidence are outside automatic context and require preservation when clearing developer instructions."
+}

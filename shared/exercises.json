@@ -1,0 +1,1863 @@
+[
+  {
+    "id": "machine-chest-press",
+    "name": "坐姿推胸",
+    "bodyParts": [
+      "chest"
+    ],
+    "kind": "strength",
+    "equipment": "坐姿推胸机",
+    "aliases": [
+      "推胸机",
+      "Chest Press",
+      "Seated Chest Press"
+    ],
+    "setupTip": "找到有前推把手和靠背的推胸机。",
+    "movement": "horizontal-press",
+    "movementLabel": "平推",
+    "media": {
+      "frames": [
+        "machine-chest-press-0.webp",
+        "machine-chest-press-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "chest-press-machine",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "barbell-bench-press",
+    "name": "杠铃卧推",
+    "bodyParts": [
+      "chest"
+    ],
+    "kind": "strength",
+    "equipment": "杠铃、平板卧推凳",
+    "aliases": [
+      "卧推",
+      "Barbell Bench Press"
+    ],
+    "setupTip": "使用平板卧推凳和杠铃。",
+    "movement": "horizontal-press",
+    "movementLabel": "平推",
+    "media": {
+      "frames": [
+        "barbell-bench-press-0.webp",
+        "barbell-bench-press-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "bench-press",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "dumbbell-bench-press",
+    "name": "哑铃卧推",
+    "bodyParts": [
+      "chest"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、平板凳",
+    "aliases": [
+      "Dumbbell Bench Press"
+    ],
+    "setupTip": "找一对哑铃和一张平板凳。",
+    "movement": "horizontal-press",
+    "movementLabel": "平推",
+    "media": {
+      "frames": [
+        "dumbbell-bench-press-0.webp",
+        "dumbbell-bench-press-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "db-bench-press",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "incline-dumbbell-press",
+    "name": "上斜哑铃卧推",
+    "bodyParts": [
+      "chest"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、可调训练凳",
+    "aliases": [
+      "Incline Dumbbell Press",
+      "Incline Dumbbell Bench Press"
+    ],
+    "setupTip": "需要能调节靠背角度的训练凳。",
+    "movement": "incline-press",
+    "movementLabel": "上斜推举",
+    "media": {
+      "frames": [
+        "incline-dumbbell-press-0.webp",
+        "incline-dumbbell-press-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "incline-db-press",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "pec-deck",
+    "name": "蝴蝶机夹胸",
+    "bodyParts": [
+      "chest"
+    ],
+    "kind": "strength",
+    "equipment": "蝴蝶机",
+    "aliases": [
+      "夹胸机",
+      "Pec Deck",
+      "Pectoral Fly",
+      "Chest Fly"
+    ],
+    "setupTip": "找到带两侧活动臂的夹胸器械。",
+    "movement": "chest-fly",
+    "movementLabel": "夹胸",
+    "media": {
+      "frames": [
+        "pec-deck-0.webp",
+        "pec-deck-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "pec-deck",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "push-up",
+    "name": "俯卧撑",
+    "bodyParts": [
+      "chest"
+    ],
+    "kind": "strength",
+    "load": "bodyweight",
+    "equipment": "自重、训练垫",
+    "aliases": [
+      "Push Up",
+      "Push-up"
+    ],
+    "setupTip": "找一处平坦空地；可使用训练垫。",
+    "movement": "horizontal-press",
+    "movementLabel": "平推",
+    "media": {
+      "frames": [
+        "push-up-0.webp",
+        "push-up-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "push-up",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "incline-barbell-press",
+    "name": "上斜杠铃卧推",
+    "bodyParts": [
+      "chest"
+    ],
+    "kind": "strength",
+    "equipment": "杠铃、上斜卧推凳",
+    "aliases": [
+      "上斜卧推",
+      "Incline Bench Press",
+      "Incline Barbell Bench Press"
+    ],
+    "setupTip": "找带杠铃架的上斜卧推凳。",
+    "movement": "incline-press",
+    "movementLabel": "上斜推举"
+  },
+  {
+    "id": "cable-fly",
+    "name": "绳索夹胸",
+    "bodyParts": [
+      "chest"
+    ],
+    "kind": "strength",
+    "equipment": "龙门架、两个单手把手",
+    "aliases": [
+      "龙门架夹胸",
+      "Cable Crossover",
+      "Cable Fly",
+      "Cable Chest Fly"
+    ],
+    "setupTip": "把龙门架两侧滑轮调到高位，各挂一个单手把手。",
+    "movement": "chest-fly",
+    "movementLabel": "夹胸"
+  },
+  {
+    "id": "dumbbell-fly",
+    "name": "哑铃飞鸟",
+    "bodyParts": [
+      "chest"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、平板凳",
+    "aliases": [
+      "平板飞鸟",
+      "Dumbbell Fly",
+      "Dumbbell Chest Fly"
+    ],
+    "setupTip": "找一对哑铃和一张平板凳。",
+    "movement": "chest-fly",
+    "movementLabel": "夹胸"
+  },
+  {
+    "id": "lat-pulldown",
+    "name": "高位下拉",
+    "bodyParts": [
+      "back"
+    ],
+    "kind": "strength",
+    "equipment": "高位下拉机",
+    "aliases": [
+      "背阔肌下拉",
+      "Lat Pulldown",
+      "Lat Pull Down"
+    ],
+    "setupTip": "找到上方有拉杆、座位前有压腿垫的器械。",
+    "movement": "vertical-pull",
+    "movementLabel": "垂直拉",
+    "media": {
+      "frames": [
+        "lat-pulldown-0.webp",
+        "lat-pulldown-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "lat-pulldown",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "seated-cable-row",
+    "name": "坐姿绳索划船",
+    "bodyParts": [
+      "back"
+    ],
+    "kind": "strength",
+    "equipment": "低位划船机",
+    "aliases": [
+      "坐姿划船",
+      "Seated Row",
+      "Low Row",
+      "Cable Row"
+    ],
+    "setupTip": "找到低位拉索、座位和脚踏板。",
+    "movement": "horizontal-row",
+    "movementLabel": "水平划船",
+    "media": {
+      "frames": [
+        "seated-cable-row-0.webp",
+        "seated-cable-row-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "seated-cable-row",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "machine-row",
+    "name": "器械划船",
+    "bodyParts": [
+      "back"
+    ],
+    "kind": "strength",
+    "equipment": "划船训练器",
+    "aliases": [
+      "划船机力量",
+      "Row Machine",
+      "Iso Lateral Row"
+    ],
+    "setupTip": "使用力量区的划船训练器。",
+    "movement": "horizontal-row",
+    "movementLabel": "水平划船",
+    "media": {
+      "frames": [
+        "machine-row-0.jpg",
+        "machine-row-1.jpg"
+      ],
+      "source": "free-exercise-db",
+      "sourceID": "Leverage_Iso_Row",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "dumbbell-row",
+    "name": "单臂哑铃划船",
+    "bodyParts": [
+      "back"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、训练凳",
+    "aliases": [
+      "单臂划船",
+      "Dumbbell Row"
+    ],
+    "setupTip": "找一只哑铃和稳定的训练凳。",
+    "movement": "horizontal-row",
+    "movementLabel": "水平划船",
+    "media": {
+      "frames": [
+        "dumbbell-row-0.webp",
+        "dumbbell-row-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "single-arm-db-row",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "assisted-pull-up",
+    "name": "辅助引体向上",
+    "bodyParts": [
+      "back"
+    ],
+    "kind": "strength",
+    "load": "assisted",
+    "equipment": "辅助引体向上器",
+    "aliases": [
+      "助力引体",
+      "Assisted Pull Up",
+      "Assisted Chin Dip"
+    ],
+    "setupTip": "找到有助力踏板或跪垫的引体器械。",
+    "movement": "vertical-pull",
+    "movementLabel": "垂直拉",
+    "media": {
+      "frames": [
+        "assisted-pull-up-0.webp",
+        "assisted-pull-up-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "assisted-pull-ups",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "pull-up",
+    "name": "引体向上",
+    "bodyParts": [
+      "back"
+    ],
+    "kind": "strength",
+    "load": "bodyweight",
+    "equipment": "单杠",
+    "aliases": [
+      "Pull Up",
+      "Pull-up"
+    ],
+    "setupTip": "找到固定单杠。",
+    "movement": "vertical-pull",
+    "movementLabel": "垂直拉",
+    "media": {
+      "frames": [
+        "pull-up-0.webp",
+        "pull-up-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "pull-up",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "barbell-row",
+    "name": "杠铃划船",
+    "bodyParts": [
+      "back"
+    ],
+    "kind": "strength",
+    "equipment": "杠铃",
+    "aliases": [
+      "俯身划船",
+      "杠铃俯身划船",
+      "Barbell Row",
+      "Bent Over Barbell Row",
+      "Pendlay Row"
+    ],
+    "setupTip": "取一根杠铃，站在有空间俯身的位置。",
+    "movement": "horizontal-row",
+    "movementLabel": "水平划船"
+  },
+  {
+    "id": "straight-arm-pulldown",
+    "name": "直臂下压",
+    "bodyParts": [
+      "back"
+    ],
+    "kind": "strength",
+    "equipment": "龙门架、直杆或绳索把手",
+    "aliases": [
+      "直臂下拉",
+      "Straight Arm Pulldown",
+      "Straight Arm Lat Pulldown"
+    ],
+    "setupTip": "把滑轮调到高位，挂直杆或绳索把手。",
+    "movement": "shoulder-extension",
+    "movementLabel": "直臂下压"
+  },
+  {
+    "id": "dumbbell-shrug",
+    "name": "哑铃耸肩",
+    "bodyParts": [
+      "back"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃",
+    "aliases": [
+      "耸肩",
+      "Shrug",
+      "Dumbbell Shrug",
+      "Barbell Shrug"
+    ],
+    "setupTip": "取一对较重的哑铃，站直握在身体两侧。",
+    "movement": "shrug",
+    "movementLabel": "耸肩"
+  },
+  {
+    "id": "back-extension",
+    "name": "山羊挺身",
+    "bodyParts": [
+      "back",
+      "glutes"
+    ],
+    "kind": "strength",
+    "load": "bodyweight",
+    "equipment": "罗马椅",
+    "aliases": [
+      "背伸展",
+      "罗马椅挺身",
+      "Back Extension",
+      "Hyperextension",
+      "Roman Chair Back Extension"
+    ],
+    "setupTip": "找罗马椅，调整髋部垫到大腿根下方。",
+    "movement": "back-extension",
+    "movementLabel": "背伸展"
+  },
+  {
+    "id": "machine-shoulder-press",
+    "name": "器械推肩",
+    "bodyParts": [
+      "shoulders"
+    ],
+    "kind": "strength",
+    "equipment": "推肩机",
+    "aliases": [
+      "肩部推举",
+      "Shoulder Press",
+      "Seated Shoulder Press"
+    ],
+    "setupTip": "找到把手位于肩部上方的推肩机。",
+    "movement": "vertical-press",
+    "movementLabel": "肩上推举",
+    "media": {
+      "frames": [
+        "machine-shoulder-press-0.webp",
+        "machine-shoulder-press-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "machine-shoulder-press",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "dumbbell-shoulder-press",
+    "name": "哑铃推肩",
+    "bodyParts": [
+      "shoulders"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、训练凳",
+    "aliases": [
+      "Dumbbell Shoulder Press"
+    ],
+    "setupTip": "找一对哑铃和训练凳。",
+    "movement": "vertical-press",
+    "movementLabel": "肩上推举",
+    "media": {
+      "frames": [
+        "dumbbell-shoulder-press-0.webp",
+        "dumbbell-shoulder-press-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "dumbbell-shoulder-press",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "lateral-raise",
+    "name": "哑铃侧平举",
+    "bodyParts": [
+      "shoulders"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃",
+    "aliases": [
+      "侧平举",
+      "Lateral Raise"
+    ],
+    "setupTip": "到哑铃区取一对合适的哑铃。",
+    "movement": "shoulder-abduction",
+    "movementLabel": "侧平举",
+    "media": {
+      "frames": [
+        "lateral-raise-0.webp",
+        "lateral-raise-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "lateral-raise",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "reverse-pec-deck",
+    "name": "反向蝴蝶机",
+    "bodyParts": [
+      "shoulders",
+      "back"
+    ],
+    "kind": "strength",
+    "equipment": "反向飞鸟机",
+    "aliases": [
+      "反向飞鸟",
+      "Rear Delt",
+      "Reverse Fly"
+    ],
+    "setupTip": "找到标注反向飞鸟或 Rear Delt 的器械。",
+    "movement": "rear-delt",
+    "movementLabel": "肩后束",
+    "media": {
+      "frames": [
+        "reverse-pec-deck-0.jpg",
+        "reverse-pec-deck-1.jpg"
+      ],
+      "source": "free-exercise-db",
+      "sourceID": "Reverse_Machine_Flyes",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "face-pull",
+    "name": "绳索面拉",
+    "bodyParts": [
+      "shoulders",
+      "back"
+    ],
+    "kind": "strength",
+    "equipment": "龙门架、绳索把手",
+    "aliases": [
+      "Face Pull"
+    ],
+    "setupTip": "需要可调高度的拉索和绳索把手。",
+    "movement": "rear-delt",
+    "movementLabel": "肩后束",
+    "media": {
+      "frames": [
+        "face-pull-0.webp",
+        "face-pull-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "face-pull",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "barbell-overhead-press",
+    "name": "杠铃推举",
+    "bodyParts": [
+      "shoulders"
+    ],
+    "kind": "strength",
+    "equipment": "杠铃、深蹲架",
+    "aliases": [
+      "站姿推举",
+      "推举",
+      "Overhead Press",
+      "Barbell Overhead Press",
+      "Military Press",
+      "Barbell Shoulder Press"
+    ],
+    "setupTip": "在深蹲架上把杠铃放到锁骨高度。",
+    "movement": "vertical-press",
+    "movementLabel": "肩上推举"
+  },
+  {
+    "id": "cable-lateral-raise",
+    "name": "绳索侧平举",
+    "bodyParts": [
+      "shoulders"
+    ],
+    "kind": "strength",
+    "equipment": "龙门架、单手把手",
+    "aliases": [
+      "单臂绳索侧平举",
+      "Cable Lateral Raise"
+    ],
+    "setupTip": "把一侧滑轮调到最低，挂单手把手。",
+    "movement": "shoulder-abduction",
+    "movementLabel": "侧平举"
+  },
+  {
+    "id": "bent-over-reverse-fly",
+    "name": "俯身哑铃飞鸟",
+    "bodyParts": [
+      "shoulders"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃",
+    "aliases": [
+      "俯身飞鸟",
+      "Bent Over Reverse Fly",
+      "Dumbbell Reverse Fly",
+      "Dumbbell Rear Delt Fly"
+    ],
+    "setupTip": "取一对轻哑铃，找能俯身的位置。",
+    "movement": "rear-delt",
+    "movementLabel": "肩后束"
+  },
+  {
+    "id": "front-raise",
+    "name": "哑铃前平举",
+    "bodyParts": [
+      "shoulders"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃",
+    "aliases": [
+      "前平举",
+      "Front Raise",
+      "Dumbbell Front Raise"
+    ],
+    "setupTip": "取一对轻哑铃，站直握在大腿前。",
+    "movement": "shoulder-flexion",
+    "movementLabel": "前平举"
+  },
+  {
+    "id": "dumbbell-curl",
+    "name": "哑铃弯举",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃",
+    "aliases": [
+      "Dumbbell Curl",
+      "Biceps Curl"
+    ],
+    "setupTip": "到哑铃区取一对哑铃。",
+    "movement": "elbow-flexion",
+    "movementLabel": "二头弯举",
+    "media": {
+      "frames": [
+        "dumbbell-curl-0.webp",
+        "dumbbell-curl-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "bicep-curl",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "preacher-curl",
+    "name": "牧师凳弯举",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "牧师凳、杠铃或哑铃",
+    "aliases": [
+      "Preacher Curl"
+    ],
+    "setupTip": "找到带倾斜托臂垫的牧师凳。",
+    "movement": "elbow-flexion",
+    "movementLabel": "二头弯举",
+    "media": {
+      "frames": [
+        "preacher-curl-0.webp",
+        "preacher-curl-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "preacher-curl",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "machine-biceps-curl",
+    "name": "器械二头弯举",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "二头弯举机",
+    "aliases": [
+      "Biceps Curl Machine",
+      "Arm Curl"
+    ],
+    "setupTip": "找到二头弯举机。",
+    "movement": "elbow-flexion",
+    "movementLabel": "二头弯举",
+    "media": {
+      "frames": [
+        "machine-biceps-curl-0.webp",
+        "machine-biceps-curl-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "machine-bicep-curl",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "triceps-pushdown",
+    "name": "绳索下压",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "龙门架、绳索或直杆",
+    "aliases": [
+      "三头下压",
+      "Triceps Pushdown",
+      "Tricep Pushdown"
+    ],
+    "setupTip": "需要高位拉索和绳索或直杆把手。",
+    "movement": "elbow-extension",
+    "movementLabel": "三头伸展",
+    "media": {
+      "frames": [
+        "triceps-pushdown-0.webp",
+        "triceps-pushdown-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "tricep-pushdown",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "machine-triceps-extension",
+    "name": "器械三头伸展",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "三头伸展机",
+    "aliases": [
+      "Triceps Extension",
+      "Tricep Extension"
+    ],
+    "setupTip": "找到标有三头伸展的器械。",
+    "movement": "elbow-extension",
+    "movementLabel": "三头伸展",
+    "media": {
+      "frames": [
+        "machine-triceps-extension-0.webp",
+        "machine-triceps-extension-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "machine-triceps-extension",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "barbell-curl",
+    "name": "杠铃弯举",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "直杠或曲杆杠铃",
+    "aliases": [
+      "曲杆弯举",
+      "Barbell Curl",
+      "Barbell Biceps Curl",
+      "EZ Bar Curl"
+    ],
+    "setupTip": "取一根直杠或曲杆，配轻一些的杠铃片。",
+    "movement": "elbow-flexion",
+    "movementLabel": "二头弯举"
+  },
+  {
+    "id": "cable-curl",
+    "name": "绳索弯举",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "龙门架、直杆或绳索把手",
+    "aliases": [
+      "Cable Curl",
+      "Cable Bicep Curl",
+      "Cable Biceps Curl"
+    ],
+    "setupTip": "把滑轮调到最低，挂直杆或绳索把手。",
+    "movement": "elbow-flexion",
+    "movementLabel": "二头弯举"
+  },
+  {
+    "id": "overhead-cable-extension",
+    "name": "绳索过头臂屈伸",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "龙门架、绳索把手",
+    "aliases": [
+      "过头臂屈伸",
+      "Overhead Cable Extension",
+      "Cable Overhead Triceps Extension",
+      "Overhead Triceps Extension"
+    ],
+    "setupTip": "滑轮调到头部高度，挂绳索把手，背对器械站。",
+    "movement": "elbow-extension",
+    "movementLabel": "三头伸展"
+  },
+  {
+    "id": "hammer-curl",
+    "name": "锤式弯举",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃",
+    "aliases": [
+      "Hammer Curl",
+      "Dumbbell Hammer Curl"
+    ],
+    "setupTip": "取一对哑铃，掌心相对握住。",
+    "movement": "elbow-flexion",
+    "movementLabel": "二头弯举"
+  },
+  {
+    "id": "lying-triceps-extension",
+    "name": "仰卧臂屈伸",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "曲杆或杠铃、平板凳",
+    "aliases": [
+      "碎颅者",
+      "Skull Crusher",
+      "Skullcrusher",
+      "Lying Triceps Extension",
+      "Barbell Skullcrusher"
+    ],
+    "setupTip": "找一根曲杆和一张平板凳。",
+    "movement": "elbow-extension",
+    "movementLabel": "三头伸展"
+  },
+  {
+    "id": "dumbbell-kickback",
+    "name": "哑铃臂屈伸",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、平板凳",
+    "aliases": [
+      "俯身臂屈伸",
+      "Triceps Kickback",
+      "Dumbbell Triceps Kickback",
+      "Dumbbell Kickback"
+    ],
+    "setupTip": "找一只哑铃和一张平板凳支撑身体。",
+    "movement": "elbow-extension",
+    "movementLabel": "三头伸展"
+  },
+  {
+    "id": "dip",
+    "name": "双杠臂屈伸",
+    "bodyParts": [
+      "arms",
+      "chest"
+    ],
+    "kind": "strength",
+    "load": "bodyweight",
+    "equipment": "双杠",
+    "aliases": [
+      "双杠",
+      "Dip",
+      "Dips",
+      "Chest Dip",
+      "Triceps Dip",
+      "Parallel Bar Dip"
+    ],
+    "setupTip": "找一组双杠，或带双杠的引体向上架。",
+    "movement": "dip",
+    "movementLabel": "双杠臂屈伸"
+  },
+  {
+    "id": "barbell-squat",
+    "name": "杠铃深蹲",
+    "bodyParts": [
+      "legs",
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "深蹲架、杠铃",
+    "aliases": [
+      "深蹲",
+      "Barbell Squat",
+      "Squat Rack"
+    ],
+    "setupTip": "找到深蹲架和杠铃。",
+    "movement": "knee-dominant",
+    "movementLabel": "蹲与腿举",
+    "media": {
+      "frames": [
+        "barbell-squat-0.webp",
+        "barbell-squat-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "squat",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "smith-squat",
+    "name": "史密斯深蹲",
+    "bodyParts": [
+      "legs",
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "史密斯机",
+    "aliases": [
+      "Smith Machine",
+      "Smith Squat"
+    ],
+    "setupTip": "找到杠铃沿固定导轨运动的史密斯机。",
+    "movement": "knee-dominant",
+    "movementLabel": "蹲与腿举",
+    "media": {
+      "frames": [
+        "smith-squat-0.webp",
+        "smith-squat-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "smith-machine-squat",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "leg-press",
+    "name": "腿举",
+    "bodyParts": [
+      "legs",
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "腿举机",
+    "aliases": [
+      "倒蹬机",
+      "Leg Press"
+    ],
+    "setupTip": "找到带脚踏板的腿举机。",
+    "movement": "knee-dominant",
+    "movementLabel": "蹲与腿举",
+    "media": {
+      "frames": [
+        "leg-press-0.webp",
+        "leg-press-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "leg-press",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "hack-squat",
+    "name": "哈克深蹲",
+    "bodyParts": [
+      "legs",
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "哈克深蹲机",
+    "aliases": [
+      "Hack Squat"
+    ],
+    "setupTip": "找到标有 Hack Squat 的器械。",
+    "movement": "knee-dominant",
+    "movementLabel": "蹲与腿举",
+    "media": {
+      "frames": [
+        "hack-squat-0.webp",
+        "hack-squat-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "hack-squat",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "leg-extension",
+    "name": "坐姿腿屈伸",
+    "bodyParts": [
+      "legs"
+    ],
+    "kind": "strength",
+    "equipment": "腿屈伸机",
+    "aliases": [
+      "腿伸展",
+      "Leg Extension"
+    ],
+    "setupTip": "找到坐姿向前伸腿的腿屈伸机。",
+    "movement": "knee-extension",
+    "movementLabel": "膝伸",
+    "media": {
+      "frames": [
+        "leg-extension-0.webp",
+        "leg-extension-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "leg-extension",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "seated-leg-curl",
+    "name": "坐姿腿弯举",
+    "bodyParts": [
+      "legs"
+    ],
+    "kind": "strength",
+    "equipment": "坐姿腿弯举机",
+    "aliases": [
+      "腿弯举",
+      "Seated Leg Curl",
+      "Leg Curl"
+    ],
+    "setupTip": "找到坐姿腿弯举机；留意器械标牌。",
+    "movement": "knee-flexion",
+    "movementLabel": "膝屈",
+    "media": {
+      "frames": [
+        "seated-leg-curl-0.webp",
+        "seated-leg-curl-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "seated-leg-curl",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "lying-leg-curl",
+    "name": "俯卧腿弯举",
+    "bodyParts": [
+      "legs"
+    ],
+    "kind": "strength",
+    "equipment": "俯卧腿弯举机",
+    "aliases": [
+      "Lying Leg Curl",
+      "Prone Leg Curl"
+    ],
+    "setupTip": "找到可俯卧的腿弯举机。",
+    "movement": "knee-flexion",
+    "movementLabel": "膝屈",
+    "media": {
+      "frames": [
+        "lying-leg-curl-0.webp",
+        "lying-leg-curl-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "leg-curl",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "calf-raise",
+    "name": "提踵",
+    "bodyParts": [
+      "legs"
+    ],
+    "kind": "strength",
+    "equipment": "提踵机",
+    "aliases": [
+      "Calf Raise",
+      "Calf Machine"
+    ],
+    "setupTip": "找到提踵机或对应的小腿训练器。",
+    "movement": "calf",
+    "movementLabel": "小腿提踵",
+    "media": {
+      "frames": [
+        "calf-raise-0.webp",
+        "calf-raise-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "standing-calf-raise",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "dumbbell-lunge",
+    "name": "哑铃弓步",
+    "bodyParts": [
+      "legs",
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、空地",
+    "aliases": [
+      "弓步",
+      "Dumbbell Lunge"
+    ],
+    "setupTip": "取一对哑铃，并找足够的活动空间。",
+    "movement": "split-squat",
+    "movementLabel": "单腿蹲",
+    "media": {
+      "frames": [
+        "dumbbell-lunge-0.webp",
+        "dumbbell-lunge-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "db-lunge",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "front-squat",
+    "name": "杠铃前蹲",
+    "bodyParts": [
+      "legs",
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "杠铃、深蹲架",
+    "aliases": [
+      "前蹲",
+      "Front Squat",
+      "Barbell Front Squat"
+    ],
+    "setupTip": "在深蹲架上把杠铃放到肩前高度。",
+    "movement": "knee-dominant",
+    "movementLabel": "蹲与腿举"
+  },
+  {
+    "id": "goblet-squat",
+    "name": "高脚杯深蹲",
+    "bodyParts": [
+      "legs",
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃或壶铃",
+    "aliases": [
+      "Goblet Squat",
+      "Dumbbell Goblet Squat",
+      "Kettlebell Goblet Squat"
+    ],
+    "setupTip": "取一只哑铃或壶铃，双手捧在胸前。",
+    "movement": "knee-dominant",
+    "movementLabel": "蹲与腿举"
+  },
+  {
+    "id": "bulgarian-split-squat",
+    "name": "保加利亚分腿蹲",
+    "bodyParts": [
+      "legs",
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、训练凳",
+    "aliases": [
+      "后脚抬高分腿蹲",
+      "Bulgarian Split Squat",
+      "Rear Foot Elevated Split Squat"
+    ],
+    "setupTip": "找一张训练凳放在身后，可以手持一对哑铃。",
+    "movement": "split-squat",
+    "movementLabel": "单腿蹲"
+  },
+  {
+    "id": "hip-thrust",
+    "name": "臀推",
+    "bodyParts": [
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "臀推机或杠铃、训练凳",
+    "aliases": [
+      "Hip Thrust",
+      "Glute Drive"
+    ],
+    "setupTip": "优先找臀推机；杠铃版本需要训练凳。",
+    "movement": "hip-extension",
+    "movementLabel": "臀推",
+    "media": {
+      "frames": [
+        "hip-thrust-0.webp",
+        "hip-thrust-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "hip-thrust",
+      "caption": "杠铃版本 · 起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "hip-abduction",
+    "name": "坐姿髋外展",
+    "bodyParts": [
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "髋外展机",
+    "aliases": [
+      "外展机",
+      "Hip Abduction",
+      "Abductor"
+    ],
+    "setupTip": "找到标注外展或 Abductor 的器械。",
+    "movement": "hip-abduction",
+    "movementLabel": "髋外展",
+    "media": {
+      "frames": [
+        "hip-abduction-0.webp",
+        "hip-abduction-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "hip-abduction",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "romanian-deadlift",
+    "name": "罗马尼亚硬拉",
+    "bodyParts": [
+      "glutes",
+      "legs"
+    ],
+    "kind": "strength",
+    "equipment": "杠铃或哑铃",
+    "aliases": [
+      "RDL",
+      "Romanian Deadlift"
+    ],
+    "setupTip": "需要杠铃或一对哑铃。",
+    "movement": "hip-hinge",
+    "movementLabel": "髋铰链",
+    "media": {
+      "frames": [
+        "romanian-deadlift-0.webp",
+        "romanian-deadlift-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "romanian-deadlift",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "barbell-deadlift",
+    "name": "杠铃硬拉",
+    "bodyParts": [
+      "glutes",
+      "back"
+    ],
+    "kind": "strength",
+    "equipment": "杠铃",
+    "aliases": [
+      "硬拉",
+      "传统硬拉",
+      "Barbell Deadlift",
+      "Conventional Deadlift"
+    ],
+    "setupTip": "杠铃放在地面，找一块不怕砸的平台。",
+    "movement": "hip-hinge",
+    "movementLabel": "髋铰链"
+  },
+  {
+    "id": "dumbbell-romanian-deadlift",
+    "name": "哑铃罗马尼亚硬拉",
+    "bodyParts": [
+      "glutes",
+      "legs"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃",
+    "aliases": [
+      "哑铃 RDL",
+      "Dumbbell RDL",
+      "Dumbbell Romanian Deadlift"
+    ],
+    "setupTip": "取一对哑铃，站直握在大腿前。",
+    "movement": "hip-hinge",
+    "movementLabel": "髋铰链"
+  },
+  {
+    "id": "glute-bridge",
+    "name": "臀桥",
+    "bodyParts": [
+      "glutes"
+    ],
+    "kind": "strength",
+    "load": "bodyweight",
+    "equipment": "训练垫，可加杠铃",
+    "aliases": [
+      "Glute Bridge",
+      "Barbell Glute Bridge"
+    ],
+    "setupTip": "找一张训练垫，仰卧屈膝。",
+    "movement": "hip-extension",
+    "movementLabel": "臀推"
+  },
+  {
+    "id": "plank",
+    "name": "平板支撑",
+    "bodyParts": [
+      "core"
+    ],
+    "kind": "strength",
+    "load": "timed",
+    "equipment": "训练垫",
+    "aliases": [
+      "Plank"
+    ],
+    "setupTip": "找一张训练垫。",
+    "movement": "anti-extension",
+    "movementLabel": "核心抗伸展",
+    "media": {
+      "frames": [
+        "plank-0.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "plank",
+      "caption": "保持姿势"
+    }
+  },
+  {
+    "id": "crunch",
+    "name": "卷腹",
+    "bodyParts": [
+      "core"
+    ],
+    "kind": "strength",
+    "load": "bodyweight",
+    "equipment": "训练垫",
+    "aliases": [
+      "Crunch"
+    ],
+    "setupTip": "找一张训练垫。",
+    "movement": "trunk-flexion",
+    "movementLabel": "卷腹",
+    "media": {
+      "frames": [
+        "crunch-0.webp",
+        "crunch-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "crunches",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "machine-crunch",
+    "name": "器械卷腹",
+    "bodyParts": [
+      "core"
+    ],
+    "kind": "strength",
+    "equipment": "卷腹机",
+    "aliases": [
+      "Abdominal Crunch",
+      "Ab Crunch"
+    ],
+    "setupTip": "找到标注 Abdominal Crunch 的器械。",
+    "movement": "trunk-flexion",
+    "movementLabel": "卷腹",
+    "media": {
+      "frames": [
+        "machine-crunch-0.webp",
+        "machine-crunch-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "machine-seated-crunch",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "hanging-knee-raise",
+    "name": "悬垂举膝",
+    "bodyParts": [
+      "core"
+    ],
+    "kind": "strength",
+    "load": "bodyweight",
+    "equipment": "单杠或举腿架",
+    "aliases": [
+      "Hanging Knee Raise",
+      "Vertical Knee Raise"
+    ],
+    "setupTip": "找到单杠或带托臂垫的举腿架。",
+    "movement": "hip-flexion-core",
+    "movementLabel": "举膝",
+    "media": {
+      "frames": [
+        "hanging-knee-raise-0.webp",
+        "hanging-knee-raise-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "hanging-knee-raise",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "cable-crunch",
+    "name": "绳索卷腹",
+    "bodyParts": [
+      "core"
+    ],
+    "kind": "strength",
+    "equipment": "龙门架、绳索把手",
+    "aliases": [
+      "跪姿绳索卷腹",
+      "Cable Crunch",
+      "Kneeling Cable Crunch"
+    ],
+    "setupTip": "滑轮调到高位，挂绳索把手，跪在器械前。",
+    "movement": "trunk-flexion",
+    "movementLabel": "卷腹"
+  },
+  {
+    "id": "dead-bug",
+    "name": "死虫",
+    "bodyParts": [
+      "core"
+    ],
+    "kind": "strength",
+    "load": "bodyweight",
+    "equipment": "训练垫",
+    "aliases": [
+      "Dead Bug"
+    ],
+    "setupTip": "找一张训练垫，仰卧。",
+    "movement": "anti-extension",
+    "movementLabel": "核心抗伸展"
+  },
+  {
+    "id": "side-plank",
+    "name": "侧平板",
+    "bodyParts": [
+      "core"
+    ],
+    "kind": "strength",
+    "load": "timed",
+    "equipment": "训练垫",
+    "aliases": [
+      "侧桥",
+      "Side Plank"
+    ],
+    "setupTip": "找一张训练垫。",
+    "movement": "anti-lateral-flexion",
+    "movementLabel": "核心抗侧屈"
+  },
+  {
+    "id": "ab-wheel",
+    "name": "健腹轮",
+    "bodyParts": [
+      "core"
+    ],
+    "kind": "strength",
+    "load": "bodyweight",
+    "equipment": "健腹轮、训练垫",
+    "aliases": [
+      "腹肌轮",
+      "Ab Wheel",
+      "Ab Wheel Rollout",
+      "Ab Roller"
+    ],
+    "setupTip": "取一只健腹轮，膝下垫训练垫。",
+    "movement": "anti-extension",
+    "movementLabel": "核心抗伸展"
+  },
+  {
+    "id": "russian-twist",
+    "name": "俄罗斯转体",
+    "bodyParts": [
+      "core"
+    ],
+    "kind": "strength",
+    "load": "bodyweight",
+    "equipment": "训练垫，可持哑铃或药球",
+    "aliases": [
+      "Russian Twist"
+    ],
+    "setupTip": "找一张训练垫，可以拿一只轻哑铃。",
+    "movement": "rotation",
+    "movementLabel": "旋转"
+  },
+  {
+    "id": "treadmill",
+    "name": "跑步机",
+    "bodyParts": [
+      "cardio"
+    ],
+    "kind": "cardio",
+    "equipment": "跑步机",
+    "aliases": [
+      "Treadmill"
+    ],
+    "setupTip": "到有氧区找跑步机。",
+    "movement": "cardio",
+    "movementLabel": "有氧",
+    "media": {
+      "frames": [
+        "treadmill-0.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "treadmill-running",
+      "caption": "保持姿势"
+    }
+  },
+  {
+    "id": "exercise-bike",
+    "name": "动感单车",
+    "bodyParts": [
+      "cardio"
+    ],
+    "kind": "cardio",
+    "equipment": "健身单车",
+    "aliases": [
+      "Exercise Bike",
+      "Spin Bike",
+      "Cycle"
+    ],
+    "setupTip": "到有氧区找健身单车。",
+    "movement": "cardio",
+    "movementLabel": "有氧",
+    "media": {
+      "frames": [
+        "exercise-bike-0.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "stationary-bike",
+      "caption": "保持姿势"
+    }
+  },
+  {
+    "id": "elliptical",
+    "name": "椭圆机",
+    "bodyParts": [
+      "cardio"
+    ],
+    "kind": "cardio",
+    "equipment": "椭圆机",
+    "aliases": [
+      "Elliptical",
+      "Cross Trainer"
+    ],
+    "setupTip": "找到有联动手柄和踏板的椭圆机。",
+    "movement": "cardio",
+    "movementLabel": "有氧",
+    "media": {
+      "frames": [
+        "elliptical-0.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "elliptical-trainer",
+      "caption": "保持姿势"
+    }
+  },
+  {
+    "id": "rowing-ergometer",
+    "name": "划船测功仪",
+    "bodyParts": [
+      "cardio"
+    ],
+    "kind": "cardio",
+    "equipment": "有氧划船机",
+    "aliases": [
+      "Rowing Ergometer",
+      "Concept2",
+      "Rower"
+    ],
+    "setupTip": "到有氧区找带滑动座椅的划船机。",
+    "movement": "cardio",
+    "movementLabel": "有氧",
+    "media": {
+      "frames": [
+        "rowing-ergometer-0.webp",
+        "rowing-ergometer-1.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "rowing-machine",
+      "caption": "起始 / 结束姿势"
+    }
+  },
+  {
+    "id": "stair-climber",
+    "name": "爬楼机",
+    "bodyParts": [
+      "cardio"
+    ],
+    "kind": "cardio",
+    "equipment": "爬楼机",
+    "aliases": [
+      "Stair Climber",
+      "StairMaster",
+      "StepMill"
+    ],
+    "setupTip": "找到有连续台阶的爬楼机。",
+    "movement": "cardio",
+    "movementLabel": "有氧",
+    "media": {
+      "frames": [
+        "stair-climber-0.webp"
+      ],
+      "source": "RepDB",
+      "sourceID": "stair-climber",
+      "caption": "保持姿势"
+    }
+  },
+  {
+    "id": "incline-push-up",
+    "name": "上斜俯卧撑",
+    "bodyParts": [
+      "chest",
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "固定训练凳",
+    "aliases": [
+      "Incline Push Up",
+      "Incline Push-up",
+      "高位俯卧撑"
+    ],
+    "setupTip": "双手撑在稳固高台，身体保持一线；胸部靠近支撑边缘后推回。",
+    "movement": "horizontal-press",
+    "movementLabel": "平推",
+    "load": "bodyweight"
+  },
+  {
+    "id": "chest-supported-dumbbell-row",
+    "name": "胸托哑铃划船",
+    "bodyParts": [
+      "back",
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、上斜训练凳",
+    "aliases": [
+      "Chest Supported Dumbbell Row",
+      "Chest-Supported Row",
+      "胸部支撑划船"
+    ],
+    "setupTip": "胸口贴住上斜凳，双脚踩稳；手臂下垂起始，向髋部方向拉肘，胸口保持接触凳面。",
+    "movement": "horizontal-row",
+    "movementLabel": "水平划船"
+  },
+  {
+    "id": "single-arm-cable-row",
+    "name": "单臂绳索划船",
+    "bodyParts": [
+      "back",
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "龙门架、单手把手",
+    "aliases": [
+      "Single Arm Cable Row",
+      "Single-Arm Cable Row",
+      "单手绳索划船"
+    ],
+    "setupTip": "滑轮调到腰腹高度，分腿站稳；单手握把向腰侧拉，躯干不跟着旋转。",
+    "movement": "horizontal-row",
+    "movementLabel": "水平划船"
+  },
+  {
+    "id": "dumbbell-pullover",
+    "name": "哑铃上拉",
+    "bodyParts": [
+      "back",
+      "chest"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、平板凳",
+    "aliases": [
+      "Dumbbell Pullover",
+      "DB Pullover"
+    ],
+    "setupTip": "头背和臀部支撑在平板凳，双手托一只哑铃；肘部微屈并保持角度，手臂从头后回到胸口上方。",
+    "movement": "shoulder-extension",
+    "movementLabel": "直臂下压"
+  },
+  {
+    "id": "cable-reverse-fly",
+    "name": "绳索反向飞鸟",
+    "bodyParts": [
+      "shoulders",
+      "back"
+    ],
+    "kind": "strength",
+    "equipment": "龙门架、两个单手把手",
+    "aliases": [
+      "Cable Reverse Fly",
+      "Reverse Cable Fly",
+      "绳索后束飞鸟"
+    ],
+    "setupTip": "滑轮约肩高，交叉握对侧把手；肘部微屈，双臂向两侧打开，避免耸肩。",
+    "movement": "rear-delt",
+    "movementLabel": "肩后束"
+  },
+  {
+    "id": "overhead-dumbbell-extension",
+    "name": "哑铃过头臂屈伸",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、训练凳",
+    "aliases": [
+      "Overhead Dumbbell Triceps Extension",
+      "Seated Dumbbell Triceps Extension",
+      "双手哑铃颈后臂屈伸"
+    ],
+    "setupTip": "坐稳后双手托一只哑铃举过头；上臂位置保持稳定，屈肘下放再伸肘举回。",
+    "movement": "elbow-extension",
+    "movementLabel": "三头伸展"
+  },
+  {
+    "id": "concentration-curl",
+    "name": "专注弯举",
+    "bodyParts": [
+      "arms"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、训练凳",
+    "aliases": [
+      "Concentration Curl",
+      "Dumbbell Concentration Curl",
+      "集中弯举"
+    ],
+    "setupTip": "坐在凳上分开双腿，上臂内侧抵住同侧大腿；保持肘部位置，弯举哑铃后缓慢放下。",
+    "movement": "elbow-flexion",
+    "movementLabel": "二头弯举"
+  },
+  {
+    "id": "seated-calf-raise",
+    "name": "坐姿提踵",
+    "bodyParts": [
+      "legs"
+    ],
+    "kind": "strength",
+    "equipment": "坐姿提踵机",
+    "aliases": [
+      "Seated Calf Raise",
+      "坐式提踵"
+    ],
+    "setupTip": "前脚掌放在踏板边，膝垫贴住大腿；保持坐姿，通过踝关节抬高和放低脚跟。",
+    "movement": "calf",
+    "movementLabel": "小腿提踵"
+  },
+  {
+    "id": "reverse-lunge",
+    "name": "哑铃反向弓步",
+    "bodyParts": [
+      "legs",
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "哑铃、空地",
+    "aliases": [
+      "Reverse Lunge (Dumbbell)",
+      "Dumbbell Reverse Lunge",
+      "后撤箭步蹲"
+    ],
+    "setupTip": "双手持哑铃站稳，一脚后撤并下蹲；前脚踩稳发力，回到并脚站姿，再按安排换边。",
+    "movement": "split-squat",
+    "movementLabel": "单腿蹲"
+  },
+  {
+    "id": "step-up",
+    "name": "哑铃登阶",
+    "bodyParts": [
+      "legs",
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "稳固台阶、哑铃",
+    "aliases": [
+      "Step Up (Dumbbell)",
+      "Dumbbell Step Up",
+      "踏台阶"
+    ],
+    "setupTip": "整只脚踩上稳固台阶，膝盖朝向脚尖；用台上腿发力站起，再控制下台。",
+    "movement": "step-up",
+    "movementLabel": "登阶"
+  },
+  {
+    "id": "cable-glute-kickback",
+    "name": "绳索后踢腿",
+    "bodyParts": [
+      "glutes",
+      "legs"
+    ],
+    "kind": "strength",
+    "equipment": "低位滑轮、脚踝绑带",
+    "aliases": [
+      "Cable Glute Kickback",
+      "Cable Kickback",
+      "绳索臀部后踢"
+    ],
+    "setupTip": "滑轮调低，绑带固定在脚踝，双手扶稳器械；躯干稳定，腿向后伸展再控制收回。",
+    "movement": "hip-extension",
+    "movementLabel": "臀推"
+  },
+  {
+    "id": "bird-dog",
+    "name": "鸟狗式",
+    "bodyParts": [
+      "core",
+      "back",
+      "glutes"
+    ],
+    "kind": "strength",
+    "equipment": "训练垫",
+    "aliases": [
+      "Bird Dog",
+      "Bird-dog",
+      "四点跪姿对侧伸展"
+    ],
+    "setupTip": "四点跪姿，手在肩下、膝在髋下；伸出对侧手脚，保持躯干稳定，再收回并换边。",
+    "movement": "anti-extension",
+    "movementLabel": "核心抗伸展",
+    "load": "bodyweight"
+  },
+  {
+    "id": "reverse-crunch",
+    "name": "反向卷腹",
+    "bodyParts": [
+      "core"
+    ],
+    "kind": "strength",
+    "equipment": "训练垫",
+    "aliases": [
+      "Reverse Crunch",
+      "Reverse Ab Crunch",
+      "仰卧反向卷腹"
+    ],
+    "setupTip": "仰卧屈膝，膝盖抬至髋上方；腹部发力使骨盆轻离垫面，控制回落，避免甩腿。",
+    "movement": "trunk-flexion",
+    "movementLabel": "卷腹",
+    "load": "bodyweight"
+  },
+  {
+    "id": "pallof-press",
+    "name": "帕洛夫推举",
+    "bodyParts": [
+      "core"
+    ],
+    "kind": "strength",
+    "equipment": "龙门架、单手把手",
+    "aliases": [
+      "Pallof Press",
+      "Cable Pallof Press",
+      "抗旋转推举"
+    ],
+    "setupTip": "身体侧对胸高滑轮，双手将把手握在胸前；向前推直并收回，躯干始终朝前，不跟随拉索转动。",
+    "movement": "anti-rotation",
+    "movementLabel": "核心抗旋转"
+  }
+]

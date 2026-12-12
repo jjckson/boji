@@ -1,0 +1,216 @@
+---
+import { locale, repo, waitlist } from '../lib/i18n';
+const { t, url } = locale(Astro.url.pathname);
+const faq = [
+  [
+    t('Do I need a cloud server?', '需要租云服务器吗？'),
+    t(
+      'Local Codex, Claude Code, and ./boji CLI connect directly on your Mac. Remote cloud agents need an HTTPS gateway to reach your service.',
+      '本机 Codex、Claude Code 与 ./boji CLI 可直接连接 Mac。远程云端助手需要通过 HTTPS 网关访问服务。',
+    ),
+  ],
+  [
+    t('Can my agent be read-only?', '可以只给助手读取权限吗？'),
+    t(
+      'Yes. Choose read-only and select record types when approving an invitation on iPhone. Revoke access or pause writes at any time.',
+      '可以。在 iPhone 上批准邀请时选择只读和资料类型，之后随时可以暂停写入或一键撤销。',
+    ),
+  ],
+  [
+    t('What if my phone edits the same set?', '手机和助手同时修改同一组怎么办？'),
+    t(
+      'A stale expectedVersion is rejected with 409 Conflict—and for in-progress workouts, agents use propose_workout_change so you review and merge cleanly.',
+      '过期版本会被 409 冲突保护拒绝；训练进行中时，助手通过 propose_workout_change 发起提案卡，由你核对后安全合并。',
+    ),
+  ],
+  [
+    t('Where can an agent read the protocol?', '在哪里读取机器规范？'),
+    t(
+      'Start with llms.txt, the official skill, or the live gateway guide.',
+      '可从 llms.txt、官方技能文件或网关指南开始。',
+    ),
+  ],
+  [
+    t('Can I try Boji MCP before installing the iOS app?', '不装 iOS App 能先体验波吉 MCP 吗？'),
+    t(
+      'Yes. Connect your agent to our public read-only Demo MCP Sandbox (https://getboji.com/demo/mcp) with no login or server setup—or run ./boji workout next --demo locally.',
+      '可以。无需注册登录、无需安装 App，直接将公开只读 Demo MCP 沙盒（https://getboji.com/demo/mcp）填入你的 Agent，或在本地运行 ./boji workout next --demo。',
+    ),
+  ],
+];
+---
+
+<section class="wrap section">
+  <div class="head" data-choreo="rise">
+    <h2>{t('Before you start.', '开始之前。')}</h2>
+  </div>
+  {faq.map(([q, a], i) => (
+    <div class="faq">
+      <button aria-expanded="false" aria-controls={'answer-' + i}>
+        {q}
+        <b aria-hidden="true">+</b>
+      </button>
+      <div class="answer" id={'answer-' + i} inert>
+        <div>
+          <p>
+            {a}
+            {i === 3 && (
+              <span>
+                {['/llms.txt', '/skill.md', '/boji/about.txt'].map((h) => (
+                  <a href={h}>{h}</a>
+                ))}
+              </span>
+            )}
+            {i === 4 && (
+              <span>
+                <a href={url('docs') + '#demo'}>
+                  {t('Open 30s Demo MCP guide →', '查看 30 秒试玩指南 →')}
+                </a>
+              </span>
+            )}
+          </p>
+        </div>
+      </div>
+    </div>
+  ))}
+  <div class="cta dark" data-choreo="rise" data-spotlight>
+    <div class="cta-copy">
+      <span class="eyebrow">{t('Ready when you are', '随时开始')}</span>
+      <h2>{t('Make Boji your own.', '用自己的方式开始。')}</h2>
+      <p>
+        {t(
+          'Clone the open-source stack, connect Claude or Codex in 30 seconds, and keep every rep on your own terms.',
+          '克隆开源底座，30 秒接通 Claude 或 Codex，让每一次训练与复盘都由你做主。',
+        )}
+      </p>
+      <div class="actions">
+        <a class="btn signal" href={url('docs') + '#demo'}>
+          {t('Try 30s Demo MCP', '30 秒试玩沙盒')} →
+        </a>
+        <a class="btn light" href={repo}>
+          GitHub ↗
+        </a>
+        <a class="btn outline" href={waitlist}>
+          {t('Request TestFlight', '预约 TestFlight')} →
+        </a>
+      </div>
+    </div>
+    <figure class="cta-art">
+      <img
+        src="/assets/illustrations/welcome.jpg"
+        alt={t('Wool-felt Boji mascot waving hello', '挥手致意的羊毛毡波吉吉祥物')}
+        width="960"
+        height="644"
+        data-parallax="12"
+        loading="lazy"
+      />
+    </figure>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('.faq button').forEach((b) =>
+    b.addEventListener('click', () => {
+      const open = b.getAttribute('aria-expanded') === 'false';
+      b.setAttribute('aria-expanded', String(open));
+      document.getElementById(b.getAttribute('aria-controls')!)!.inert = !open;
+    }),
+  );
+</script>
+
+<style>
+  .faq {
+    border-bottom: 1px solid var(--line);
+  }
+  .faq button {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 18px;
+    padding: 19px 0;
+    font-size: 1.06rem;
+    font-weight: 620;
+  }
+  .faq b {
+    font-size: 1.4rem;
+    transition: transform 0.25s;
+  }
+  .faq button[aria-expanded='true'] b {
+    transform: rotate(45deg);
+  }
+  .answer {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.28s;
+  }
+  .answer > div {
+    overflow: hidden;
+  }
+  .answer p {
+    padding-bottom: 20px;
+    max-width: 72ch;
+  }
+  .answer a {
+    margin-inline-end: 12px;
+    text-decoration: underline;
+  }
+  .answer span {
+    display: block;
+    margin-top: 6px;
+  }
+  .faq:has([aria-expanded='true']) .answer {
+    grid-template-rows: 1fr;
+  }
+  .cta {
+    margin-top: 64px;
+    padding: clamp(24px, 3.8vw, 52px);
+    border-radius: 34px;
+    border: 1px solid var(--iron-line);
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    align-items: center;
+    gap: clamp(20px, 3.5vw, 44px);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--chalk) 10%, transparent);
+  }
+  .cta-copy p {
+    margin: 14px 0 24px;
+    max-width: 48ch;
+  }
+  .cta-art {
+    margin: 0;
+    border-radius: 24px;
+    overflow: hidden;
+    border: 1px solid var(--iron-line);
+    background: var(--paper);
+  }
+  .cta-art img {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  @media (max-width: 859px) {
+    .cta {
+      grid-template-columns: 1fr;
+    }
+    .cta-art {
+      order: -1;
+      max-width: 420px;
+    }
+  }
+  @media (max-width: 640px) {
+    .cta {
+      border-radius: 26px;
+      padding: 20px;
+    }
+    .cta .actions {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    .cta .actions .btn {
+      width: 100%;
+    }
+  }
+</style>

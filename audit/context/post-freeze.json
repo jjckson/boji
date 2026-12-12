@@ -1,0 +1,15 @@
+{
+  "path": "docs/handoffs/CODEX_AGENT_INBOX_REDESIGN.md",
+  "bytes": 19528,
+  "sha256": "0f77d2faac751bfac9eea5866c68a4a6de0039b720b5186df9ef922355f099d0",
+  "audience": "冻结后新增的进行中任务书",
+  "assessment": "并发新增，未参试；保留进行中的产品取舍及待实现验收。",
+  "currentBytes": 19528,
+  "finalUnitsIncludingHeadings": {
+    "J": 38,
+    "M": 98,
+    "H": 25
+  },
+  "units": 139,
+  "includedInExperiment": false
+}

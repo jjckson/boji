@@ -1,0 +1,365 @@
+---
+import { locale } from '../lib/i18n';
+import {
+  docker,
+  mac,
+  pair,
+  cliDemo,
+  desktop,
+  demoMcpBridge,
+  demoMcpUrl,
+  remoteBridge,
+  webhook,
+} from '../data/connections';
+import { agentBrands } from '../data/brands';
+import { tools } from '../data/mcp-tools';
+import CodePanel from '../components/CodePanel.astro';
+import McpToolInspector from '../components/McpToolInspector.astro';
+import SetTicks from '../components/SetTicks.astro';
+const { t } = locale(Astro.url.pathname);
+const sections = [
+  ['demo', t('30s Demo MCP', '30 秒公开试玩')],
+  ['cli', t('./boji CLI & Inbox', './boji CLI 与协作收件箱')],
+  ['quickstart', t('Quickstart', '自部署')],
+  ['agents', t('Connect an agent', '连接 Agent')],
+  ['protocol', t('MCP tool inspector', 'MCP 工具检查器')],
+  ['webhooks', t('Webhook sync', 'Webhook 增量同步')],
+];
+const demoPrompts = [
+  t(
+    'Review my squat and bench progression over the last 4 weeks and flag any fatigue or plateaus.',
+    '复盘我最近 4 周深蹲和卧推的进步与疲劳情况，指出停滞或护肩提示。',
+  ),
+  t(
+    'Audit my weekly training volume by muscle group and check what my agent changed for tomorrow.',
+    '按肌群审计我近 4 周的周训练容量，并查看 Agent 对明天训练做了什么调整。',
+  ),
+  t(
+    'Check my body weight trend and recent meals, separating label values from agent estimates.',
+    '查看近期体重趋势与饮食记录，严格区分营养标签实测与 Agent 估算值。',
+  ),
+];
+const contextViews = [
+  ['training', t('Goals, preferences, active plan, latest completed, ongoing, next workout & proposals', '目标、偏好、主计划、最近完成、进行中、下一条安排与提案状态')],
+  ['next', t('Earliest upcoming single-session workout plus candidate count', '最早的单次安排和候选总数')],
+  ['today', t('Up to 10 workouts scheduled on the user’s local date', '用户当地日期的前 10 条训练及总数')],
+  ['review', t('Latest completed session compared with the prior session on the same plan day', '最近完成训练与上次同计划日执行情况对比')],
+  ['nutrition', t('Targets and eaten macro subtotals, keeping unknown and agent-estimated values separate', '营养目标与已吃小计，严格区分未知与估算')],
+  ['pending', t('Up to 100 pending workout proposals created by this agent connection', '本 Agent 最近最多 100 条待确认训练提案')],
+];
+---
+
+<div class="wrap">
+  <div class="pagehead-split">
+    <div class="copy">
+      <span class="eyebrow">{t('Docs · Open protocol & CLI', '文档 · 开放协议与 CLI')}</span>
+      <h1>{t('Set up your workspace.', '搭建你的训练空间。')}</h1>
+      <p>
+        {t(
+          'Try the 30-second read-only Demo MCP, explore ./boji CLI and Collaboration Inbox, or self-host your private SQLite stack.',
+          '30 秒体验只读 Demo MCP，上手 ./boji CLI 与协作收件箱，或一键自部署私有 SQLite 服务。',
+        )}
+      </p>
+      <div class="actions">
+        <a class="btn signal" href="#demo">{t('30s Demo MCP', '30 秒试玩')} →</a>
+        <a class="btn outline" href="#protocol">{t(`Browse ${tools.length} MCP tools`, `查看 ${tools.length} 个 MCP 工具`)}</a>
+      </div>
+    </div>
+    <figure class="felt-frame">
+      <img
+        src="/assets/illustrations/invitation.jpg"
+        alt={t('Wool-felt Boji receiving an OAuth invitation card', '接过一次性连接卡片的羊毛毡波吉')}
+        width="1020"
+        height="680"
+        loading="eager"
+      />
+    </figure>
+  </div>
+
+  <div class="docgrid">
+    <aside>
+      <nav class="glass" aria-label={t('On this page', '页内目录')}>
+        <SetTicks total={6} active={1} />
+        {sections.map(([id, title]) => (
+          <a href={'#' + id}>{title}</a>
+        ))}
+      </nav>
+    </aside>
+    <div class="docbody">
+      <section id="demo">
+        <h2>{sections[0][1]}</h2>
+        <p>
+          {t(
+            'Try Boji MCP in 30 seconds without installing the iOS app, hosting a server, or signing in. Connect any MCP-compatible agent to the public read-only sandbox—loaded with 4 weeks of synthetic workouts (squat PR progression, bench fatigue note, mid-workout machine swap, governed edit history), body weight trends, and multi-status meals.',
+            '无需安装 iOS App、无需部署服务器或注册账号，30 秒内直接用自己的 Agent 体验波吉 MCP。公开只读沙盒内置 4 周真实感合成档案：深蹲冲 PR 曲线、卧推疲劳护肩备注、练中临时换器械记录、受治理修改证据链、28 天体重与多来源饮食记录。',
+          )}
+        </p>
+        <CodePanel title={t('Public Read-Only Endpoint · No Auth', '公开只读入口 · 无需认证')} code={demoMcpUrl} />
+        <CodePanel title={t('Local IDE / CLI · Demo Sandbox', '本地 IDE / CLI · 连接试玩沙盒')} code={demoMcpBridge} />
+        <h3>{t('Prompts to try right away', '推荐试玩提问')}</h3>
+        <ul class="prompts">
+          {demoPrompts.map((prompt) => (
+            <li>{prompt}</li>
+          ))}
+        </ul>
+        <p class="meta">
+          {t(
+            'Strictly read-only (zero write tools registered, ephemeral temp SQLite, 60 req/min per IP). Run your own local copy anytime with pnpm server:demo.',
+            '严格零写入（不注册任何写入工具、临时目录随重启销毁、单 IP 每分钟 60 次限流）。本地也可随时运行 pnpm server:demo 启动同款沙盒。',
+          )}
+        </p>
+      </section>
+
+      <section id="cli">
+        <h2>{sections[1][1]}</h2>
+        <p>
+          {t(
+            'Use the JSON-first ./boji CLI to query focused views or handle requests assigned to your agent from the Boji iOS Collaboration Inbox—zero plaintext tokens required (reuses macOS Keychain connections).',
+            '使用 JSON 优先的 ./boji CLI 查询精简视图，或直接领取并处理从波吉 iOS 端发来的协作收件箱事项——无需传递明文令牌，自动复用 macOS 钥匙串桌面连接。',
+          )}
+        </p>
+        <CodePanel title={t('./boji CLI · Demo & Inbox', './boji CLI · 试玩与协作收件箱')} code={cliDemo} />
+        <h3>{t('Focused get_context views', 'get_context 精简视图口径')}</h3>
+        <div class="view-table">
+          {contextViews.map(([view, desc]) => (
+            <div class="view-row">
+              <code>{view}</code>
+              <span>{desc}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="quickstart">
+        <h2>{sections[2][1]}</h2>
+        <p>
+          {t(
+            'Use Docker Compose, or Node.js 24.15+ and pnpm on macOS. Run native commands from the cloned boji repository.',
+            '可用 Docker Compose，或在 macOS 上安装 Node.js 24.15+ 与 pnpm。本机安装命令在克隆的 boji 目录中执行。',
+          )}
+        </p>
+        <CodePanel code={docker} title="Docker Compose" />
+        <CodePanel code={mac} title={t('macOS · From the repository', 'macOS · 仓库目录内')} />
+        <h3>{t('Pair your iPhone', '配对 iPhone')}</h3>
+        <p>
+          {t(
+            'Open ios/Boji.xcodeproj in Xcode, choose your signing team and install the app. Replace the hostname with your Mac’s LAN name (Debug) or use your public HTTPS origin. Scan the one-time QR code on your phone.',
+            '用 Xcode 打开 ios/Boji.xcodeproj，选择签名团队并安装。将主机名换为 Mac 局域网地址（Debug）或公网 HTTPS 地址，再用手机扫描一次性配对码。',
+          )}
+        </p>
+        <CodePanel title={t('Pairing code', '配对码')} code={pair} />
+      </section>
+
+      <section id="agents">
+        <h2>{sections[3][1]}</h2>
+        <p>
+          {t(
+            'Create a one-time invitation in the Boji iOS app and keep the complete /boji/i/…/mcp URL. Cloud clients with native OAuth MCP connect directly; local IDE or CLI agents without built-in OAuth UI can bridge with npx -y mcp-remote. No pairing code is needed—verify your account card and permissions on iPhone and tap Confirm.',
+            '在波吉 App 生成一次性邀请并保留完整 /boji/i/…/mcp 地址。支持远程 OAuth MCP 的云端助手可直接连接；不支持原生 HTTP OAuth 弹窗的本地 IDE 或 CLI 助手，可通过 npx -y mcp-remote 桥接并自动拉起浏览器授权。无需输入配对码，在手机核对账户卡与权限点「确认连接」即可。',
+          )}
+        </p>
+        <div class="agent-grid">
+          {agentBrands.map((b) => (
+            <div class="agent-badge">
+              <img
+                src={b.src}
+                alt={b.name}
+                width="28"
+                height="28"
+                class:list={[b.darkBg && 'dark-icon']}
+                loading="lazy"
+              />
+              <div>
+                <strong>{b.name}</strong>
+                <small>{t(b.tag[0], b.tag[1])}</small>
+              </div>
+            </div>
+          ))}
+        </div>
+        <CodePanel title={t('Local IDE / CLI · OAuth bridge', '本地 IDE / CLI · OAuth 桥接')} code={remoteBridge} />
+        <CodePanel title="Codex / Claude Code (Self-hosted)" code={desktop('codex') + '\n\n' + desktop('claude')} />
+      </section>
+
+      <section id="protocol">
+        <h2>{sections[4][1]}</h2>
+        <p>
+          {t(
+            'Claim an inbox request (claim_request) or register an external task (begin_external_task), read the current version, submit a proposal or version-checked write, and call finish_external_task. Keep targets separate from completed sets; unknown actuals stay null. Standard units: kg, count, seconds, km, g, kcal, and RPE 0–10.',
+            '领取协作事项（claim_request）或登记外部任务（begin_external_task），读取当前版本后提交提案或带版本锁的写入，最后调用 finish_external_task 交回结果。目标与实际分开保存，未知值保持 null。标准单位为 kg、次数、秒、km、g、kcal 和 RPE 0–10。',
+          )}
+        </p>
+        <McpToolInspector />
+      </section>
+
+      <section id="webhooks">
+        <h2>{sections[5][1]}</h2>
+        <p>
+          {t(
+            'Register a receiver in the app. A records-updated event carries a cursor. Pass fromCursor to get_changes_since and keep reading until hasMore is false.',
+            '在 App 中登记接收地址。资料更新事件会携带游标，以 fromCursor 调用 get_changes_since，直到 hasMore 为 false。',
+          )}
+        </p>
+        <CodePanel title={t('Webhook payload · excerpt', 'Webhook 载荷 · 节选')} code={webhook} />
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+  const nav = document.querySelector('.docgrid nav')!;
+  const sections = Array.from(document.querySelectorAll('.docbody section'));
+  function update() {
+    let n = 0;
+    sections.forEach((el, i) => {
+      if (el.getBoundingClientRect().top <= innerHeight * 0.4) n = i;
+    });
+    nav.querySelectorAll('a').forEach((a, i) => a.toggleAttribute('data-current', i === n));
+    nav.querySelectorAll('.ticks i').forEach((el, i) => el.classList.toggle('on', i <= n));
+  }
+  update();
+  addEventListener('scroll', update, { passive: true });
+</script>
+
+<style>
+  .docgrid {
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr);
+    gap: clamp(22px, 5vw, 76px);
+    padding-bottom: 72px;
+  }
+  .docgrid nav {
+    position: sticky;
+    top: 96px;
+    display: grid;
+    gap: 5px;
+    padding: 14px;
+    border-radius: 24px;
+  }
+  .docgrid nav a {
+    font-size: 0.86rem;
+    font-weight: 560;
+    padding: 8px 13px;
+    border-radius: 14px;
+    transition: background-color 0.2s;
+  }
+  .docgrid nav a[data-current] {
+    font-weight: 680;
+    background: var(--ink);
+    color: var(--chalk);
+  }
+  .docbody section {
+    border-top: 1px solid var(--line);
+    padding: 28px 0 42px;
+  }
+  .docbody h2 {
+    font-size: clamp(1.7rem, 2.6vw, 2.65rem);
+  }
+  .docbody section > p,
+  .docbody :global(.codepanel) {
+    margin: 16px 0;
+  }
+  .docbody h3 {
+    margin-top: 26px;
+  }
+  .prompts {
+    margin: 12px 0 18px;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 8px;
+  }
+  .prompts li {
+    padding: 13px 16px;
+    border-radius: 18px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    font-size: 0.9rem;
+  }
+  .view-table {
+    margin: 14px 0 8px;
+    border-radius: 20px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .view-row {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px 16px;
+    align-items: baseline;
+    font-size: 0.86rem;
+  }
+  .view-row + .view-row {
+    border-top: 1px solid var(--line);
+  }
+  .view-row code {
+    font-weight: 650;
+    color: var(--ink);
+    background: var(--sunk);
+    padding: 2px 8px;
+    border-radius: 999px;
+    width: fit-content;
+  }
+  .view-row span {
+    color: var(--graphite);
+  }
+  .agent-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px;
+    margin: 18px 0;
+  }
+  .agent-badge {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 18px;
+    background: var(--card);
+    border: 1px solid var(--line);
+  }
+  .agent-badge img {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--paper);
+    padding: 3px;
+    object-fit: contain;
+    flex: none;
+  }
+  .agent-badge img.dark-icon {
+    background: var(--ink);
+    padding: 4px;
+  }
+  .agent-badge strong {
+    display: block;
+    font-size: 0.84rem;
+    color: var(--ink);
+  }
+  .agent-badge small {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--graphite);
+  }
+  @media (max-width: 859px) {
+    .docgrid {
+      grid-template-columns: 1fr;
+    }
+    .docgrid nav {
+      position: static;
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .docgrid nav :global(.ticks) {
+      width: 100%;
+    }
+  }
+  @media (max-width: 520px) {
+    .view-row {
+      grid-template-columns: 1fr;
+      gap: 4px;
+    }
+  }
+</style>

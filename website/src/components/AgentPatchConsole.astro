@@ -1,0 +1,254 @@
+---
+import { locale } from '../lib/i18n';
+import { cliDemo, desktop, demoMcpBridge, demoMcpUrl, remoteBridge, webhook } from '../data/connections';
+import { agentBrands } from '../data/brands';
+import CodePanel from './CodePanel.astro';
+const { t, url } = locale(Astro.url.pathname);
+const platforms = [
+  [
+    'IDE / Local Agent',
+    remoteBridge,
+    t('One-step browser OAuth, no pairing code', '一步拉起授权，无需配对码'),
+    t(
+      'Works with Cursor, Antigravity, Claude Desktop, Gemini and Codex. Replace <invite> with your full invitation URL, open the browser prompt, then verify your account card and tap Confirm on iPhone.',
+      '适用于 Cursor、Antigravity、Claude Desktop、Gemini 与 Codex。将完整邀请地址填入配置，自动打开浏览器后，回波吉 App 核对账户卡与权限点「确认连接」即可，全程无需输入配对码。',
+    ),
+    'agents',
+  ],
+  [
+    'ChatGPT / Claude',
+    desktop('claude'),
+    t('Cloud OAuth connector or local CLI', '云端连接器或本机 CLI'),
+    t(
+      'In ChatGPT or Claude web, add the full /boji/i/…/mcp invitation URL as an OAuth MCP server and confirm your Boji account in the iOS app. For self-hosted Claude Code, run the check on the left.',
+      '在 ChatGPT 或 Claude 网页端直接将完整 /boji/i/…/mcp 邀请地址添加为 OAuth 远程 MCP，再回波吉 App 核对账户确认即可。自托管本机 Claude Code 可运行左侧检查命令。',
+    ),
+    'agents',
+  ],
+  [
+    './boji CLI',
+    cliDemo,
+    t('JSON-first CLI & collaboration inbox', '面向 Agent 与终端的 JSON CLI'),
+    t(
+      'Try synthetic workouts immediately with --demo, or switch to --provider codex / claude to query focused context views and claim assigned inbox requests via Keychain credentials.',
+      '加上 --demo 即可零配置体验模拟训练数据；切换 --provider codex / claude 可直接复用钥匙串凭据读取精简视图并处理协作收件箱。',
+    ),
+    'cli',
+  ],
+  [
+    'Webhook / OpenClaw',
+    webhook,
+    t('Resume from a cursor', '从游标增量同步'),
+    t(
+      'This payload excerpt wakes your always-on routine. Pass fromCursor as cursor to get_changes_since and follow hasMore.',
+      '收到示例中的事件后，用 fromCursor 作为 cursor 调用 get_changes_since，并按 hasMore 继续拉取。',
+    ),
+    'webhooks',
+  ],
+  [
+    t('30s Demo MCP', '30 秒试玩沙盒'),
+    demoMcpBridge,
+    t('Zero-install read-only sandbox', '零安装、免登录只读沙盒'),
+    t(
+      'Try Boji before installing anything. Point Claude, ChatGPT, Cursor, or Codex at ' +
+        demoMcpUrl +
+        ' (no auth) to query 4 weeks of realistic workouts, PRs, muscle volume, body weight, and meals.',
+      '无需安装 App 或配置服务器，直接将 ' +
+        demoMcpUrl +
+        '（无需认证）填入 Claude、ChatGPT、Cursor 或 Codex，30 秒内即可体验 4 周真实感训练、PR、容量、体重与饮食数据。',
+    ),
+    'demo',
+  ],
+];
+---
+
+<section class="wrap console section">
+  <div class="panel dark" data-choreo="rise" data-spotlight>
+    <div class="console-head">
+      <div class="head">
+        <span class="eyebrow">{t('Connect your agent', '接入你的助手')}</span>
+        <h2>{t('Bring the agent you use.', '接入你已经在用的 Agent。')}</h2>
+      </div>
+      <div class="logo-dock" aria-label={t('Supported AI platforms', '支持的 AI 平台')}>
+        {agentBrands.map((b) => (
+          <div class="logo-pill" title={b.name}>
+            <img
+              src={b.src}
+              alt={b.name}
+              width="22"
+              height="22"
+              class:list={[b.darkBg && 'dark-icon']}
+              loading="lazy"
+            />
+            <span>{b.name}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+    <div class="seg tabs">
+      {platforms.map(([name], i) => (
+        <button aria-pressed={i === 0 ? 'true' : 'false'} aria-controls={'platform-' + i}>
+          {name}
+        </button>
+      ))}
+    </div>
+    {platforms.map(([name, code, title, body, anchor], i) => (
+      <div class="platform columns" id={'platform-' + i} hidden={i !== 0}>
+        <CodePanel title={name} code={code} />
+        <div class="verify">
+          <h3>{title}</h3>
+          <p>{body}</p>
+          <a class="btn light" href={url('docs') + '#' + anchor}>
+            {t('Open setup guide', '查看接入文档')} →
+          </a>
+        </div>
+      </div>
+    ))}
+  </div>
+</section>
+
+<script>
+  const tabs = document.querySelector<HTMLElement>('.tabs')!;
+  const indicator = document.createElement('i');
+  indicator.className = 'indicator';
+  tabs.prepend(indicator);
+  function position() {
+    const b = tabs.querySelector<HTMLButtonElement>('[aria-pressed=true]')!;
+    Object.assign(indicator.style, {
+      width: b.offsetWidth + 'px',
+      height: b.offsetHeight + 'px',
+      transform: 'translate(' + b.offsetLeft + 'px,' + b.offsetTop + 'px)',
+    });
+  }
+  new ResizeObserver(position).observe(tabs);
+  document.fonts.ready.then(position);
+  tabs.querySelectorAll('button').forEach((button) =>
+    button.addEventListener('click', () => {
+      tabs.querySelectorAll('button').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b === button));
+        document.getElementById(b.getAttribute('aria-controls')!)!.hidden = b !== button;
+      });
+      position();
+    }),
+  );
+</script>
+
+<style>
+  .console-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 18px 28px;
+    margin-bottom: 22px;
+  }
+  .console-head .head {
+    margin-bottom: 0;
+  }
+  .logo-dock {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .logo-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px 5px 7px;
+    border-radius: 999px;
+    background: var(--plate);
+    border: 1px solid var(--iron-line);
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--chalk);
+  }
+  .logo-pill img {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--card);
+    padding: 2px;
+    object-fit: contain;
+  }
+  .logo-pill img.dark-icon {
+    background: var(--iron);
+    border: 1px solid var(--iron-line);
+    padding: 3px;
+  }
+  .tabs {
+    position: relative;
+    margin-bottom: 18px;
+  }
+  .tabs button {
+    position: relative;
+    z-index: 1;
+  }
+  .tabs:has(:global(.indicator)) button {
+    background: transparent;
+  }
+  .tabs :global(.indicator) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    background: var(--chalk);
+    border-radius: 999px;
+    transition:
+      transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      width 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      height 0.26s;
+  }
+  .platform {
+    align-items: stretch;
+  }
+  .verify {
+    padding: 24px;
+    background: var(--plate);
+    border: 1px solid var(--iron-line);
+    border-radius: 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .verify p {
+    margin: 10px 0 22px;
+  }
+  .verify .btn {
+    margin-top: auto;
+    min-height: 40px;
+    padding: 9px 18px;
+    font-size: 0.83rem;
+  }
+  @media (max-width: 650px) {
+    .logo-dock {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      width: 100%;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 2px;
+    }
+    .logo-dock::-webkit-scrollbar,
+    .tabs::-webkit-scrollbar {
+      display: none;
+    }
+    .logo-pill {
+      flex: none;
+    }
+    .tabs {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      width: 100%;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .tabs button {
+      flex: none;
+    }
+    .verify {
+      padding: 18px;
+    }
+    .verify .btn {
+      width: 100%;
+    }
+  }
+</style>

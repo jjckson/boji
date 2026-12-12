@@ -1,0 +1,37 @@
+name: Repository contracts
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tracked private and generated paths
+        run: |
+          git ls-files --cached --ignored --exclude-per-directory=.gitignore > "$RUNNER_TEMP/ignored-tracked"
+          cat "$RUNNER_TEMP/ignored-tracked"
+          test ! -s "$RUNNER_TEMP/ignored-tracked"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+      - run: npm install --global pnpm@11.4.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - if: hashFiles('website/package.json') != ''
+        run: |
+          pnpm site:install
+          pnpm site:build
+          pnpm --dir website check
+      - run: python3 audit/context/check_review.py
+      - run: python3 scripts/generate-analytics-fixture.py
+      - run: git diff --exit-code -- shared/fixtures/analytics-cases.json docs/skills/boji/SKILL.md
+      - run: pnpm test
+  swift:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/validate-plan-logic.py
+      - run: python3 scripts/validate-workout-logic.py
+      - run: python3 scripts/validate-watch-logic.py
+      - run: python3 scripts/validate-preference-review-logic.py

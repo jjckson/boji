@@ -1,0 +1,389 @@
+---
+import '../styles/global.css';
+import { locale, repo } from '../lib/i18n';
+const path = Astro.url.pathname;
+const { zh, t, url } = locale(path);
+const { title, description } = Astro.props;
+const enPath = path.replace(/^\/zh\//, '/');
+const links = [
+  [t('Docs', '文档'), url('docs')],
+  [t('Skills', '技能'), url('skills')],
+  [t('Security', '安全'), url('security')],
+  ['GitHub ↗', repo],
+];
+const langs = [
+  ['EN', enPath],
+  ['中文', '/zh' + enPath],
+];
+const absolute = (p: string) => new URL(p, Astro.site).href;
+---
+
+<!doctype html>
+<html lang={zh ? 'zh-CN' : 'en'}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={absolute(path)} />
+    {[
+      ['en', enPath],
+      ['zh-CN', '/zh' + enPath],
+      ['x-default', enPath],
+    ].map(([l, p]) => (
+      <link rel="alternate" hreflang={l} href={absolute(p)} />
+    ))}
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={absolute(path)} />
+    <meta property="og:image" content={absolute('/assets/og-card.svg')} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/assets/logo.png" />
+  </head>
+  <body>
+    <a class="skip btn" href="#main">
+      {t('Skip to content', '跳到正文')}
+    </a>
+    <header id="mast">
+      <div class="wrap navshell">
+        <div class="navrow">
+          <a class="brand" href={url()}>
+            <img src="/assets/logo.png" alt="" width="34" height="34" />
+            <span>{t('Boji', '波吉 Boji')}</span>
+          </a>
+          <nav class="primary" aria-label={t('Main navigation', '主导航')}>
+            {links.map(([label, p]) => (
+              <a href={p} aria-current={path === p ? 'page' : undefined}>
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div class="navtools">
+            <div class="seg langs">
+              {langs.map(([l, p]) => (
+                <a href={p} aria-current={path === p ? 'page' : undefined}>
+                  {l}
+                </a>
+              ))}
+            </div>
+            <a class="btn quick" href={url('docs') + '#demo'}>
+              {t('Try Demo', '30 秒试玩')} →
+            </a>
+            <button
+              class="menu"
+              aria-expanded="false"
+              aria-controls="drawer"
+              aria-label={t('Menu', '菜单')}
+            >
+              <svg viewBox="0 0 20 20" width="20" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M3 7h14M3 13h14" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <nav id="drawer" class="dark" aria-label={t('Mobile navigation', '移动导航')} inert>
+        <div class="drawer-links">
+          {links.map(([l, p]) => (
+            <a href={p} aria-current={path === p ? 'page' : undefined}>
+              <span>{l}</span>
+              <i aria-hidden="true">→</i>
+            </a>
+          ))}
+        </div>
+        <div class="drawer-foot">
+          <div class="seg drawer-langs">
+            {langs.map(([l, p]) => (
+              <a href={p} aria-current={path === p ? 'page' : undefined}>
+                {l}
+              </a>
+            ))}
+          </div>
+          <a class="btn signal drawer-cta" href={url('docs') + '#demo'}>
+            {t('Try 30s Demo MCP', '30 秒试玩沙盒')} →
+          </a>
+        </div>
+      </nav>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer>
+      <div class="wrap footgrid">
+        <div class="footbrand">
+          <a class="brand" href={url()}>
+            <img src="/assets/logo.png" width="36" height="36" alt="" />
+            <span>{t('Boji', '波吉 Boji')}</span>
+          </a>
+          <p>
+            {t(
+              'Local-first iPhone fitness workspace with governed MCP & CLI collaboration for your own AI agent.',
+              '本地优先的原生 iPhone 健身工作台，为你的 Personal Agent 提供受治理的 MCP 与 CLI 协作层。',
+            )}
+          </p>
+        </div>
+        <div class="actions footlinks">
+          {[
+            ...links,
+            [t('Demo MCP', '公开沙盒'), url('docs') + '#demo'],
+            [t('Privacy', '隐私'), url('privacy')],
+            ['llms.txt', '/llms.txt'],
+            ['skill.md', '/skill.md'],
+          ].map(([l, p]) => (
+            <a href={p}>{l}</a>
+          ))}
+        </div>
+      </div>
+    </footer>
+    <script>
+      import { initMotion } from '../lib/motion';
+      initMotion();
+      const header = document.querySelector<HTMLElement>('#mast')!;
+      function scrollUpdate() {
+        header.classList.toggle('compact', scrollY > 36);
+      }
+      scrollUpdate();
+      addEventListener('scroll', scrollUpdate, { passive: true });
+      const menu = header.querySelector<HTMLButtonElement>('.menu')!;
+      const drawer = document.querySelector<HTMLElement>('#drawer')!;
+      function open(value: boolean) {
+        menu.setAttribute('aria-expanded', String(value));
+        drawer.inert = !value;
+        drawer.classList.toggle('open', value);
+      }
+      menu.addEventListener('click', () => open(drawer.inert));
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !drawer.inert) {
+          open(false);
+          menu.focus();
+        }
+      });
+      document.addEventListener('click', (e) => {
+        if (!header.contains(e.target as Node)) open(false);
+      });
+      document.addEventListener('focusin', (e) => {
+        if (!header.contains(e.target as Node)) open(false);
+      });
+      matchMedia('(min-width:860px)').addEventListener('change', () => open(false));
+    </script>
+  </body>
+</html>
+<style>
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    padding-top: 8px;
+    background: color-mix(in srgb, var(--paper) 74%, transparent);
+    backdrop-filter: blur(22px) saturate(1.4);
+    border-bottom: 1px solid transparent;
+    transition:
+      border-color 0.24s,
+      background-color 0.24s;
+  }
+  header.compact {
+    padding-top: 4px;
+    background: color-mix(in srgb, var(--paper) 84%, transparent);
+    border-color: var(--line);
+  }
+  .navrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: 66px;
+    transition: height 0.24s;
+  }
+  .compact .navrow {
+    height: 58px;
+  }
+  .brand,
+  .primary,
+  .navtools,
+  .menu {
+    display: flex;
+    align-items: center;
+  }
+  .brand {
+    gap: 10px;
+    font-weight: 800;
+    font-size: 1.28rem;
+  }
+  .brand img {
+    border-radius: 10px;
+    box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--ink) 35%, transparent);
+  }
+  .primary {
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--card) 72%, transparent);
+    border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--card) 92%, transparent);
+  }
+  .primary a {
+    font-weight: 580;
+    font-size: 0.86rem;
+    padding: 7px 14px;
+    border-radius: 999px;
+    transition: background-color 0.2s;
+  }
+  .primary a:hover {
+    background: color-mix(in srgb, var(--sunk) 75%, transparent);
+  }
+  .primary [aria-current='page'] {
+    background: var(--ink);
+    color: var(--chalk);
+  }
+  .primary [aria-current='page']::before {
+    content: '';
+    display: inline-block;
+    border-radius: 50%;
+    width: 6px;
+    height: 6px;
+    background: var(--signal);
+    margin-right: 7px;
+    vertical-align: middle;
+  }
+  .navtools {
+    gap: 10px;
+  }
+  .langs a {
+    padding: 6px 10px;
+  }
+  .quick {
+    min-height: 38px;
+    padding: 8px 16px;
+    font-size: 0.84rem;
+  }
+  .menu {
+    display: none;
+    justify-content: center;
+    background: var(--card);
+    border: 1px solid var(--line);
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    transition: transform 0.2s;
+  }
+  .menu:active {
+    transform: scale(0.93);
+  }
+  #drawer {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 12px;
+    right: 12px;
+    padding: 16px;
+    border-radius: 28px;
+    border: 1px solid var(--iron-line);
+    display: grid;
+    gap: 14px;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+    transition:
+      opacity 0.24s,
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0.24s;
+    box-shadow: 0 28px 56px -18px color-mix(in srgb, var(--iron) 82%, transparent);
+  }
+  #drawer.open {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+  .drawer-links {
+    display: grid;
+    gap: 4px;
+  }
+  .drawer-links a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 46px;
+    padding: 10px 16px;
+    border-radius: 16px;
+    font-weight: 600;
+    font-size: 1rem;
+  }
+  .drawer-links a i {
+    font-style: normal;
+    color: var(--ash);
+  }
+  .drawer-links a:hover,
+  .drawer-links a[aria-current='page'] {
+    background: var(--plate);
+  }
+  .drawer-links a[aria-current='page'] i {
+    color: var(--signal);
+  }
+  .drawer-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--iron-line);
+  }
+  .drawer-langs a {
+    min-height: 40px;
+    padding: 8px 14px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .drawer-cta {
+    flex: 1;
+    min-height: 42px;
+    padding: 9px 14px;
+    font-size: 0.84rem;
+  }
+  footer {
+    padding: 44px 0 54px;
+    border-top: 1px solid var(--line);
+    background: color-mix(in srgb, var(--card) 55%, var(--paper));
+  }
+  .footgrid {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 24px 36px;
+  }
+  .footbrand {
+    max-width: 44ch;
+    display: grid;
+    gap: 10px;
+  }
+  .footbrand p {
+    font-size: 0.86rem;
+  }
+  .footlinks {
+    gap: 10px 18px;
+    padding-top: 4px;
+  }
+  .footlinks a {
+    font-weight: 560;
+    font-size: 0.86rem;
+    color: var(--graphite);
+  }
+  .footlinks a:hover {
+    color: var(--ink);
+  }
+  @media (max-width: 859px) {
+    .primary,
+    .langs {
+      display: none;
+    }
+    .menu {
+      display: flex;
+    }
+    .navrow {
+      height: 58px;
+    }
+    .compact .navrow {
+      height: 54px;
+    }
+  }
+</style>

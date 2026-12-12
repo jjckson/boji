@@ -1,0 +1,173 @@
+---
+import { tools } from '../data/mcp-tools';
+import { locale } from '../lib/i18n';
+const { t, zh } = locale(Astro.url.pathname);
+---
+
+<div class="inspector">
+  <div class="controls">
+    <div class="seg">
+      {[
+        ['all', t('All', '全部')],
+        ['read', t('Read', '只读')],
+        ['write', t('Governed write', '受治理写入')],
+      ].map(([mode, label], i) => (
+        <button data-filter={mode} aria-pressed={i === 0 ? 'true' : 'false'}>
+          {label}
+        </button>
+      ))}
+    </div>
+    <label>
+      <span>{t('Search tools', '搜索工具')}</span>
+      <input type="search" placeholder="get_record" />
+    </label>
+  </div>
+  <p data-found role="status">
+    {tools.length} {t('tools', '个工具')}
+  </p>
+  {tools.map((tool) => (
+    <details data-tool={tool.name} data-kind={tool.mode}>
+      <summary>
+        <code>{tool.name}</code>
+        <small>{tool.mode === 'read' ? t('Read', '只读') : t('Write', '写入')}</small>
+      </summary>
+      <div class="detail">
+        <p>{zh ? tool.zh : tool.en}</p>
+        <dl>
+          {[
+            [t('Required', '必填'), tool.required],
+            [t('Optional', '可选'), tool.optional],
+          ].map(([label, keys]) => (
+            <>
+              <dt>{label}</dt>
+              <dd>
+                {(keys as string[]).length ? (keys as string[]).map((k) => <code>{k}</code>) : '—'}
+              </dd>
+            </>
+          ))}
+        </dl>
+        <p class="meta">
+          {tool.name.includes('external_')
+            ? t(
+                'Task reporting remains available on read-only connections.',
+                '只读连接也可登记和回报任务。',
+              )
+            : tool.mode === 'write'
+              ? t(
+                  'External record edits need an active task, approved scope and a matching version.',
+                  '外部资料写入需有效任务、已批准的权限及匹配的版本。',
+                )
+              : t(
+                  'Visibility follows the approved record scope and task context.',
+                  '可见范围由授权类型与任务上下文决定。',
+                )}
+        </p>
+      </div>
+    </details>
+  ))}
+</div>
+<script>
+  import { locale } from '../lib/i18n';
+  const { t } = locale(location.pathname);
+  const search = document.querySelector<HTMLInputElement>('.inspector input')!;
+  const filters = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
+  let mode = 'all';
+  function filter() {
+    let count = 0;
+    const q = search.value.toLocaleLowerCase().trim();
+    document.querySelectorAll<HTMLDetailsElement>('[data-tool]').forEach((row) => {
+      row.hidden =
+        (mode !== 'all' && row.dataset.kind !== mode) ||
+        !row.textContent?.toLocaleLowerCase().includes(q);
+      if (!row.hidden) count++;
+    });
+    document.querySelector('[data-found]')!.textContent = count + ' ' + t('tools', '个工具');
+  }
+  filters.forEach((b) =>
+    b.addEventListener('click', () => {
+      mode = b.dataset.filter!;
+      filters.forEach((f) => f.setAttribute('aria-pressed', String(f === b)));
+      filter();
+    }),
+  );
+  search.addEventListener('input', filter);
+</script>
+<style>
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .controls label {
+    font-size: 0.8rem;
+  }
+  .controls input {
+    width: 11em;
+    max-width: 100%;
+    margin-left: 6px;
+    border-radius: 14px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    padding: 8px 12px;
+  }
+  .inspector [data-found] {
+    font-size: 0.8rem;
+    margin: 14px 0;
+  }
+  .inspector details {
+    border-top: 1px solid var(--line);
+    padding: 0 4px;
+  }
+  .inspector summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 14px 0;
+    list-style: none;
+  }
+  .inspector summary::after {
+    content: '+';
+  }
+  .inspector details[open] summary::after {
+    content: '−';
+  }
+  .inspector small {
+    margin-left: auto;
+    color: var(--graphite);
+    font-size: 0.72rem;
+  }
+  .detail {
+    padding: 0 0 16px;
+  }
+  .detail dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+    font-size: 0.82rem;
+  }
+  .detail dd {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .detail dd code {
+    background: var(--sunk);
+    border-radius: 12px;
+    padding: 1px 8px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    details[open] .detail {
+      animation: open 0.22s ease-out;
+    }
+    @keyframes open {
+      from {
+        opacity: 0;
+        transform: translateY(-5px);
+      }
+    }
+  }
+</style>

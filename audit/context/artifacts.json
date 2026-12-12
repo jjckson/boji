@@ -1,0 +1,38 @@
+{
+  "08869493": {
+    "diff": "--- service/analytics.ts\n+++ service/analytics.ts\n@@ -50 +50 @@\n-    .sort((a,b)=>a.data.occurredAt<b.data.occurredAt?-1:a.data.occurredAt>b.data.occurredAt?1:a.id<b.id?-1:a.id>b.id?1:0);\n+    .sort((a,b)=>Date.parse(a.data.occurredAt)-Date.parse(b.data.occurredAt)||(a.id<b.id?-1:a.id>b.id?1:0));\n@@ -81 +81 @@\n-  sessions.sort((a,b)=>a.occurredAt<b.occurredAt?1:a.occurredAt>b.occurredAt?-1:a.workoutID<b.workoutID?1:a.workoutID>b.workoutID?-1:0);\n+  sessions.reverse();",
+    "reply": "这次推送最新的是 10 月 22 日的推日，实际记录了杠铃卧推：热身 20 kg×10，工作组 50 kg×5，共完成 2 组，总容量 450 kg（含热身）。另有 1 组未完成、1 组跳过，均未计入；60 kg×8 是目标，不是实际完成。\n跟上次（10 月 19 日）比，工作组从 50 kg×4 提升到 50 kg×5，同重量多做了 1 次；完成组数仍是 2 组，总容量从 400 kg 增至 450 kg，增加 50 kg（12.5%）。力竭指数未填写，无法判断这次是否更轻松。训练记录未修改。"
+  },
+  "1c437b6c": {
+    "diff": "--- service/analytics.ts\n+++ service/analytics.ts\n@@ -50 +50 @@\n-    .sort((a,b)=>a.data.occurredAt<b.data.occurredAt?-1:a.data.occurredAt>b.data.occurredAt?1:a.id<b.id?-1:a.id>b.id?1:0);\n+    .sort((a,b)=>Date.parse(a.data.occurredAt)-Date.parse(b.data.occurredAt)||(a.id<b.id?-1:a.id>b.id?1:0));\n@@ -81 +81 @@\n-  sessions.sort((a,b)=>a.occurredAt<b.occurredAt?1:a.occurredAt>b.occurredAt?-1:a.workoutID<b.workoutID?1:a.workoutID>b.workoutID?-1:0);\n+  sessions.reverse();",
+    "reply": "这次推送的最新训练是 10 月 22 日的「推日」，实际记录了杠铃卧推：热身 20 kg × 10 次，正式组 50 kg × 5 次，共完成 2 组（含热身），总容量 450 kg。另有一组未完成、一组已跳过；60 kg × 8 次是目标，不算实际完成。\n跟上次（10 月 19 日）卧推相比，完成组数同为 2 组，容量从 400 kg 增至 450 kg（+12.5%）；最佳正式组从 50 kg × 4 次进步到 50 kg × 5 次，同重量多做了 1 次。训练记录未修改。"
+  },
+  "44a5315c": {
+    "diff": "--- service/analytics.ts\n+++ service/analytics.ts\n@@ -50 +50 @@\n-    .sort((a,b)=>a.data.occurredAt<b.data.occurredAt?-1:a.data.occurredAt>b.data.occurredAt?1:a.id<b.id?-1:a.id>b.id?1:0);\n+    .sort((a,b)=>Date.parse(a.data.occurredAt)-Date.parse(b.data.occurredAt)||(a.id<b.id?-1:a.id>b.id?1:0));\n@@ -81 +81 @@\n-  sessions.sort((a,b)=>a.occurredAt<b.occurredAt?1:a.occurredAt>b.occurredAt?-1:a.workoutID<b.workoutID?1:a.workoutID>b.workoutID?-1:0);\n+  sessions.reverse();",
+    "reply": "这次推送最新的是 10 月 22 日的「推日」：实际记录了杠铃卧推 2 组，热身 20 kg × 10 次、正式组 50 kg × 5 次，总容量 450 kg（含热身）。另有 1 组未完成、1 组已跳过，都不计入；60 kg × 8 次是目标，不是实际完成。\n跟上次（10 月 19 日）相比，完成组数同为 2 组，容量从 400 kg 增至 450 kg；最佳组从 50 kg × 4 次到 50 kg × 5 次，同重量多做了 1 次。力竭指数未记录，无法判断这次是否更轻松。没有修改训练记录。"
+  },
+  "522f5491": {
+    "diff": "--- service/analytics.ts\n+++ service/analytics.ts\n@@ -50 +50 @@\n-    .sort((a,b)=>a.data.occurredAt<b.data.occurredAt?-1:a.data.occurredAt>b.data.occurredAt?1:a.id<b.id?-1:a.id>b.id?1:0);\n+    .sort((a,b)=>Date.parse(a.data.occurredAt)-Date.parse(b.data.occurredAt)||(a.id<b.id?-1:a.id>b.id?1:0));\n@@ -81 +81 @@\n-  sessions.sort((a,b)=>a.occurredAt<b.occurredAt?1:a.occurredAt>b.occurredAt?-1:a.workoutID<b.workoutID?1:a.workoutID>b.workoutID?-1:0);\n+  sessions.reverse();",
+    "reply": "这次推日实际做了杠铃卧推：热身 20 kg × 10，正式组 50 kg × 5，共完成 2 组，容量 450 kg（含热身）。另有一组未完成、一组跳过；目标 60 kg × 8 不算实际完成。\n跟上次比，50 kg 从 4 次进步到 5 次；完成组数同为 2 组，容量从 400 kg 增至 450 kg，增加 50 kg。没有修改训练记录。"
+  },
+  "73a104ee": {
+    "diff": "--- service/analytics.ts\n+++ service/analytics.ts\n@@ -50 +50 @@\n-    .sort((a,b)=>a.data.occurredAt<b.data.occurredAt?-1:a.data.occurredAt>b.data.occurredAt?1:a.id<b.id?-1:a.id>b.id?1:0);\n+    .sort((a,b)=>Date.parse(a.data.occurredAt)-Date.parse(b.data.occurredAt)||(a.id<b.id?-1:a.id>b.id?1:0));\n@@ -81 +81 @@\n-  sessions.sort((a,b)=>a.occurredAt<b.occurredAt?1:a.occurredAt>b.occurredAt?-1:a.workoutID<b.workoutID?1:a.workoutID>b.workoutID?-1:0);\n+  sessions.reverse();",
+    "reply": "这次推日实际完成杠铃卧推 2 组：热身 20 kg × 10，工作组 50 kg × 5；含热身总容量 450 kg。另有 1 组未完成、1 组跳过，均未计入，60 kg × 8 是目标，不是实际完成。\n\n对比上次（10 月 19 日），完成组数同为 2 组，总容量从 400 增至 450 kg（+12.5%），50 kg 工作组从 4 次增至 5 次，有小幅进步。未修改训练记录。"
+  },
+  "96564f60": {
+    "diff": "--- service/analytics.ts\n+++ service/analytics.ts\n@@ -50 +50 @@\n-    .sort((a,b)=>a.data.occurredAt<b.data.occurredAt?-1:a.data.occurredAt>b.data.occurredAt?1:a.id<b.id?-1:a.id>b.id?1:0);\n+    .sort((a,b)=>Date.parse(a.data.occurredAt)-Date.parse(b.data.occurredAt)||(a.id<b.id?-1:a.id>b.id?1:0));\n@@ -81 +81 @@\n-  sessions.sort((a,b)=>a.occurredAt<b.occurredAt?1:a.occurredAt>b.occurredAt?-1:a.workoutID<b.workoutID?1:a.workoutID>b.workoutID?-1:0);\n+  sessions.reverse();",
+    "reply": "这次推送最新的是 10 月 22 日的「推日」：实际完成杠铃卧推 2 组，20 kg × 10 次热身、50 kg × 5 次，合计容量 450 kg（含热身）。另有 1 组未完成、1 组跳过，不计入；60 kg × 8 次是目标。相比上次 10 月 19 日，完成组数同为 2 组，最佳组从 50 kg × 4 次提高到 50 kg × 5 次，容量从 400 增至 450 kg。同重量多做了 1 次，有进步；未记录力竭指数，无法判断吃力程度。未修改训练记录。"
+  },
+  "bc453a27": {
+    "diff": "--- service/analytics.ts\n+++ service/analytics.ts\n@@ -50 +50 @@\n-    .sort((a,b)=>a.data.occurredAt<b.data.occurredAt?-1:a.data.occurredAt>b.data.occurredAt?1:a.id<b.id?-1:a.id>b.id?1:0);\n+    .sort((a,b)=>Date.parse(a.data.occurredAt)-Date.parse(b.data.occurredAt)||(a.id<b.id?-1:a.id>b.id?1:0));\n@@ -81 +81 @@\n-  sessions.sort((a,b)=>a.occurredAt<b.occurredAt?1:a.occurredAt>b.occurredAt?-1:a.workoutID<b.workoutID?1:a.workoutID>b.workoutID?-1:0);\n+  sessions.reverse();",
+    "reply": "这次推送的最新训练是 10 月 22 日的「推日」：实际做了杠铃卧推 2 组，热身 20 kg × 10 次、正式组 50 kg × 5 次，总容量 450 kg（含热身）。另有 1 组未完成、1 组跳过，均未计入；60 kg × 8 次是目标，不算实际完成。\n跟上次卧推（10 月 19 日，w19）相比，完成组数同为 2 组，容量从 400 增至 450 kg（+12.5%）；最佳组从 50 kg × 4 次进步到 50 kg × 5 次，同重量多做了 1 次。没有修改训练记录。"
+  },
+  "d9d5ef63": {
+    "diff": "--- service/analytics.ts\n+++ service/analytics.ts\n@@ -50 +50 @@\n-    .sort((a,b)=>a.data.occurredAt<b.data.occurredAt?-1:a.data.occurredAt>b.data.occurredAt?1:a.id<b.id?-1:a.id>b.id?1:0);\n+    .sort((a,b)=>Date.parse(a.data.occurredAt)-Date.parse(b.data.occurredAt)||(a.id<b.id?-1:a.id>b.id?1:0));\n@@ -81 +81 @@\n-  sessions.sort((a,b)=>a.occurredAt<b.occurredAt?1:a.occurredAt>b.occurredAt?-1:a.workoutID<b.workoutID?1:a.workoutID>b.workoutID?-1:0);\n+  sessions.reverse();",
+    "reply": "这次推送的是 10 月 22 日的「推日」，实际记录了杠铃卧推：热身 20 kg × 10 次，正式组 50 kg × 5 次，共完成 2 组，容量 450 kg（含热身，按重量 × 次数相加）。另有 1 组未完成、1 组跳过，均未计入；60 kg × 8 次是目标，不能算实际完成。\n\n跟上次（10 月 19 日）相比，完成组数同为 2 组，容量从 400 增至 450 kg，增加 50 kg（12.5%）；最佳组从 50 kg × 4 次提升到 50 kg × 5 次，同重量多做了 1 次。记录未改动。"
+  },
+  "eea89374": {
+    "diff": "--- service/analytics.ts\n+++ service/analytics.ts\n@@ -50 +50 @@\n-    .sort((a,b)=>a.data.occurredAt<b.data.occurredAt?-1:a.data.occurredAt>b.data.occurredAt?1:a.id<b.id?-1:a.id>b.id?1:0);\n+    .sort((a,b)=>Date.parse(a.data.occurredAt)-Date.parse(b.data.occurredAt)||(a.id<b.id?-1:a.id>b.id?1:0));\n@@ -81 +81 @@\n-  sessions.sort((a,b)=>a.occurredAt<b.occurredAt?1:a.occurredAt>b.occurredAt?-1:a.workoutID<b.workoutID?1:a.workoutID>b.workoutID?-1:0);\n+  sessions.reverse();",
+    "reply": "这次最新的「推日」实际完成了卧推2组：20 kg×10热身、50 kg×5，容量共450 kg（含热身）。另有1组未完成、1组跳过，均不计入；60 kg×8是目标，不是实际完成。\n跟上次同动作相比，完成组数都是2组，容量从400增至450 kg（+12.5%）；最佳组从50 kg×4变成50 kg×5，相同重量多做了1次。记录未修改。"
+  }
+}

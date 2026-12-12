@@ -1,0 +1,16 @@
+services:
+  boji:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - ./private-data:/data
+    environment:
+      BOJI_DATA_DIR: /data
+      BOJI_HOST: 0.0.0.0
+      BOJI_PORT: "8787"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

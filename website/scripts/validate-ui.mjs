@@ -1,0 +1,319 @@
+import { chromium, expect } from '@playwright/test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { readFile, mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { join, extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+const output = fileURLToPath(new URL('../../validation/website-redesign/', import.meta.url));
+const mime = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css',
+  '.js': 'text/javascript',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.md': 'text/markdown; charset=utf-8',
+};
+const server = createServer(async (req, res) => {
+  try {
+    const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    const file = resolve(dist, '.' + path + (path.endsWith('/') ? 'index.html' : ''));
+    if (!file.startsWith(resolve(dist) + sep)) throw Error('Invalid path');
+    const bytes = await readFile(file);
+    res.writeHead(200, { 'Content-Type': mime[extname(file)] ?? 'text/plain' }).end(bytes);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await mkdir(output, { recursive: true });
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const origin = 'http://127.0.0.1:' + server.address().port;
+const viewports = [
+  [1440, 900],
+  [1024, 768],
+  [390, 844],
+  [320, 568],
+];
+const routes = ['', 'zh/'].flatMap((lang) =>
+  ['', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
+);
+const problems = [];
+let browser,
+  visited = 0;
+
+async function checkHome(page, reduced, width) {
+  const demo = page.locator('[data-demo]');
+  await demo.locator('[data-mode="1"]').click();
+  await expect(demo.locator('[data-status]')).toContainText('409');
+  if (reduced) await demo.locator('[data-action]').click();
+  await expect(demo.locator('[data-status]')).toContainText('v16', { timeout: 4000 });
+  await demo.locator('[data-mode="2"]').click();
+  await expect(demo.locator('.trace')).toContainText('get_changes_since');
+  await expect(demo.locator('[data-status]')).toContainText('412');
+  await demo.locator('[data-mode="0"]').click();
+  await expect(demo.locator('[data-sets]')).toHaveText('3×10');
+  await demo.locator('[data-action]').click();
+  await expect(demo.locator('[data-sets]')).toHaveText('4×10');
+  await expect(demo.locator('[data-version]')).toContainText('v16');
+  await demo.locator('[data-action]').click();
+  await expect(demo.locator('[data-sets]')).toHaveText('3×10');
+  await expect(page.locator('.story')).toHaveClass(reduced || width < 960 ? /^(?!.*pinned)/ : /pinned/);
+  if (reduced || width < 960) {
+    await expect(page.locator('.screen:visible')).toHaveCount(4);
+    await page.locator('input[value=meal]').check();
+    await expect(page.locator('[data-scope]')).toContainText('meal');
+    await page.locator('[data-audit]').click();
+    await expect(page.locator('[data-audit-set]').first()).toHaveText('3×10 → 4×10');
+  }
+  if (!reduced && width >= 960) {
+    const story = page.locator('.story');
+    for (let i = 0; i < 4; i++) {
+      await story.evaluate((el, step) => {
+        const deck = el.querySelector('.frame');
+        const start = el.getBoundingClientRect().top + scrollY - innerHeight / 4;
+        window.scrollTo(0, start + ((el.offsetHeight - deck.offsetHeight) * (step + 0.4)) / 4);
+      }, i);
+      const screen = page.locator('.screen').nth(i);
+      await expect(screen).toBeInViewport({ ratio: 0.9 });
+      if (i === 2) {
+        await expect(screen).toHaveCSS('opacity', '1');
+        await expect(screen.locator('path').first()).toHaveCSS('stroke-dashoffset', '0px');
+        await page.screenshot({ path: join(output, 'locking-' + width + '.png') });
+      }
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator('.screen:visible')).toHaveCount(4);
+    await expect(page.locator('.pin-spacer,html.lenis')).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(story).toHaveClass(/pinned/);
+  }
+  const dial = page.locator('.gauge[role="slider"]');
+  await dial.scrollIntoViewIfNeeded();
+  const point = await dial.locator('svg').evaluate((svg) => {
+    const angle = Math.PI * 0.9;
+    const p = new DOMPoint(120 - 100 * Math.cos(angle), 120 - 100 * Math.sin(angle)).matrixTransform(
+      svg.getScreenCTM(),
+    );
+    return { x: p.x, y: p.y };
+  });
+  if (width < 960) {
+    await page.touchscreen.tap(point.x, point.y);
+  } else {
+    const center = await dial.boundingBox();
+    await page.mouse.move(center.x + center.width / 2, center.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(point.x, point.y, {steps:8});
+    await page.mouse.up();
+  }
+  await expect(dial).toHaveAttribute('aria-valuenow', '9');
+  await expect(page.locator('.feel strong')).toHaveText('Redline');
+  assert.equal(
+    await page.locator('.feel').evaluate((el) => getComputedStyle(el).color),
+    'rgb(226, 128, 58)',
+  );
+  await dial.press('ArrowLeft');
+  await expect(dial).toHaveAttribute('aria-valuenow', '8');
+  await page.locator('[data-rpe-preset="10"]').click();
+  await expect(dial).toHaveAttribute('aria-valuenow', '10');
+  await page.locator('[data-rpe-preset="7"]').click();
+  await expect(dial).toHaveAttribute('aria-valuenow', '7');
+  await page.locator('[data-log-pr]').click();
+  await expect(page.locator('[data-tonnage]')).toHaveText('4,645');
+  await page.locator('[data-log-pr]').click();
+  await expect(page.locator('[data-tonnage]')).toHaveText('4,120');
+  await page.locator('[data-plate-step="2.5"]').click();
+  await expect(page.locator('[data-pr-chip]')).toContainText('1RM');
+  await page.locator('[data-rec-btn="2"]').click();
+  await expect(page.locator('[data-rec-pct]')).toHaveText('75%');
+  await page.locator('[data-rec-btn="0"]').click();
+  const parts = page.locator('[data-muscle]');
+  await parts.nth(1).click();
+  await expect(parts.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-vector-name]')).toContainText('bench');
+  const scrub = page.locator('[data-vector-scrub]');
+  await scrub.fill('100');
+  await scrub.dispatchEvent('input');
+  await expect(page.locator('[data-vector-pct]')).toHaveText('100%');
+  await page.locator('[data-vector-jump="0"]').click();
+  await expect(page.locator('[data-vector-pct]')).toHaveText('0%');
+  await page.locator('[data-vector-jump="100"]').click();
+  await expect(page.locator('[data-vector-pct]')).toHaveText('100%');
+  const islandBtns = page.locator('[data-island]');
+  await islandBtns.nth(2).click();
+  await expect(page.locator('.island-card')).toHaveAttribute('data-island-tone', 'warn');
+  await islandBtns.nth(0).click();
+  await expect(page.locator('.island-card')).toHaveAttribute('data-island-tone', 'signal');
+  await page
+    .locator('#instruments')
+    .screenshot({ path: join(output, 'bento-' + width + '.png'), animations: 'disabled' });
+  if (!reduced && width === 1440) {
+    await page
+      .locator('.vector-studio')
+      .screenshot({ path: join(output, 'vector-studio-1440.png'), animations: 'disabled' });
+    await page
+      .locator('.rack-two')
+      .screenshot({ path: join(output, 'bento-row2-1440.png'), animations: 'disabled' });
+    await page
+      .locator('.studio-row')
+      .screenshot({ path: join(output, 'bento-row3-1440.png'), animations: 'disabled' });
+    await page
+      .locator('.companion-sec')
+      .screenshot({ path: join(output, 'companion-1440.png'), animations: 'disabled' });
+  }
+  await page.locator('.tabs button').nth(4).click();
+  await expect(page.locator('#platform-4:visible')).toContainText('getboji.com/demo/mcp');
+  await page.locator('.tabs button').nth(1).click();
+  await expect(page.locator('#platform-1:visible')).toContainText('connection:check --provider=claude');
+  if (!reduced && width === 1440) {
+    await page.locator('.tabs button').nth(2).click();
+    await page
+      .locator('.console')
+      .screenshot({ path: join(output, 'console-1440.png'), animations: 'disabled' });
+    await page
+      .locator('.cta')
+      .screenshot({ path: join(output, 'cta-1440.png'), animations: 'disabled' });
+  }
+  await page.locator('.faq button').first().click();
+  await expect(page.locator('#answer-0')).not.toHaveAttribute('inert', '');
+  if (width < 860) {
+    const menu = page.locator('.menu');
+    await menu.click();
+    await expect(page.locator('#drawer')).not.toHaveAttribute('inert', '');
+    await menu.press('Escape');
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  }
+}
+
+try {
+  const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  browser = await chromium.launch({
+    executablePath:
+      process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || (existsSync(chrome) ? chrome : undefined),
+    headless: true,
+  });
+  for (const [width, height] of viewports)
+    for (const reduced of [false, true]) {
+      const context = await browser.newContext({
+        viewport: { width, height },
+          hasTouch: width < 960,
+        reducedMotion: reduced ? 'reduce' : 'no-preference',
+        permissions: ['clipboard-read', 'clipboard-write'],
+      });
+      try {
+        const page = await context.newPage();
+        page.setDefaultTimeout(20000);
+        const log = (m) => problems.push(width + ' ' + page.url() + ' ' + m);
+        page.on('console', (m) => {
+          if (m.type() === 'error') log(m.text());
+        });
+        page.on('pageerror', (e) => log(e.message));
+        page.on('response', (r) => {
+          if (r.status() >= 400) log(r.status() + ' ' + r.url());
+        });
+        page.on('requestfailed', (r) => {
+          if (!r.failure()?.errorText.includes('ERR_ABORTED'))
+            log(r.failure()?.errorText + ' ' + r.url());
+        });
+        await context.route('**/*', (route) => {
+          if (new URL(route.request().url()).origin !== origin) {
+            log('external ' + route.request().url());
+            return route.abort();
+          }
+          return route.continue();
+        });
+        for (const path of routes) {
+          await page.goto(origin + path, { waitUntil: 'networkidle' });
+          await page.evaluate(() => document.fonts.ready);
+          assert.equal(
+            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            true,
+            'overflow ' + width + ' ' + path,
+          );
+          if (reduced) {
+            assert.ok(
+              await page
+                .locator('h1, h1 span')
+                .evaluateAll((els) => els.every((el) => getComputedStyle(el).opacity === '1')),
+            );
+            assert.equal(await page.locator('.pin-spacer,html.lenis').count(), 0);
+          }
+          if (!reduced && (path === '/' || width === 1440 || width === 390)) {
+            if (path === '/' || path === '/zh/') {
+              await expect(page.locator('h1 span').last()).toHaveCSS('opacity', '1');
+              const stat = page.locator('.stats [data-count]').first();
+              await expect(stat).toHaveText(await stat.getAttribute('data-count'));
+            }
+            await page.screenshot({
+              path: join(
+                output,
+                (path === '/' ? 'home' : path.split('/').filter(Boolean).join('-')) +
+                  '-' +
+                  width +
+                  '.png',
+              ),
+            });
+          }
+          if (path === '/') await checkHome(page, reduced, width);
+          if (path === '/docs/') {
+            if (!reduced && width === 1440) {
+              await page
+                .locator('#agents')
+                .screenshot({ path: join(output, 'docs-agents-1440.png'), animations: 'disabled' });
+            }
+            await page.locator('[data-filter="write"]').click();
+            const writes = page.locator('[data-tool]:visible');
+            assert.ok((await writes.count()) > 0);
+            assert.ok(await writes.evaluateAll((rows) => rows.every((r) => r.dataset.kind === 'write')));
+            await page.getByRole('searchbox').fill('update_training_set');
+            await expect(writes).toHaveCount(1);
+            await writes.locator('summary').click();
+            await expect(writes).toContainText('expectedVersion');
+            if (width < 860) await page.locator('.menu').click();
+            await page
+              .locator(width < 860 ? '#drawer a[href="/zh/docs/"]' : '.langs a[href="/zh/docs/"]')
+              .click();
+            await expect(page).toHaveURL(origin + '/zh/docs/');
+          }
+          if (path === '/skills/') {
+            await page.locator('[data-copy]').click();
+            assert.equal(
+              await page.evaluate(() => navigator.clipboard.readText()),
+              await readFile(join(dist, 'skill.md'), 'utf8'),
+            );
+          }
+          if (path === '/security/') {
+            await page.locator('[data-layer="3"]').click();
+            await expect(page.locator('.nodes .lit')).toHaveText('Version lock');
+          }
+          visited++;
+          assert.deepEqual(problems, []);
+        }
+        console.log(
+          'PASS ' + width + '×' + height + ' ' + (reduced ? 'reduce' : 'normal') + ' · 10 routes',
+        );
+      } finally {
+        await context.close();
+      }
+    }
+  console.log(
+    'PASS ' +
+      visited +
+      ' route/viewport/motion checks · 0 browser errors, HTTP failures, third-party requests or overflows',
+  );
+} finally {
+  try {
+    if (browser) await browser.close();
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    assert.ok(!browser?.isConnected() && !server.listening);
+    console.log('Closed test browser and local static server.');
+  }
+}

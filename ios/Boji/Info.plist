@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+<key>CFBundleDisplayName</key><string>波吉</string>
+<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleName</key><string>波吉</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+<key>LSRequiresIPhoneOS</key><true/>
+<key>NSCameraUsageDescription</key><string>扫描波吉配对二维码，或拍摄器械、食物、菜单及营养标签来记录训练和饮食。</string>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>com.jakksey.boji.pairing</string><key>CFBundleURLSchemes</key><array><string>boji</string></array></dict></array>
+<key>NSPhotoLibraryUsageDescription</key><string>选择器械照片来匹配训练动作，或选择食物、菜单、营养标签来记录饮食。</string>
+<key>NSHealthShareUsageDescription</key><string>读取最近 90 天的体重，显示在「我的」并同步到你的资料服务，供你自己的 Agent 读取；读取 Apple Watch 训练心率用于训练页、实时活动及平均和最高心率回看。心率不会发送给 Agent 或资料服务。</string>
+<key>NSHealthUpdateUsageDescription</key><string>把你在波吉完成的训练、手动记录的体重，以及 Apple Watch 采集的心率和活动能量保存到 Apple 健康。</string>
+<key>NSLocalNetworkUsageDescription</key><string>开发验证时连接同一网络中的个人资料服务。</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSSupportsLiveActivities</key><true/>
+<key>UILaunchScreen</key><dict/>
+<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+<key>UIUserInterfaceStyle</key><string>Light</string>
+<key>ITSAppUsesNonExemptEncryption</key><false/>
+</dict></plist>

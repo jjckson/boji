@@ -1,0 +1,26 @@
+{
+  "before": {
+    "exit": 1,
+    "tests": [
+      "not ok 1 - offset: history follows instants across midnight",
+      "not ok 2 - offset: equal instants use descending ID in history",
+      "not ok 3 - offset: limit applies after sorting and retains coverage",
+      "not ok 4 - offset: tied performance belongs to the earliest instant",
+      "not ok 5 - offset: equal-instant PR belongs to the lowest ID",
+      "ok 6 - offset: output preserves the original timestamp spelling",
+      "ok 7 - offset: input order cannot change the output"
+    ]
+  },
+  "after": {
+    "exit": 0,
+    "tests": [
+      "ok 1 - offset: history follows instants across midnight",
+      "ok 2 - offset: equal instants use descending ID in history",
+      "ok 3 - offset: limit applies after sorting and retains coverage",
+      "ok 4 - offset: tied performance belongs to the earliest instant",
+      "ok 5 - offset: equal-instant PR belongs to the lowest ID",
+      "ok 6 - offset: output preserves the original timestamp spelling",
+      "ok 7 - offset: input order cannot change the output"
+    ]
+  }
+}

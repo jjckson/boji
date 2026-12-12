@@ -1,0 +1,194 @@
+{
+  "repositoryAutoInstructionFiles": [],
+  "cursorFiles": [],
+  "suppliedGlobalInstructions": "Conversation/host, not a repository file or treatment",
+  "additionalSurfaces": [
+    {
+      "path": "service/agent-data.ts",
+      "fileBytes": 13071,
+      "start": 8,
+      "end": 10,
+      "spanBytes": 3930,
+      "surface": "MCP initialize instructions",
+      "classification": "J + D",
+      "disposition": "Role-specific choices and duplicated operational guidance. Worker duplicate removed; API registration remains the transport."
+    },
+    {
+      "path": "service/agent-data.ts",
+      "fileBytes": 13071,
+      "start": 72,
+      "end": 78,
+      "spanBytes": 2035,
+      "surface": "get_agent_contract structured workflow and units",
+      "classification": "D + M",
+      "disposition": "Fixed across arms; typed units and advertised schema are executable."
+    },
+    {
+      "path": "service/mcp.ts",
+      "fileBytes": 25356,
+      "start": 44,
+      "end": 56,
+      "spanBytes": 1134,
+      "surface": "Role/scope instructions",
+      "classification": "M",
+      "disposition": "Existing role/scope tests, with gated tool availability."
+    },
+    {
+      "path": "service/mcp.ts",
+      "fileBytes": 25356,
+      "start": 89,
+      "end": 218,
+      "spanBytes": 17825,
+      "surface": "Tool descriptions and schemas",
+      "classification": "D + M",
+      "disposition": "Read-only structured output schemas enforced; image payload is a separate contract."
+    },
+    {
+      "path": "service/agent-feed.ts",
+      "fileBytes": 18351,
+      "start": 217,
+      "end": 225,
+      "spanBytes": 1129,
+      "surface": "Webhook template",
+      "classification": "D + J",
+      "disposition": "Incremental cursor and routine event are application data; tool replay exercises pagination."
+    },
+    {
+      "path": "service/public-gateway.ts",
+      "fileBytes": 19779,
+      "start": 45,
+      "end": 76,
+      "spanBytes": 5669,
+      "surface": "Public connector onboarding, about.txt",
+      "classification": "J + D",
+      "disposition": "External clients receive this during onboarding; outside the two measured workflows."
+    },
+    {
+      "path": "worker/main.ts",
+      "fileBytes": 12053,
+      "start": 55,
+      "end": 79,
+      "spanBytes": 3428,
+      "surface": "General, focused and equipment task prompts",
+      "classification": "D + J",
+      "disposition": "Removed identical MCP initialization text from two worker prompts; retained separate task and output scope."
+    },
+    {
+      "path": "ios/Boji/AgentAsk.swift",
+      "fileBytes": 13176,
+      "start": 22,
+      "end": 40,
+      "spanBytes": 2682,
+      "surface": "User-selectable external agent prompts",
+      "classification": "J + D",
+      "disposition": "Public app feature; not injected into repository sessions."
+    },
+    {
+      "path": "ios/Boji/TrainingCoach.swift",
+      "fileBytes": 8137,
+      "start": 53,
+      "end": 55,
+      "spanBytes": 395,
+      "surface": "Suggested user tasks",
+      "classification": "J",
+      "disposition": "User-selectable App inputs."
+    },
+    {
+      "path": "service/model-policy.ts",
+      "fileBytes": 1466,
+      "start": 5,
+      "end": 10,
+      "spanBytes": 506,
+      "surface": "Model use labels",
+      "classification": "D",
+      "disposition": "Typed model routing policy."
+    },
+    {
+      "path": "website/scripts/sync-assets.mjs",
+      "fileBytes": 2452,
+      "start": 47,
+      "end": 58,
+      "spanBytes": 675,
+      "surface": "Published llms.txt",
+      "classification": "D",
+      "disposition": "Public index generated at build time."
+    },
+    {
+      "path": "website/src/data/mcp-contract.json",
+      "fileBytes": 13058,
+      "start": 1,
+      "end": 342,
+      "spanBytes": 13058,
+      "surface": "Public machine-readable tool catalog with descriptions",
+      "classification": "D + M",
+      "disposition": "Website integration test compares with actual tools/list."
+    }
+  ],
+  "excludedDuplicatesAndLicenses": [
+    {
+      "path": "website/public/skill.md",
+      "bytes": 3650,
+      "role": "ignored generated output"
+    },
+    {
+      "path": "website/public/llms.txt",
+      "bytes": 840,
+      "role": "ignored generated output"
+    },
+    {
+      "path": "website/dist/skill.md",
+      "bytes": 3650,
+      "role": "ignored generated output"
+    },
+    {
+      "path": "website/dist/llms.txt",
+      "bytes": 840,
+      "role": "ignored generated output"
+    },
+    {
+      "path": "ios/Boji/ExerciseMedia/RepDB-LICENSE.txt",
+      "bytes": 3735,
+      "role": "license"
+    },
+    {
+      "path": "ios/Boji/ExerciseMedia/FreeExerciseDB-LICENSE.txt",
+      "bytes": 1211,
+      "role": "license"
+    }
+  ],
+  "auditOnlyInputs": [
+    {
+      "path": "audit/context/participant.txt",
+      "bytes": 1015,
+      "sha256": "c0db3146c9a486342e1b6dcaad280c69fbff2bf3d43799cd308d24b488c733f2",
+      "purpose": "九轮共用的参试任务原文"
+    },
+    {
+      "path": "audit/context/preregistration.json",
+      "bytes": 3585,
+      "sha256": "071a60992dca905874e3da0f849582b7b56c431cf2c144f9b1497a1c7e32090a",
+      "purpose": "冻结的任务、评分准则和阈值"
+    },
+    {
+      "path": "audit/context/tool-menu.json",
+      "bytes": 5773,
+      "sha256": "5a7ed9586158e83d6684b35fdcbe3dee63c73f591615e7b0d75e80e97487106e",
+      "purpose": "合成工具集的公开名称、说明及参数"
+    },
+    {
+      "path": "audit/context/grade_cloud.py",
+      "fileBytes": 4102,
+      "line": 15,
+      "spanBytes": 486,
+      "purpose": "只给独立裁判的固定任务和合成参考答案"
+    },
+    {
+      "path": "audit/context/refine.py",
+      "fileBytes": 2579,
+      "line": 16,
+      "spanBytes": 445,
+      "purpose": "只给本机分类器的标签定义"
+    }
+  ],
+  "runtimeLedger": "validation/context-audit/runtime-statements.json"
+}

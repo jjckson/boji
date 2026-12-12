@@ -1,0 +1,207 @@
+---
+import { locale, repo } from '../lib/i18n';
+const { t, url } = locale(Astro.url.pathname);
+const nodes = [
+  [t('Agent skills', '教练技能'), 'SKILL.md · P6 Inbox', url('skills')],
+  [t('Community clients', '社区客户端'), 'Android · Web · ./boji CLI', repo + '/discussions'],
+  [t('Data importers', '数据导入器'), 'Strong · Hevy · Garmin · Strava', repo + '/issues'],
+  [t('Always-on routines', '常驻自动化'), 'Webhook · OpenClaw · n8n', url('docs') + '#webhooks'],
+];
+const paths = [
+  'M500 140C380 140 385 59 260 59',
+  'M500 140C620 140 615 59 740 59',
+  'M500 140C380 140 385 221 260 221',
+  'M500 140C620 140 615 221 740 221',
+];
+---
+
+<section class="wrap section">
+  <div class="head" data-choreo="rise">
+    <span class="eyebrow">{t('Open ecosystem', '开源生态')}</span>
+    <h2>{t('Build on Boji.', '在波吉之上，共同创造。')}</h2>
+    <p>{t('Four ways to extend the open protocol, skills, and CLI.', '围绕开放协议、教练技能与 CLI，有四个方向可以参与共建。')}</p>
+  </div>
+  <div class="topology">
+    <svg viewBox="0 0 1000 280" preserveAspectRatio="none" aria-hidden="true">
+      {paths.map((d) => (
+        <g>
+          <path d={d} fill="none" stroke="currentColor" stroke-width="4" />
+          <circle r="5" fill="currentColor" visibility="hidden" />
+        </g>
+      ))}
+    </svg>
+    <div class="core dark">
+      <img src="/assets/logo.png" alt="" width="34" height="34" />
+      <div>
+        <b>Boji Core</b>
+        <small>SQLite · MCP · CLI · OAuth 2.1</small>
+      </div>
+    </div>
+    {nodes.map(([title, copy, href], i) => (
+      <a class="node" href={href} data-node={i}>
+        <b>{title} ↗</b>
+        <small>{copy}</small>
+      </a>
+    ))}
+  </div>
+</section>
+
+<script>
+  import { gsap, flowTrace, reduce, registerMotionContext } from '../lib/motion';
+  const map = document.querySelector('.topology')!,
+    groups = map.querySelectorAll('svg g');
+  registerMotionContext(map, () => {
+    map.querySelectorAll<SVGPathElement>('svg path').forEach((path, idx) => {
+      const len = path.getTotalLength();
+      gsap.fromTo(
+        path,
+        { strokeDasharray: len, strokeDashoffset: len },
+        {
+          strokeDashoffset: 0,
+          duration: 0.85,
+          delay: idx * 0.08,
+          ease: 'power2.out',
+          scrollTrigger: { trigger: map, start: 'top 85%', once: true },
+        },
+      );
+    });
+    gsap.from(map.querySelectorAll('.node'), {
+      y: 24,
+      scale: 0.96,
+      opacity: 0,
+      duration: 0.6,
+      stagger: 0.08,
+      ease: 'power3.out',
+      clearProps: 'transform,opacity',
+      scrollTrigger: { trigger: map, start: 'top 86%', once: true },
+    });
+  });
+  let motion: gsap.core.Tween | undefined;
+  function highlight(n: number) {
+    motion?.kill();
+    groups.forEach((g, i) => {
+      g.classList.toggle('lit', n === i);
+      const dot = g.querySelector('circle')!;
+      dot.setAttribute('visibility', n === i ? 'visible' : 'hidden');
+      if (n !== i) return;
+      const path = g.querySelector('path')!,
+        v = { n: 0 };
+      const draw = () => {
+        const p = path.getPointAtLength(path.getTotalLength() * v.n);
+        dot.setAttribute('cx', String(p.x));
+        dot.setAttribute('cy', String(p.y));
+      };
+      if (reduce.matches) {
+        v.n = 1;
+        draw();
+      } else {
+        draw();
+        motion = gsap.to(v, { n: 1, ...flowTrace, onUpdate: draw });
+      }
+    });
+  }
+  map.querySelectorAll('a').forEach((a, i) => {
+    for (const e of ['focus', 'pointerenter']) a.addEventListener(e, () => highlight(i));
+    for (const e of ['blur', 'pointerleave']) a.addEventListener(e, () => highlight(-1));
+  });
+  reduce.addEventListener('change', () => highlight(-1));
+</script>
+
+<style>
+  .topology {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 0.92fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    align-items: center;
+    gap: 30px 10%;
+    min-height: 280px;
+  }
+  .topology svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    color: var(--line);
+  }
+  .topology g.lit {
+    color: var(--signal);
+  }
+  .core,
+  .node {
+    position: relative;
+    text-align: center;
+    border-radius: 24px;
+    padding: 20px;
+    min-width: 0;
+  }
+  .core {
+    grid-column: 2;
+    grid-row: 1/3;
+    border-radius: 999px;
+    border: 1px solid var(--iron-line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-align: left;
+    padding: 18px 24px;
+    box-shadow: 0 22px 48px -28px color-mix(in srgb, var(--iron) 75%, transparent);
+  }
+  .core img {
+    border-radius: 10px;
+    flex: none;
+  }
+  .core b {
+    font: 750 1.25rem var(--display);
+  }
+  .node {
+    border: 1px solid var(--line);
+    background: var(--card);
+    transition:
+      border-color 0.2s,
+      transform 0.2s;
+  }
+  .node:hover,
+  .node:focus-visible {
+    border-color: var(--ink);
+    transform: translateY(-2px);
+  }
+  .node:nth-of-type(even) {
+    grid-column: 3;
+  }
+  .node:nth-of-type(odd) {
+    grid-column: 1;
+  }
+  .node:nth-of-type(-n + 2) {
+    grid-row: 1;
+  }
+  .topology small {
+    display: block;
+    color: var(--graphite);
+    font-size: 0.76rem;
+    margin-top: 4px;
+  }
+  .core small {
+    color: var(--ash);
+  }
+  @media (max-width: 780px) {
+    .topology {
+      gap: 12px;
+      grid-template-columns: 1fr 1fr;
+    }
+    .topology svg {
+      display: none;
+    }
+    .topology .core {
+      grid-column: 1/-1;
+      grid-row: 1;
+      justify-self: center;
+    }
+    .topology .node {
+      grid-column: auto;
+      grid-row: auto;
+      padding: 14px 10px;
+    }
+  }
+</style>

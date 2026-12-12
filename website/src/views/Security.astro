@@ -1,0 +1,76 @@
+---
+import { locale } from '../lib/i18n';
+import DefenseStack from '../components/DefenseStack.astro';
+const { t } = locale(Astro.url.pathname);
+---
+
+<div class="wrap">
+  <div class="pagehead-split">
+    <div class="copy">
+      <span class="eyebrow">{t('Security · Write governance', '安全 · 写入治理')}</span>
+      <h1>{t('Six layers around every edit.', '每一次写入，层层守护。')}</h1>
+      <p>
+        {t(
+          'Follow a request from an external agent to your account SQLite. Select any layer below to inspect its exact boundary and open-source implementation.',
+          '从外部助手一路追踪请求到账号数据库。点击下方任一防线，查看它守住的边界与对应开源源码。',
+        )}
+      </p>
+    </div>
+    <figure class="felt-frame">
+      <img
+        src="/assets/illustrations/handshake.jpg"
+        alt={t('Wool-felt Boji mascot holding a protective shield', '手举防护盾牌的羊毛毡波吉')}
+        width="960"
+        height="644"
+        loading="eager"
+      />
+    </figure>
+  </div>
+
+  <DefenseStack />
+
+  <section class="section">
+    <div class="columns">
+      <article class="panel sec-card">
+        <span class="eyebrow">{t('Ephemeral sandbox', '零写入隔离沙盒')}</span>
+        <h2>{t('Demo sandbox isolation', '公开 Demo 沙盒隔离')}</h2>
+        <p>
+          {t(
+            'The public read-only Demo MCP Sandbox (getboji.com/demo/mcp) boots in an ephemeral temp directory with synthetic 4-week records, registers zero write or task-mutation tools, enforces a 64 KB body limit and per-IP rate limiting, and never touches any real user database.',
+            '公开只读 Demo MCP 沙盒（getboji.com/demo/mcp）每次启动于独立临时目录并注入 4 周合成数据，严格不注册任何写入或任务变更工具，强制 64 KB 请求体积上限与单 IP 限流，绝不触碰任何真实用户资料库。',
+          )}
+        </p>
+      </article>
+      <article class="panel sec-card">
+        <span class="eyebrow">{t('Snapshots & disclosure', '备份与安全响应')}</span>
+        <h2>{t('Backups & disclosure', '备份与安全反馈')}</h2>
+        <p>
+          {t(
+            'Boji stores structured task results and authorized edits. External chats remain with their provider. Self-hosters can take consistent SQLite snapshots and verify attachment hashes with pnpm backup and pnpm restore.',
+            '波吉保存结构化任务结果与已授权修改，外部聊天由原平台保管。自托管用户可以用 pnpm backup 与 pnpm restore 创建一致的 SQLite 快照并核对附件哈希。',
+          )}
+        </p>
+        <a class="btn outline" href="mailto:hello@getboji.com">
+          {t('Report a security issue', '私下反馈安全问题')} ↗
+        </a>
+      </article>
+    </div>
+  </section>
+</div>
+
+<style>
+  .sec-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .sec-card h2 {
+    font-size: clamp(1.45rem, 2.2vw, 2rem);
+  }
+  .sec-card p {
+    margin: 14px 0 22px;
+  }
+  .sec-card .btn {
+    margin-top: auto;
+  }
+</style>

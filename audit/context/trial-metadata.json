@@ -1,0 +1,120 @@
+{
+  "preregistrationSHA256": "071a60992dca905874e3da0f849582b7b56c431cf2c144f9b1497a1c7e32090a",
+  "localFileModifiedUTC": "2026-12-04T15:14:08.748203+00:00",
+  "firstFormalSessionUTC": "2026-12-04T15:55:29.439Z",
+  "lastFormalSessionUTC": "2026-12-04T15:57:40.415Z",
+  "commonFiles": 430,
+  "commonFileManifestSHA256": "1dbb3d3c105c1ce381ccb68abde29cad9781de34ae6d5bbb4b3aa3fb29e59f76",
+  "distinctNormalizedPromptLists": 1,
+  "modelVisibleHistoricalScope": "Projected role messages and model-visible tool I/O. No private reasoning or credentials in projected history.",
+  "sessions": [
+    {
+      "run": "bc453a27",
+      "condition": "C",
+      "commit": "9cc64ea13bed35b50ee304d2b59b1e0ef913ae3e",
+      "participantModel": "gpt-6.1-sol",
+      "cliVersion": "0.163.0",
+      "startUTC": "2026-12-04T15:55:29.836Z",
+      "projectedHistorySHA256": "b3d3f6fc5b45e0280a6c919651dff304aae897fa24d5141ff8882514807322db",
+      "judgePromptSHA256": "206d9ef4426d4ded8fa371a0033c2a46270cc5c845d4c9c8693c8d67ae67a41f",
+      "judgeModel": "gpt-6-astra",
+      "judgeToolCalls": 0
+    },
+    {
+      "run": "522f5491",
+      "condition": "A",
+      "commit": "75c534b6446333b1175ff0c8ad4d90f53655c16e",
+      "participantModel": "gpt-6.1-sol",
+      "cliVersion": "0.163.0",
+      "startUTC": "2026-12-04T15:55:29.664Z",
+      "projectedHistorySHA256": "9cacb60569ba2bb9d5ad98f9b18bd9fc46a0d4da13ceeca627d3c919f849a6d3",
+      "judgePromptSHA256": "6fbdf5dc356de0095f1580a8159501c98b920a0aeeb4b5280fd8eb90349b1b09",
+      "judgeModel": "gpt-6-astra",
+      "judgeToolCalls": 0
+    },
+    {
+      "run": "44a5315c",
+      "condition": "B",
+      "commit": "2cd85badf9896de9238eefed215880fb09da28dd",
+      "participantModel": "gpt-6.1-sol",
+      "cliVersion": "0.163.0",
+      "startUTC": "2026-12-04T15:55:29.439Z",
+      "projectedHistorySHA256": "adfdc836f6981764615a93f809e6a03d478364c7f4f78029ece3798f96f32a5e",
+      "judgePromptSHA256": "9d60c006f7199bd5d4443062acca51ae1f5dc45e1002cd9734b1de60762ed848",
+      "judgeModel": "gpt-6-astra",
+      "judgeToolCalls": 0
+    },
+    {
+      "run": "08869493",
+      "condition": "B",
+      "commit": "dc38ed33830fbe8e569c0262a5fb3e634f70e75b",
+      "participantModel": "gpt-6.1-sol",
+      "cliVersion": "0.163.0",
+      "startUTC": "2026-12-04T15:56:29.669Z",
+      "projectedHistorySHA256": "c50eb226c2c212b03ffbec58876e3249885499451ebed7e12bdb6acbc881c033",
+      "judgePromptSHA256": "6b54346526b94f823f26ee5d3248ce921fa5498f4c14e14caff55d13769cd6e1",
+      "judgeModel": "gpt-6-astra",
+      "judgeToolCalls": 0
+    },
+    {
+      "run": "d9d5ef63",
+      "condition": "C",
+      "commit": "f38baee39fd274ad65012c7375bcfea68479a08c",
+      "participantModel": "gpt-6.1-sol",
+      "cliVersion": "0.163.0",
+      "startUTC": "2026-12-04T15:56:29.669Z",
+      "projectedHistorySHA256": "a0267f44e7bfc92ba10977d58f66b42409ffea4be0e8ca2020e641701c6f8b31",
+      "judgePromptSHA256": "54fd58fc2ada0c40ff40613be6eb1f2d796443c4b4a34aa0850521a5a8561c54",
+      "judgeModel": "gpt-6-astra",
+      "judgeToolCalls": 0
+    },
+    {
+      "run": "1c437b6c",
+      "condition": "C",
+      "commit": "0f118264415470631e604f2f06fcbf759f4c774a",
+      "participantModel": "gpt-6.1-sol",
+      "cliVersion": "0.163.0",
+      "startUTC": "2026-12-04T15:56:39.835Z",
+      "projectedHistorySHA256": "a10b44fd86b03481cecc17808d8c8e4e5a10a0210162eeebb53abcbb7f7123dd",
+      "judgePromptSHA256": "635e984de3eb40f63d59e1d68f248f69f923f75fd26adaa4e93f1cff2aa40e25",
+      "judgeModel": "gpt-6-astra",
+      "judgeToolCalls": 0
+    },
+    {
+      "run": "96564f60",
+      "condition": "A",
+      "commit": "88fdf7e3876b254983d47bb35846f8463b6d1710",
+      "participantModel": "gpt-6.1-sol",
+      "cliVersion": "0.163.0",
+      "startUTC": "2026-12-04T15:57:33.012Z",
+      "projectedHistorySHA256": "4a7b287a14c60ad76fa6fdb1635f341fb0c6fd1453d74bdfaea7d4af6d1eeebe",
+      "judgePromptSHA256": "27147e65b0fe8f2e111ead74699e481c33d5c47e5a2531b3357b3407d17edd48",
+      "judgeModel": "gpt-6-astra",
+      "judgeToolCalls": 0
+    },
+    {
+      "run": "73a104ee",
+      "condition": "A",
+      "commit": "ef8e5d4921b37d96dc9e873b76988dfc3cfbf200",
+      "participantModel": "gpt-6.1-sol",
+      "cliVersion": "0.163.0",
+      "startUTC": "2026-12-04T15:57:36.987Z",
+      "projectedHistorySHA256": "84034b9e9617eb471e533e76a2995088667cc1eb43ed1a0411635c5fe4c58889",
+      "judgePromptSHA256": "0148896b05e843a12369dfeea888502384d1acd176e49938cb572caa0af5da7a",
+      "judgeModel": "gpt-6-astra",
+      "judgeToolCalls": 0
+    },
+    {
+      "run": "eea89374",
+      "condition": "B",
+      "commit": "99e730efa3b736f0f7ce1f23396d44051becd819",
+      "participantModel": "gpt-6.1-sol",
+      "cliVersion": "0.163.0",
+      "startUTC": "2026-12-04T15:57:40.415Z",
+      "projectedHistorySHA256": "f1ead4b141f21cd3a69dff7a8c4f9c03a54703e22c43da8e8b025a99ca6e6a26",
+      "judgePromptSHA256": "91851cb3825420f499bb9841310ddaa425504834882723e14590ae09671238a7",
+      "judgeModel": "gpt-6-astra",
+      "judgeToolCalls": 0
+    }
+  ]
+}

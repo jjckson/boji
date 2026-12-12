@@ -1,0 +1,1888 @@
+---
+import { locale } from '../lib/i18n';
+import { feelings } from '../data/rpe-copy';
+import { exerciseCount } from '../data/generated.json';
+import demos from '../data/exercise-demos.json';
+import type { ExerciseDemoData } from '../lib/exercise-player';
+const { t, zh } = locale(Astro.url.pathname);
+const demoList = demos as ExerciseDemoData[];
+const initialDemo = demoList[0];
+
+const dialTicks = Array.from({ length: 11 }, (_, i) => {
+  const rad = (Math.PI * i) / 10;
+  return {
+    i,
+    x: (120 - 100 * Math.cos(rad)).toFixed(1),
+    y: (120 - 100 * Math.sin(rad)).toFixed(1),
+  };
+});
+
+const rpePresets = [
+  [5, t('5 · Cruise', '5 · 轻松')],
+  [7, t('7 · Sweet', '7 · 甜点区')],
+  [9, t('9 · Redline', '9 · 极限前')],
+  [10, t('10 · Max', '10 · 力竭')],
+] as const;
+
+const initialBars = [
+  { h: 40, kg: 60, reps: 12, rpe: 6, pr: false },
+  { h: 52, kg: 70, reps: 10, rpe: 6.5, pr: false },
+  { h: 45, kg: 70, reps: 10, rpe: 7, pr: false },
+  { h: 63, kg: 80, reps: 8, rpe: 7.5, pr: false },
+  { h: 54, kg: 80, reps: 8, rpe: 7.5, pr: false },
+  { h: 69, kg: 85, reps: 8, rpe: 8, pr: false },
+  { h: 49, kg: 75, reps: 10, rpe: 7, pr: false },
+  { h: 62, kg: 80, reps: 9, rpe: 7.5, pr: false },
+  { h: 57, kg: 80, reps: 8, rpe: 7.5, pr: false },
+  { h: 76, kg: 90, reps: 6, rpe: 8, pr: false },
+  { h: 66, kg: 85, reps: 8, rpe: 8, pr: false },
+  { h: 80, kg: 95, reps: 6, rpe: 8.5, pr: false },
+  { h: 91, kg: 100, reps: 5, rpe: 8.5, pr: true },
+  { h: 71, kg: 90, reps: 7, rpe: 8, pr: false },
+  { h: 62, kg: 85, reps: 8, rpe: 7.5, pr: false },
+  { h: 74, kg: 90, reps: 7, rpe: 8, pr: false },
+];
+
+const islandStates = [
+  {
+    key: 'active',
+    label: t('Active', '训练中'),
+    badge: t('Set 3 / 4', '第 3 / 4 组'),
+    title: t('Barbell bench press', '杠铃卧推'),
+    timer: '18:24',
+    progress: 68,
+    tone: 'signal',
+    note: t('In progress · Auto-started from pre-flight', '训练进行中 · 战前确认自动起表'),
+    actions: [
+      { label: t('❚❚ Pause', '❚❚ 暂停'), cmd: 'pause', primary: false },
+      { label: t('✓ Complete Set 3', '✓ 完成第 3 组'), cmd: 'complete', primary: true },
+    ],
+  },
+  {
+    key: 'resting',
+    label: t('Resting', '休息中'),
+    badge: t('Rest · Next Set 4', '组间休息 · 下一组 4/4'),
+    title: t('Rest timer', '休息倒计时'),
+    timer: '1:42',
+    progress: 45,
+    tone: 'signal',
+    note: t('Synced live across Lock Screen & app', '锁屏、灵动岛与 App 同源实时同步'),
+    actions: [
+      { label: '❚❚', cmd: 'pause', primary: false },
+      { label: '−30s', cmd: 'minus30', primary: false },
+      { label: '+30s', cmd: 'plus30', primary: false },
+      { label: t('Skip', '跳过'), cmd: 'skip', primary: true },
+    ],
+  },
+  {
+    key: 'paused',
+    label: t('Paused', '已暂停'),
+    badge: t('Timer frozen', '计时已冻结'),
+    title: t('Water break · Paused', '临时中断 · 已暂停'),
+    timer: '24:15',
+    progress: 68,
+    tone: 'warn',
+    note: t('Saved locally via WorkoutCommandJournal', '写入本地指令日志，随时无损恢复'),
+    actions: [
+      { label: t('▶ Resume', '▶ 继续训练'), cmd: 'resume', primary: true },
+      { label: t('■ Finish', '■ 结束训练'), cmd: 'finish', primary: false },
+    ],
+  },
+  {
+    key: 'done',
+    label: t('Done', '全部完成'),
+    badge: t('16 / 16 sets', '16 / 16 组'),
+    title: t('All sets complete', '全部组已完成'),
+    timer: '46:10',
+    progress: 100,
+    tone: 'signal',
+    note: t('Wrap up right from Lock Screen—never overcount time', '锁屏一键收工，不再忘记结束多算时长'),
+    actions: [
+      { label: t('✓ Finish workout', '✓ 结束本次训练'), cmd: 'finish', primary: true },
+      { label: t('❚❚ Pause', '❚❚ 暂停'), cmd: 'pause', primary: false },
+    ],
+  },
+];
+
+const recoveryMuscles = [
+  { key: 'chest', label: t('Chest', '胸大肌'), pct: 100, detail: t('5d rest · 0/12 weekly sets', '已休 5 天 · 本周 0/12 组'), cue: t('Prime for overload', '状态满格 · 适合冲重量'), tone: 'signal' },
+  { key: 'back', label: t('Lats', '背阔肌'), pct: 92, detail: t('3d rest · 4/14 weekly sets', '已休 3 天 · 本周 4/14 组'), cue: t('Ready for heavy pull', '恢复充分 · 可拉大重量'), tone: 'signal' },
+  { key: 'delts', label: t('Delts', '三角肌'), pct: 75, detail: t('2d rest · 6/10 weekly sets', '已休 2 天 · 本周 6/10 组'), cue: t('Front delts 75% · warm up', '前束 75% · 注意热身'), tone: 'warn' },
+  { key: 'quads', label: t('Quads', '股四头'), pct: 62, detail: t('1d rest · 10/12 weekly sets', '已休 1 天 · 本周 10/12 组'), cue: t('Sore · keep RPE ≤ 7', '轻微酸痛 · 建议控 RPE ≤ 7'), tone: 'warn' },
+];
+---
+
+<section class="wrap section" id="instruments">
+  <div class="head" data-choreo="rise">
+    <span class="eyebrow">{t('Inside the iPhone app', '体验原生 iPhone App')}</span>
+    <h2>{t('A feel for your training.', '找到每一组的手感。')}</h2>
+    <p>
+      {t(
+        'Native iOS 26 Liquid Glass & 120fps kinetic haptics: interactive 60fps 3/4 IK exercise vectors, tactile RPE dial, live weight receipt, pre-flight recovery brief, and full-cycle Dynamic Island.',
+        '原生 iOS 26 液态玻璃与 120fps 物理动效：实装 60fps 3/4 解剖矢量示范引擎、手转 RPE 力竭表盘、可交互重量票根、战前恢复简报与灵动岛全周期控制。',
+      )}
+    </p>
+  </div>
+
+  <!-- Hero Showcase Card: Authentic 60fps 3/4 IK Exercise Vector Studio -->
+  <article class="tile dark vector-studio" data-vector-studio data-choreo="rise" data-spotlight>
+    <div class="vs-top">
+      <div>
+        <div class="vs-kicker">
+          <span class="pill signal-pill">60fps 3/4 IK</span>
+          <span class="meta">{exerciseCount} {t('built-in offline vector exercises', '个内置离线矢量动作')}</span>
+        </div>
+        <h3>{t('Live biomechanical vector engine.', '实时 60fps 解剖矢量引擎。')}</h3>
+      </div>
+      <div class="seg vs-tabs" role="group" aria-label={t('Choose exercise demo', '选择示范动作')}>
+        {demoList.map((d, i) => (
+          <button type="button" data-muscle={d.id} aria-pressed={i === 0 ? 'true' : 'false'}>
+            {zh ? d.tabZh : d.tabEn}
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <div class="vs-grid">
+      <div class="vs-stage">
+        <canvas
+          class="vs-canvas"
+          data-vector-canvas
+          aria-label={t('Interactive 60fps exercise vector player', '可交互 60fps 矢量动作播放器')}
+        ></canvas>
+        <div class="vs-hud-top">
+          <span class="vs-phase" data-vector-phase>{t('Concentric · Pull', '向心发力')}</span>
+          <span class="vs-pct number" data-vector-pct>72%</span>
+        </div>
+        <div class="vs-controls">
+          <button
+            type="button"
+            class="vs-btn"
+            data-vector-play
+            aria-pressed="true"
+            aria-label={t('Pause or play animation', '播放或暂停示范')}
+          >
+            {t('❚❚ Pause', '❚❚ 暂停')}
+          </button>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value="72"
+            data-vector-scrub
+            aria-label={t('Scrub exercise trajectory', '拖动查看动作轨迹进度')}
+          />
+          <div class="vs-jumps">
+            <button type="button" data-vector-jump="0">{t('Start', '起始')}</button>
+            <button type="button" data-vector-jump="100">{t('Peak', '顶峰')}</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="vs-meta">
+        <div class="vs-title-row">
+          <strong data-vector-name>{zh ? initialDemo.zh : initialDemo.en}</strong>
+          <span class="vs-equip" data-vector-equip>{zh ? initialDemo.equipZh : initialDemo.equipEn}</span>
+        </div>
+
+        <div class="vs-muscles">
+          <div class="vs-mcard">
+            <span class="vs-dot primary-dot"></span>
+            <div>
+              <small>{t('Primary muscle', '主要发力肌群')}</small>
+              <b data-vector-primary>{zh ? initialDemo.primaryZh : initialDemo.primaryEn}</b>
+            </div>
+          </div>
+          <div class="vs-mcard">
+            <span class="vs-dot sec-dot"></span>
+            <div>
+              <small>{t('Secondary synergy', '协同辅助肌群')}</small>
+              <b data-vector-secondary>{zh ? initialDemo.secondaryZh : initialDemo.secondaryEn}</b>
+            </div>
+          </div>
+          <div class="vs-mcard">
+            <span class="vs-dot load-dot"></span>
+            <div>
+              <small>{t('Load & path', '负重轨迹')}</small>
+              <b>{t('Analytical 2-bone IK · 25-frame cycle', '两骨解析 IK · 25 帧往返连续插值')}</b>
+            </div>
+          </div>
+        </div>
+
+        <div class="vs-honesty">
+          <span class="meta">{t('Data honesty · Targets ≠ Actuals', '数据真实性 · 目标与实际分离')}</span>
+          <div class="actual">
+            <span data-vector-plan>{t('Plan', '目标')} · {initialDemo.plan}</span>
+            <span class="actual-hi" data-vector-actual>{t('Actual', '实际')} · {initialDemo.actual}</span>
+          </div>
+          <small>{t('Set 4: null · Unlogged sets never inflate tonnage', '第 4 组：null · 未完成或跳过组绝不计入容量')}</small>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <!-- Row 2: Tactile RPE Dial + Interactive Weight & Set Receipt -->
+  <div class="rack-two" data-stagger>
+    <article class="tile dark dial" data-dial-card data-spotlight>
+      <div class="dial-ambient" aria-hidden="true"></div>
+      <header>
+        <h3>{t('RPE feel dial', 'RPE 体感表盘')}</h3>
+        <span class="pill">{t('Drag or tap', '拨动或点选')}</span>
+      </header>
+      <div
+        class="gauge"
+        role="slider"
+        tabindex="0"
+        aria-label={t('Rate of perceived exertion', '主观力竭指数')}
+        aria-valuemin="0"
+        aria-valuemax="10"
+        aria-valuenow="7"
+      >
+        <svg viewBox="0 0 240 144" aria-hidden="true">
+          <defs>
+            <linearGradient id="temperature">
+              <stop stop-color="var(--chalk)" />
+              <stop offset=".54" stop-color="var(--signal)" />
+              <stop offset=".89" stop-color="var(--warn)" />
+              <stop offset="1" stop-color="var(--muscle)" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M20 120 A100 100 0 0 1 220 120"
+            stroke="var(--graphite)"
+            fill="none"
+            stroke-width="16"
+          />
+          <path
+            class="arc"
+            pathLength="10"
+            stroke-dasharray="7 10"
+            d="M20 120 A100 100 0 0 1 220 120"
+            stroke="url(#temperature)"
+            fill="none"
+            stroke-width="16"
+          />
+          <g class="dial-ticks">
+            {dialTicks.map((tk) => (
+              <circle
+                class:list={['tick-dot', tk.i === 7 && 'on']}
+                data-tick={tk.i}
+                cx={tk.x}
+                cy={tk.y}
+                r={tk.i === 7 ? '4.2' : '2.2'}
+              />
+            ))}
+          </g>
+          <g class="needle" transform="rotate(126 120 120)">
+            <path
+              d="M13 120L42 115Q48 120 42 125Z"
+              fill="var(--chalk)"
+              stroke="var(--iron)"
+              stroke-width="2"
+            />
+          </g>
+        </svg>
+        <div class="reading">
+          <b class="number" data-rpe>7</b>
+          <span>/ 10</span>
+        </div>
+      </div>
+      <div class="feel" aria-live="polite">
+        <strong>{feelings[7][zh ? 2 : 0]}</strong>
+        <p>{feelings[7][zh ? 3 : 1]}</p>
+      </div>
+      <div class="rpe-presets" role="group" aria-label={t('Quick RPE presets', '快捷 RPE 档位')}>
+        {rpePresets.map(([val, label]) => (
+          <button type="button" data-rpe-preset={val} aria-pressed={val === 7 ? 'true' : 'false'}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div class="adjust">
+        <button type="button" data-step="-1" aria-label={t('Decrease RPE', '降低 RPE')}>
+          −
+        </button>
+        <span>RPE</span>
+        <button type="button" data-step="1" aria-label={t('Increase RPE', '提高 RPE')}>
+          +
+        </button>
+      </div>
+    </article>
+
+    <article class="tile receipt dark" data-receipt-card data-spotlight>
+      <header>
+        <div>
+          <h3>{t('Session receipt', '训练票根')}</h3>
+          <div class="receipt-days seg" role="group" aria-label={t('Switch workout day', '切换训练日')}>
+            <button type="button" data-day="0" aria-pressed="true">{t('Push A', '推 A')}</button>
+            <button type="button" data-day="1" aria-pressed="false">{t('Pull B', '拉 B')}</button>
+            <button type="button" data-day="2" aria-pressed="false">{t('Legs C', '腿 C')}</button>
+          </div>
+        </div>
+        <b class="stamp" data-receipt-stamp>{t('✓ Logged', '✓ 已打卡')}</b>
+      </header>
+      <div class="tonnage">
+        <span class="meta">{t('Total training volume', '本次训练总容量')}</span>
+        <strong class="number">
+          <span data-count="4120" data-tonnage>4,120</span> <small>kg</small>
+        </strong>
+      </div>
+      <div class="tear"></div>
+      <div class="set-inspect" aria-live="polite">
+        <span data-set-detail>{t('Set 13 · 100 kg × 5 · RPE 8.5 · PR', '第 13 组 · 100 kg × 5 · RPE 8.5 · PR')}</span>
+        <button type="button" class="log-pr-btn" data-log-pr>
+          {t('+ Log PR (+525 kg)', '+ 记一组 PR (+525 kg)')}
+        </button>
+      </div>
+      <div class="hist" data-hist role="group" aria-label={t('Inspect set bars', '点击柱条查看每组重量')}>
+        {initialBars.map((bar, i) => (
+          <button
+            type="button"
+            class:list={['bar-btn', bar.pr && 'pr', i === 12 && 'selected']}
+            data-bar={i}
+            style={'--bar-h:' + bar.h + '%'}
+            aria-label={`Set ${i + 1}: ${bar.kg} kg × ${bar.reps}`}
+          >
+            <i></i>
+          </button>
+        ))}
+      </div>
+      <small>
+        <span data-receipt-summary>{t('16 sets · Tap any bar to inspect load', '16 组 · 点击任意柱条查看该组重量')}</span>
+        <span class="pr-legend">● PR</span>
+      </small>
+    </article>
+  </div>
+
+  <!-- Row 3: Live Dynamic Island + Interactive Pre-Flight & Liquid Glass Studio -->
+  <div class="studio-row" data-stagger>
+    <article class="tile dark live-tile" data-island-demo data-spotlight>
+      <header>
+        <h3>{t('Dynamic Island · Full cycle', '灵动岛全周期控制')}</h3>
+        <span class="pill">{t('Interactive · 4 states', '可交互四态闭环')}</span>
+      </header>
+      <div class="seg island-modes">
+        {islandStates.map((s, i) => (
+          <button type="button" data-island={i} aria-pressed={i === 0 ? 'true' : 'false'}>
+            {s.label}
+          </button>
+        ))}
+      </div>
+      <div class="island-card" data-island-tone="signal">
+        <div class="island-top">
+          <span class="island-badge" data-island-badge>{islandStates[0].badge}</span>
+          <strong class="number island-timer" data-island-timer>{islandStates[0].timer}</strong>
+        </div>
+        <div class="island-title" data-island-title>{islandStates[0].title}</div>
+        <div class="island-bar" aria-hidden="true">
+          <i data-island-bar style={`width:${islandStates[0].progress}%`}></i>
+        </div>
+        <div class="island-actions" data-island-actions>
+          {islandStates[0].actions.map((a) => (
+            <button type="button" data-island-cmd={a.cmd} class:list={[a.primary && 'primary']}>
+              {a.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <small class="island-note" data-island-note role="status">{islandStates[0].note}</small>
+    </article>
+
+    <article class="tile preflight-tile" data-preflight-card>
+      <header>
+        <h3>{t('Pre-flight brief & Liquid Glass', '战前简报与液态玻璃训练台')}</h3>
+        <span class="pill">iOS 18 – 26</span>
+      </header>
+      <div class="preflight-bento">
+        <div class="mini-card dark">
+          <div class="mini-top">
+            <span class="meta">{t('Overload target', '今日对战目标')}</span>
+            <div class="plate-stepper" role="group" aria-label={t('Adjust target weight', '微调目标重量')}>
+              <button type="button" data-plate-step="-2.5" aria-label={t('Subtract 2.5 kg', '减少 2.5 kg')}>−2.5</button>
+              <button type="button" data-plate-step="2.5" aria-label={t('Add 2.5 kg', '增加 2.5 kg')}>+2.5</button>
+            </div>
+          </div>
+          <strong class="number">
+            4,620 → <span data-target-vol>4,800</span> <small>kg</small>
+          </strong>
+          <div class="target-foot">
+            <span class="signal-chip" data-pr-chip>{t('PR gap −2.5 kg', '距 1RM 差 2.5 kg')}</span>
+            <small class="plate-kg number" data-plate-kg>80.0 kg / set</small>
+          </div>
+        </div>
+
+        <div class="mini-card recovery-card">
+          <div class="rec-head">
+            <div>
+              <span class="meta">{t('7-day recovery', '7 天肌群恢复')}</span>
+              <strong class="rec-name" data-rec-name>{recoveryMuscles[0].label}</strong>
+            </div>
+            <div class="rec-ring-wrap" aria-hidden="true">
+              <svg viewBox="0 0 48 48" width="46" height="46">
+                <circle class="ring-track" cx="24" cy="24" r="19" fill="none" stroke-width="4.5" />
+                <circle
+                  class="ring-fill"
+                  data-rec-ring
+                  cx="24"
+                  cy="24"
+                  r="19"
+                  fill="none"
+                  stroke-width="4.5"
+                  pathLength="100"
+                  stroke-dasharray="100 100"
+                  transform="rotate(-90 24 24)"
+                />
+              </svg>
+              <span class="number rec-pct" data-rec-pct>100%</span>
+            </div>
+          </div>
+          <small data-rec-detail>{recoveryMuscles[0].detail}</small>
+          <div class="rec-sub">
+            <i class="rec-dot" data-rec-dot data-tone="signal" aria-hidden="true"></i>
+            <span data-rec-cue>{recoveryMuscles[0].cue}</span>
+          </div>
+          <div class="rec-tabs" role="group" aria-label={t('Inspect muscle recovery', '切换查看肌群恢复')}>
+            {recoveryMuscles.map((m, idx) => (
+              <button type="button" data-rec-btn={idx} aria-pressed={idx === 0 ? 'true' : 'false'}>
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div class="studio-chips">
+        <span>{t('Liquid Glass surfaces', 'iOS 26 液态玻璃浮层')}</span>
+        <span>{t('120fps kinetic haptics', '120fps 物理触感')}</span>
+        <span>{t('Vertical scrub ±2.5 kg', '零延迟上下滑调数')}</span>
+        <span>{t('One-tap meal check', '饮食一键确认已吃')}</span>
+        <span>{t('Apple Watch HR mirror', 'Watch 实时心率镜像')}</span>
+      </div>
+    </article>
+  </div>
+
+  <div class="pipe" data-choreo="rise">
+    <b>{t('Take your data with you', '数据随你迁移')}</b>
+    {['Strong / Hevy CSV', 'Boji Local SQLite', 'JSON & CSV + Apple HealthKit'].map((s, i) => (
+      <>
+        <span>{s}</span>
+        {i < 2 && <i aria-hidden="true">→</i>}
+      </>
+    ))}
+  </div>
+</section>
+
+<script>
+  import { feelings } from '../data/rpe-copy';
+  import demos from '../data/exercise-demos.json';
+  import { renderExerciseFrame, strengthTempo, type ExerciseDemoData } from '../lib/exercise-player';
+  import { gsap, reduce, dialSpring, stamp, registerMotionContext } from '../lib/motion';
+  import { locale } from '../lib/i18n';
+  const { zh, t } = locale(location.pathname);
+
+  // 1. Authentic 60fps 3/4 IK Exercise Vector Studio Player
+  const studio = document.querySelector<HTMLElement>('[data-vector-studio]');
+  if (studio) {
+    const list = demos as ExerciseDemoData[];
+    const canvas = studio.querySelector<HTMLCanvasElement>('[data-vector-canvas]')!;
+    const tabs = Array.from(studio.querySelectorAll<HTMLButtonElement>('[data-muscle]'));
+    const scrub = studio.querySelector<HTMLInputElement>('[data-vector-scrub]')!;
+    const playBtn = studio.querySelector<HTMLButtonElement>('[data-vector-play]')!;
+    const jumps = Array.from(studio.querySelectorAll<HTMLButtonElement>('[data-vector-jump]'));
+    const phaseEl = studio.querySelector<HTMLElement>('[data-vector-phase]')!;
+    const pctEl = studio.querySelector<HTMLElement>('[data-vector-pct]')!;
+    const nameEl = studio.querySelector<HTMLElement>('[data-vector-name]')!;
+    const equipEl = studio.querySelector<HTMLElement>('[data-vector-equip]')!;
+    const primaryEl = studio.querySelector<HTMLElement>('[data-vector-primary]')!;
+    const secondaryEl = studio.querySelector<HTMLElement>('[data-vector-secondary]')!;
+    const planEl = studio.querySelector<HTMLElement>('[data-vector-plan]')!;
+    const actualEl = studio.querySelector<HTMLElement>('[data-vector-actual]')!;
+
+    let current = list[0];
+    let playing = !reduce.matches;
+    let progress = 0.72;
+    let startAt = performance.now();
+    let raf = 0;
+
+    const phaseText = (phase: string) => {
+      if (phase === 'concentric') return t('Concentric · Drive', '向心发力');
+      if (phase === 'peak') return t('Peak contraction', '顶峰收缩');
+      if (phase === 'eccentric') return t('Eccentric · Control', '离心控制');
+      return t('Start position', '起始位');
+    };
+
+    function syncPlayButton() {
+      playBtn.setAttribute('aria-pressed', String(playing));
+      playBtn.textContent = playing ? t('❚❚ Pause', '❚❚ 暂停') : t('▶ Play', '▶ 播放');
+    }
+
+    function drawCurrent(p: number, phase = p > 0.85 ? 'peak' : p < 0.15 ? 'rest' : 'concentric') {
+      progress = Math.max(0, Math.min(1, p));
+      renderExerciseFrame(canvas, current, progress, { showsRange: true });
+      const pct = Math.round(progress * 100);
+      scrub.value = String(pct);
+      pctEl.textContent = pct + '%';
+      phaseEl.textContent = phaseText(phase);
+    }
+
+    function selectDemo(idx: number) {
+      current = list[idx] ?? list[0];
+      tabs.forEach((b, j) => b.setAttribute('aria-pressed', String(j === idx)));
+      nameEl.textContent = zh ? current.zh : current.en;
+      equipEl.textContent = zh ? current.equipZh : current.equipEn;
+      primaryEl.textContent = zh ? current.primaryZh : current.primaryEn;
+      secondaryEl.textContent = zh ? current.secondaryZh : current.secondaryEn;
+      planEl.textContent = t('Plan', '目标') + ' · ' + current.plan;
+      actualEl.textContent = t('Actual', '实际') + ' · ' + current.actual;
+      startAt = performance.now();
+      drawCurrent(playing ? 0 : 0.72);
+      if (!reduce.matches) {
+        gsap.fromTo(
+          studio!.querySelector('.vs-meta'),
+          { y: 8, opacity: 0.7 },
+          { y: 0, opacity: 1, duration: 0.3, ease: 'power2.out', overwrite: true },
+        );
+      }
+    }
+
+    function loop(now: number) {
+      if (!playing || reduce.matches) return;
+      const elapsed = (now - startAt) / 1000;
+      const { progress: p, phase } = strengthTempo(elapsed / current.period, current.evenTempo);
+      drawCurrent(p, phase);
+      raf = requestAnimationFrame(loop);
+    }
+
+    function setPlaying(next: boolean) {
+      playing = next && !reduce.matches;
+      syncPlayButton();
+      cancelAnimationFrame(raf);
+      if (playing) {
+        startAt = performance.now();
+        raf = requestAnimationFrame(loop);
+      } else {
+        drawCurrent(progress);
+      }
+    }
+
+    tabs.forEach((b, idx) => b.addEventListener('click', () => selectDemo(idx)));
+    playBtn.addEventListener('click', () => setPlaying(!playing));
+    scrub.addEventListener('input', () => {
+      const target = Number(scrub.value) / 100;
+      setPlaying(false);
+      drawCurrent(target);
+    });
+    jumps.forEach((btn) =>
+      btn.addEventListener('click', () => {
+        setPlaying(false);
+        drawCurrent(Number(btn.dataset.vectorJump) / 100);
+      }),
+    );
+
+    new ResizeObserver(() => drawCurrent(progress)).observe(canvas);
+    reduce.addEventListener('change', () => setPlaying(!reduce.matches));
+    addEventListener('pagehide', () => cancelAnimationFrame(raf));
+    syncPlayButton();
+    if (playing) raf = requestAnimationFrame(loop);
+    else drawCurrent(0.72, 'peak');
+  }
+
+  // 2. Supercharged Interactive Tactile RPE Dial
+  const dialCard = document.querySelector<HTMLElement>('[data-dial-card]')!;
+  const dial = dialCard.querySelector<HTMLElement>('.gauge')!;
+  const svg = dial.querySelector('svg')!;
+  const needle = svg.querySelector('.needle')!;
+  const ticks = Array.from(svg.querySelectorAll<SVGCircleElement>('[data-tick]'));
+  const rpeEl = dial.querySelector<HTMLElement>('[data-rpe]')!;
+  const feel = dialCard.querySelector<HTMLElement>('.feel')!;
+  const presets = Array.from(dialCard.querySelectorAll<HTMLButtonElement>('[data-rpe-preset]'));
+  let level = 7;
+  const angle = { value: 126 };
+  const arc = svg.querySelector('.arc')!;
+  const draw = () => {
+    needle.setAttribute('transform', 'rotate(' + angle.value + ' 120 120)');
+    arc.setAttribute('stroke-dasharray', Math.max(0, Math.min(10, angle.value / 18)) + ' 10');
+  };
+  const spring = gsap.quickTo(angle, 'value', { ...dialSpring, onUpdate: draw });
+  function update(n: number, instant = false) {
+    const next = Math.max(0, Math.min(10, n));
+    const changed = next !== level;
+    level = next;
+    if (reduce.matches || instant) {
+      spring.tween.pause();
+      angle.value = level * 18;
+      draw();
+    } else spring(level * 18);
+    const [name, caption] = feelings[level].slice(zh ? 2 : 0);
+    dial.setAttribute('aria-valuenow', String(level));
+    dial.setAttribute('aria-valuetext', level + ' / 10 · ' + name);
+    rpeEl.textContent = String(level);
+    feel.querySelector('strong')!.textContent = name;
+    feel.querySelector('p')!.textContent = caption;
+    const tone =
+      level === 10
+        ? 'var(--muscle)'
+        : level === 9
+          ? 'var(--warn)'
+          : `color-mix(in srgb,var(--signal) ${(level / 8) * 100}%,var(--chalk))`;
+    feel.style.color = tone;
+    dial.style.setProperty('--reading', tone);
+    dialCard.style.setProperty('--dial-tone', level >= 10 ? 'var(--muscle)' : level >= 9 ? 'var(--warn)' : 'var(--signal)');
+    dialCard.style.setProperty('--dial-alpha', String(level >= 7 ? 0.14 + (level - 7) * 0.05 : 0.05));
+    ticks.forEach((tk, idx) => {
+      const on = idx === level;
+      tk.classList.toggle('on', on);
+      tk.setAttribute('r', on ? '4.4' : idx < level ? '2.4' : '2');
+    });
+    presets.forEach((btn) => btn.setAttribute('aria-pressed', String(Number(btn.dataset.rpePreset) === level)));
+    if (changed && !instant && !reduce.matches) {
+      gsap.fromTo(rpeEl, { scale: 1.24, y: -3 }, { scale: 1, y: 0, duration: 0.34, ease: 'back.out(2)', overwrite: true });
+    }
+  }
+  function point(e: PointerEvent) {
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+    const radians = Math.atan2(Math.max(0, 120 - p.y), 120 - p.x);
+    update(Math.round((radians / Math.PI) * 10));
+  }
+  dial.addEventListener('pointerdown', (e) => {
+    dial.setPointerCapture(e.pointerId);
+    point(e);
+  });
+  dial.addEventListener('pointermove', (e) => {
+    if (dial.hasPointerCapture(e.pointerId)) point(e);
+  });
+  dial.addEventListener('keydown', (e) => {
+    const values: Record<string, number> = {
+      ArrowLeft: level - 1,
+      ArrowDown: level - 1,
+      ArrowRight: level + 1,
+      ArrowUp: level + 1,
+      Home: 0,
+      End: 10,
+    };
+    if (e.key in values) {
+      e.preventDefault();
+      update(values[e.key]);
+    }
+  });
+  dialCard
+    .querySelectorAll<HTMLButtonElement>('[data-step]')
+    .forEach((b) => b.addEventListener('click', () => update(level + Number(b.dataset.step))));
+  presets.forEach((btn) => btn.addEventListener('click', () => update(Number(btn.dataset.rpePreset))));
+  reduce.addEventListener('change', () => update(level, true));
+  update(7, true);
+
+  // 3. Interactive Session Receipt & Weight Explorer
+  const receiptCard = document.querySelector<HTMLElement>('[data-receipt-card]');
+  if (receiptCard) {
+    const dayData = [
+      {
+        baseTotal: 4120,
+        sets: 16,
+        prBonus: 525,
+        prLabel: t('105 kg × 5 · New PR', '105 kg × 5 · 新 PR'),
+        bars: [
+          [40, 60, 12, 6, 0], [52, 70, 10, 6.5, 0], [45, 70, 10, 7, 0], [63, 80, 8, 7.5, 0],
+          [54, 80, 8, 7.5, 0], [69, 85, 8, 8, 0], [49, 75, 10, 7, 0], [62, 80, 9, 7.5, 0],
+          [57, 80, 8, 7.5, 0], [76, 90, 6, 8, 0], [66, 85, 8, 8, 0], [80, 95, 6, 8.5, 0],
+          [91, 100, 5, 8.5, 1], [71, 90, 7, 8, 0], [62, 85, 8, 7.5, 0], [74, 90, 7, 8, 0],
+        ],
+      },
+      {
+        baseTotal: 5280,
+        sets: 16,
+        prBonus: 600,
+        prLabel: t('120 kg × 5 · New PR', '120 kg × 5 · 新 PR'),
+        bars: [
+          [48, 65, 12, 6, 0], [56, 75, 10, 7, 0], [64, 80, 10, 7.5, 0], [70, 85, 8, 7.5, 0],
+          [66, 85, 8, 8, 0], [78, 95, 8, 8, 0], [72, 90, 8, 8, 0], [82, 100, 7, 8.5, 0],
+          [68, 85, 10, 7.5, 0], [74, 90, 8, 8, 0], [86, 105, 6, 8.5, 0], [94, 115, 5, 9, 1],
+          [78, 95, 8, 8, 0], [70, 90, 8, 7.5, 0], [66, 85, 9, 7.5, 0], [76, 95, 7, 8, 0],
+        ],
+      },
+      {
+        baseTotal: 6840,
+        sets: 16,
+        prBonus: 725,
+        prLabel: t('145 kg × 5 · New PR', '145 kg × 5 · 新 PR'),
+        bars: [
+          [44, 80, 10, 6, 0], [58, 100, 8, 7, 0], [68, 110, 8, 7.5, 0], [76, 120, 6, 8, 0],
+          [82, 125, 6, 8, 0], [88, 130, 5, 8.5, 0], [95, 140, 5, 9, 1], [74, 115, 8, 8, 0],
+          [66, 105, 8, 7.5, 0], [72, 110, 8, 8, 0], [78, 120, 7, 8, 0], [84, 125, 6, 8.5, 0],
+          [70, 110, 8, 8, 0], [64, 100, 10, 7.5, 0], [68, 105, 9, 8, 0], [79, 120, 6, 8.5, 0],
+        ],
+      },
+    ];
+    const dayBtns = Array.from(receiptCard.querySelectorAll<HTMLButtonElement>('[data-day]'));
+    const barBtns = Array.from(receiptCard.querySelectorAll<HTMLButtonElement>('[data-bar]'));
+    const tonnageEl = receiptCard.querySelector<HTMLElement>('[data-tonnage]')!;
+    const detailEl = receiptCard.querySelector<HTMLElement>('[data-set-detail]')!;
+    const summaryEl = receiptCard.querySelector<HTMLElement>('[data-receipt-summary]')!;
+    const logPrBtn = receiptCard.querySelector<HTMLButtonElement>('[data-log-pr]')!;
+    const stampEl = receiptCard.querySelector<HTMLElement>('[data-receipt-stamp]')!;
+
+    let activeDay = 0;
+    let prAdded = false;
+    const volCounter = { n: 4120 };
+
+    function animateTonnage(target: number) {
+      if (reduce.matches) {
+        volCounter.n = target;
+        tonnageEl.textContent = target.toLocaleString('en-US');
+        return;
+      }
+      gsap.to(volCounter, {
+        n: target,
+        duration: 0.52,
+        ease: 'power2.out',
+        overwrite: true,
+        onUpdate: () => {
+          tonnageEl.textContent = Math.round(volCounter.n).toLocaleString('en-US');
+        },
+      });
+    }
+
+    function selectBar(idx: number) {
+      const bar = dayData[activeDay].bars[idx];
+      if (!bar) return;
+      barBtns.forEach((b, j) => b.classList.toggle('selected', j === idx));
+      const isPr = Boolean(bar[4]) || (prAdded && idx === barBtns.length - 1);
+      const kg = prAdded && idx === barBtns.length - 1 ? bar[1] + 15 : bar[1];
+      const reps = prAdded && idx === barBtns.length - 1 ? 5 : bar[2];
+      detailEl.textContent = zh
+        ? `第 ${idx + 1} 组 · ${kg} kg × ${reps} · RPE ${bar[3]}${isPr ? ' · PR' : ''}`
+        : `Set ${idx + 1} · ${kg} kg × ${reps} · RPE ${bar[3]}${isPr ? ' · PR' : ''}`;
+    }
+
+    function renderDay(idx: number) {
+      activeDay = idx;
+      prAdded = false;
+      const d = dayData[idx];
+      dayBtns.forEach((b, j) => b.setAttribute('aria-pressed', String(j === idx)));
+      let prIndex = 0;
+      barBtns.forEach((btn, i) => {
+        const [h, kg, reps, , isPr] = d.bars[i];
+        btn.style.setProperty('--bar-h', h + '%');
+        btn.classList.toggle('pr', Boolean(isPr));
+        btn.setAttribute('aria-label', `Set ${i + 1}: ${kg} kg × ${reps}`);
+        if (isPr) prIndex = i;
+      });
+      animateTonnage(d.baseTotal);
+      selectBar(prIndex);
+      logPrBtn.textContent = zh ? `+ 记一组 PR (+${d.prBonus} kg)` : `+ Log PR (+${d.prBonus} kg)`;
+      summaryEl.textContent = zh
+        ? `${d.sets} 组 · 点击任意柱条查看该组重量`
+        : `${d.sets} sets · Tap any bar to inspect load`;
+      stampEl.textContent = t('✓ Logged', '✓ 已打卡');
+      if (!reduce.matches) {
+        gsap.fromTo(
+          receiptCard!.querySelectorAll('.bar-btn i'),
+          { scaleY: 0.25 },
+          { scaleY: 1, transformOrigin: 'bottom', duration: 0.42, stagger: 0.018, ease: 'back.out(1.4)', overwrite: true },
+        );
+      }
+    }
+
+    dayBtns.forEach((btn, idx) => btn.addEventListener('click', () => renderDay(idx)));
+    barBtns.forEach((btn, idx) => {
+      btn.addEventListener('click', () => selectBar(idx));
+      btn.addEventListener('pointerenter', () => selectBar(idx));
+    });
+    logPrBtn.addEventListener('click', () => {
+      const d = dayData[activeDay];
+      prAdded = !prAdded;
+      const last = barBtns[barBtns.length - 1];
+      if (prAdded) {
+        last.style.setProperty('--bar-h', '100%');
+        last.classList.add('pr');
+        animateTonnage(d.baseTotal + d.prBonus);
+        selectBar(barBtns.length - 1);
+        logPrBtn.textContent = t('↶ Undo PR set', '↶ 撤回本组 PR');
+        summaryEl.textContent = zh
+          ? `${d.sets + 1} 组 · 已计入 ${d.prLabel}`
+          : `${d.sets + 1} sets · Added ${d.prLabel}`;
+        stampEl.textContent = t('★ New PR', '★ 破纪录');
+        if (!reduce.matches) {
+          gsap.fromTo(stampEl, { scale: 1.32, rotation: -12 }, { scale: 1, rotation: -6, ...stamp, overwrite: true });
+          gsap.fromTo(last.querySelector('i'), { scaleY: 0.1 }, { scaleY: 1, transformOrigin: 'bottom', duration: 0.48, ease: 'elastic.out(1, 0.55)', overwrite: true });
+        }
+      } else {
+        renderDay(activeDay);
+      }
+    });
+  }
+
+  // 4. Interactive Live Dynamic Island 4-State Simulator
+  const islandRoot = document.querySelector<HTMLElement>('[data-island-demo]');
+  if (islandRoot) {
+    type IslandAction = { label: string; cmd: string; primary: boolean };
+    const states: Array<{
+      badge: string;
+      title: string;
+      timer: string;
+      progress: number;
+      tone: string;
+      note: string;
+      actions: IslandAction[];
+    }> = [
+      {
+        badge: t('Set 3 / 4', '第 3 / 4 组'),
+        title: t('Barbell bench press', '杠铃卧推'),
+        timer: '18:24',
+        progress: 68,
+        tone: 'signal',
+        note: t('In progress · Auto-started from pre-flight', '训练进行中 · 战前确认自动起表'),
+        actions: [
+          { label: t('❚❚ Pause', '❚❚ 暂停'), cmd: 'pause', primary: false },
+          { label: t('✓ Complete Set 3', '✓ 完成第 3 组'), cmd: 'complete', primary: true },
+        ],
+      },
+      {
+        badge: t('Rest · Next Set 4', '组间休息 · 下一组 4/4'),
+        title: t('Rest timer', '休息倒计时'),
+        timer: '1:42',
+        progress: 45,
+        tone: 'signal',
+        note: t('Synced live across Lock Screen & app', '锁屏、灵动岛与 App 同源实时同步'),
+        actions: [
+          { label: '❚❚', cmd: 'pause', primary: false },
+          { label: '−30s', cmd: 'minus30', primary: false },
+          { label: '+30s', cmd: 'plus30', primary: false },
+          { label: t('Skip', '跳过'), cmd: 'skip', primary: true },
+        ],
+      },
+      {
+        badge: t('Timer frozen', '计时已冻结'),
+        title: t('Water break · Paused', '临时中断 · 已暂停'),
+        timer: '24:15',
+        progress: 68,
+        tone: 'warn',
+        note: t('Saved locally via WorkoutCommandJournal', '写入本地指令日志，随时无损恢复'),
+        actions: [
+          { label: t('▶ Resume', '▶ 继续训练'), cmd: 'resume', primary: true },
+          { label: t('■ Finish', '■ 结束训练'), cmd: 'finish', primary: false },
+        ],
+      },
+      {
+        badge: t('16 / 16 sets', '16 / 16 组'),
+        title: t('All sets complete', '全部组已完成'),
+        timer: '46:10',
+        progress: 100,
+        tone: 'signal',
+        note: t('Wrap up right from Lock Screen—never overcount time', '锁屏一键收工，不再忘记结束多算时长'),
+        actions: [
+          { label: t('✓ Finish workout', '✓ 结束本次训练'), cmd: 'finish', primary: true },
+          { label: t('❚❚ Pause', '❚❚ 暂停'), cmd: 'pause', primary: false },
+        ],
+      },
+    ];
+    const btns = Array.from(islandRoot.querySelectorAll<HTMLButtonElement>('[data-island]'));
+    const card = islandRoot.querySelector<HTMLElement>('.island-card')!;
+    const badge = islandRoot.querySelector<HTMLElement>('[data-island-badge]')!;
+    const timer = islandRoot.querySelector<HTMLElement>('[data-island-timer]')!;
+    const title = islandRoot.querySelector<HTMLElement>('[data-island-title]')!;
+    const bar = islandRoot.querySelector<HTMLElement>('[data-island-bar]')!;
+    const actionsEl = islandRoot.querySelector<HTMLElement>('[data-island-actions]')!;
+    const note = islandRoot.querySelector<HTMLElement>('[data-island-note]')!;
+
+    let restSec = 102;
+    let restTick = 0;
+
+    function fmtSec(sec: number) {
+      const clamped = Math.max(0, sec);
+      const m = Math.floor(clamped / 60);
+      const s = clamped % 60;
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    function stopRestTimer() {
+      clearInterval(restTick);
+      restTick = 0;
+    }
+
+    function startRestTimer() {
+      stopRestTimer();
+      if (reduce.matches) return;
+      restTick = window.setInterval(() => {
+        if (restSec <= 1) {
+          stopRestTimer();
+          setIslandState(0);
+          return;
+        }
+        restSec -= 1;
+        timer.textContent = fmtSec(restSec);
+        bar.style.width = Math.min(100, Math.round((restSec / 180) * 100)) + '%';
+      }, 1000);
+    }
+
+    function setIslandState(idx: number, morph = true) {
+      stopRestTimer();
+      const s = states[idx];
+      btns.forEach((b, j) => b.setAttribute('aria-pressed', String(j === idx)));
+      card.dataset.islandTone = s.tone;
+      badge.textContent = s.badge;
+      title.textContent = s.title;
+      note.textContent = s.note;
+      if (idx === 1) {
+        restSec = 102;
+        timer.textContent = fmtSec(restSec);
+        bar.style.width = Math.round((restSec / 180) * 100) + '%';
+        startRestTimer();
+      } else {
+        timer.textContent = s.timer;
+        bar.style.width = s.progress + '%';
+      }
+      actionsEl.replaceChildren(
+        ...s.actions.map((a) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.islandCmd = a.cmd;
+          btn.textContent = a.label;
+          if (a.primary) btn.className = 'primary';
+          return btn;
+        }),
+      );
+      if (morph && !reduce.matches) {
+        gsap.fromTo(
+          card,
+          { scaleX: 0.94, scaleY: 0.92 },
+          { scaleX: 1, scaleY: 1, duration: 0.44, ease: 'elastic.out(1, 0.58)', overwrite: true },
+        );
+      }
+    }
+
+    btns.forEach((btn, idx) => btn.addEventListener('click', () => setIslandState(idx)));
+    actionsEl.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-island-cmd]');
+      if (!btn) return;
+      const cmd = btn.dataset.islandCmd;
+      if (cmd === 'complete') setIslandState(1);
+      else if (cmd === 'pause') setIslandState(2);
+      else if (cmd === 'resume') setIslandState(0);
+      else if (cmd === 'skip') setIslandState(3);
+      else if (cmd === 'minus30') {
+        restSec = Math.max(10, restSec - 30);
+        timer.textContent = fmtSec(restSec);
+        bar.style.width = Math.min(100, Math.round((restSec / 180) * 100)) + '%';
+      } else if (cmd === 'plus30') {
+        restSec = Math.min(300, restSec + 30);
+        timer.textContent = fmtSec(restSec);
+        bar.style.width = Math.min(100, Math.round((restSec / 180) * 100)) + '%';
+      } else if (cmd === 'finish') {
+        setIslandState(3);
+        note.textContent = t('✓ Session sealed · 46:10 synced to SQLite', '✓ 本次训练已封存 · 46:10 已写入本地 SQLite');
+      }
+    });
+    addEventListener('pagehide', stopRestTimer);
+  }
+
+  // 5. Interactive Pre-flight ±2.5 kg & Muscle Recovery Ring
+  const preflight = document.querySelector<HTMLElement>('[data-preflight-card]');
+  if (preflight) {
+    let plateKg = 80;
+    const volEl = preflight.querySelector<HTMLElement>('[data-target-vol]')!;
+    const prChip = preflight.querySelector<HTMLElement>('[data-pr-chip]')!;
+    const plateKgEl = preflight.querySelector<HTMLElement>('[data-plate-kg]')!;
+    const volAnim = { n: 4800 };
+
+    preflight.querySelectorAll<HTMLButtonElement>('[data-plate-step]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        plateKg = Math.max(60, Math.min(110, plateKg + Number(btn.dataset.plateStep)));
+        const nextVol = Math.round(4800 + (plateKg - 80) * 48);
+        const gap = plateKg - 82.5;
+        plateKgEl.textContent = `${plateKg.toFixed(1)} kg / set`;
+        if (gap >= 0) {
+          prChip.textContent = zh
+            ? `★ 新 1RM +${gap === 0 ? '0.0' : gap.toFixed(1)} kg`
+            : `★ New 1RM +${gap === 0 ? '0.0' : gap.toFixed(1)} kg`;
+        } else {
+          prChip.textContent = zh
+            ? `距 1RM 差 ${Math.abs(gap).toFixed(1)} kg`
+            : `PR gap −${Math.abs(gap).toFixed(1)} kg`;
+        }
+        if (reduce.matches) {
+          volAnim.n = nextVol;
+          volEl.textContent = nextVol.toLocaleString('en-US');
+        } else {
+          gsap.to(volAnim, {
+            n: nextVol,
+            duration: 0.36,
+            ease: 'power2.out',
+            overwrite: true,
+            onUpdate: () => {
+              volEl.textContent = Math.round(volAnim.n).toLocaleString('en-US');
+            },
+          });
+          gsap.fromTo(prChip, { scale: 1.12 }, { scale: 1, duration: 0.28, ease: 'back.out(2)', overwrite: true });
+        }
+      }),
+    );
+
+    const recList = [
+      { label: t('Chest', '胸大肌'), pct: 100, detail: t('5d rest · 0/12 weekly sets', '已休 5 天 · 本周 0/12 组'), cue: t('Prime for overload', '状态满格 · 适合冲重量'), tone: 'signal' },
+      { label: t('Lats', '背阔肌'), pct: 92, detail: t('3d rest · 4/14 weekly sets', '已休 3 天 · 本周 4/14 组'), cue: t('Ready for heavy pull', '恢复充分 · 可拉大重量'), tone: 'signal' },
+      { label: t('Delts', '三角肌'), pct: 75, detail: t('2d rest · 6/10 weekly sets', '已休 2 天 · 本周 6/10 组'), cue: t('Front delts 75% · warm up', '前束 75% · 注意热身'), tone: 'warn' },
+      { label: t('Quads', '股四头'), pct: 62, detail: t('1d rest · 10/12 weekly sets', '已休 1 天 · 本周 10/12 组'), cue: t('Sore · keep RPE ≤ 7', '轻微酸痛 · 建议控 RPE ≤ 7'), tone: 'warn' },
+    ];
+    const recBtns = Array.from(preflight.querySelectorAll<HTMLButtonElement>('[data-rec-btn]'));
+    const recName = preflight.querySelector<HTMLElement>('[data-rec-name]')!;
+    const recPct = preflight.querySelector<HTMLElement>('[data-rec-pct]')!;
+    const recDetail = preflight.querySelector<HTMLElement>('[data-rec-detail]')!;
+    const recCue = preflight.querySelector<HTMLElement>('[data-rec-cue]')!;
+    const recDot = preflight.querySelector<HTMLElement>('[data-rec-dot]')!;
+    const recRing = preflight.querySelector<SVGCircleElement>('[data-rec-ring]')!;
+    const pctCounter = { n: 100 };
+
+    recBtns.forEach((btn, idx) =>
+      btn.addEventListener('click', () => {
+        const m = recList[idx];
+        recBtns.forEach((b, j) => b.setAttribute('aria-pressed', String(j === idx)));
+        recName.textContent = m.label;
+        recDetail.textContent = m.detail;
+        recCue.textContent = m.cue;
+        recDot.dataset.tone = m.tone;
+        recRing.dataset.tone = m.tone;
+        recRing.setAttribute('stroke-dasharray', `${m.pct} 100`);
+        if (reduce.matches) {
+          pctCounter.n = m.pct;
+          recPct.textContent = `${m.pct}%`;
+        } else {
+          gsap.to(pctCounter, {
+            n: m.pct,
+            duration: 0.42,
+            ease: 'power2.out',
+            overwrite: true,
+            onUpdate: () => {
+              recPct.textContent = `${Math.round(pctCounter.n)}%`;
+            },
+          });
+        }
+      }),
+    );
+  }
+
+  registerMotionContext(document.querySelector('.receipt')!, () => {
+    gsap.fromTo(
+      '.stamp',
+      { scale: 1.24, rotation: -9 },
+      { scale: 1, rotation: -6, ...stamp, scrollTrigger: { trigger: '.receipt', once: true } },
+    );
+    gsap.from('.hist .bar-btn i', {
+      scaleY: 0,
+      transformOrigin: 'bottom',
+      stagger: 0.032,
+      scrollTrigger: { trigger: '.hist', once: true },
+    });
+  });
+</script>
+
+<style>
+  .tile {
+    border-radius: 30px;
+    padding: clamp(20px, 2.2vw, 32px);
+    min-width: 0;
+  }
+  .tile.dark {
+    border: 1px solid var(--iron-line);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--chalk) 9%, transparent);
+  }
+  .tile header,
+  .receipt > small,
+  .adjust,
+  .pipe {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .tile h3 {
+    font-size: clamp(1.2rem, 1.75vw, 1.65rem);
+  }
+  .tile .pill {
+    font-size: 0.67rem;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  /* 1. Full-width 60fps 3/4 IK Exercise Vector Studio */
+  .vector-studio {
+    display: grid;
+    gap: 22px;
+  }
+  .vs-top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .vs-kicker {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .signal-pill {
+    background: var(--signal) !important;
+    color: var(--ink) !important;
+    font-weight: 750;
+  }
+  .vs-tabs {
+    background: var(--plate);
+    gap: 2px;
+  }
+  .vs-tabs button {
+    padding: 7px 14px;
+    font-size: 0.78rem;
+  }
+  .vs-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.24fr) minmax(0, 0.76fr);
+    gap: 20px;
+    align-items: stretch;
+  }
+  .vs-stage {
+    position: relative;
+    border-radius: 24px;
+    overflow: hidden;
+    background: var(--iron);
+    border: 1px solid var(--iron-line);
+    display: flex;
+    flex-direction: column;
+  }
+  .vs-canvas {
+    width: 100%;
+    aspect-ratio: 360 / 230;
+    display: block;
+  }
+  .vs-hud-top {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    right: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .vs-phase,
+  .vs-pct {
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--iron) 76%, transparent);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--iron-line);
+    font-size: 0.72rem;
+    font-weight: 640;
+    color: var(--chalk);
+  }
+  .vs-pct {
+    color: var(--signal);
+  }
+  .vs-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 16px;
+    background: color-mix(in srgb, var(--plate) 90%, var(--iron));
+    border-top: 1px solid var(--iron-line);
+  }
+  .vs-btn {
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: var(--chalk);
+    color: var(--ink);
+    font-size: 0.75rem;
+    font-weight: 680;
+    white-space: nowrap;
+  }
+  .vs-controls input[type='range'] {
+    flex: 1;
+    min-width: 110px;
+    accent-color: var(--signal);
+    cursor: pointer;
+    height: 8px;
+  }
+  .vs-jumps {
+    display: flex;
+    gap: 6px;
+  }
+  .vs-jumps button {
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: var(--iron-line);
+    color: var(--chalk);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .vs-meta {
+    background: var(--plate);
+    border: 1px solid var(--iron-line);
+    border-radius: 24px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .vs-title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .vs-title-row strong {
+    font: 720 1.32rem var(--display);
+    color: var(--chalk);
+  }
+  .vs-equip {
+    font-size: 0.76rem;
+    color: var(--ash);
+  }
+  .vs-muscles {
+    display: grid;
+    gap: 10px;
+  }
+  .vs-mcard {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 13px;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--iron) 68%, var(--plate));
+    border: 1px solid var(--iron-line);
+  }
+  .vs-mcard small {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--ash);
+  }
+  .vs-mcard b {
+    font-size: 0.86rem;
+    color: var(--chalk);
+  }
+  .vs-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-top: 4px;
+    flex: none;
+  }
+  .primary-dot {
+    background: var(--muscle);
+  }
+  .sec-dot {
+    background: var(--warn);
+  }
+  .load-dot {
+    background: var(--signal);
+  }
+  .vs-honesty {
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--iron-line);
+    display: grid;
+    gap: 8px;
+  }
+  .actual {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .actual span {
+    padding: 5px 10px;
+    background: var(--iron-line);
+    color: var(--chalk);
+    font-size: 0.74rem;
+    font-weight: 600;
+    border-radius: 999px;
+  }
+  .actual span.actual-hi {
+    background: var(--signal);
+    color: var(--ink);
+  }
+  .vs-honesty small {
+    color: var(--ash);
+    font-size: 0.74rem;
+  }
+
+  /* Row 2: RPE Dial + Session Receipt */
+  .rack-two,
+  .studio-row {
+    display: grid;
+    grid-template-columns: 1.04fr 1fr;
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .dial {
+    position: relative;
+    overflow: hidden;
+  }
+  .dial-ambient {
+    position: absolute;
+    inset: -30% -15% auto;
+    height: 75%;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse at 50% 45%,
+      color-mix(in srgb, var(--dial-tone, var(--signal)) 22%, transparent),
+      transparent 70%
+    );
+    opacity: var(--dial-alpha, 0.14);
+    transition: opacity 0.35s ease;
+  }
+  .gauge {
+    max-width: 274px;
+    margin: 12px auto 0;
+    position: relative;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+  .gauge svg {
+    display: block;
+    width: 100%;
+  }
+  .tick-dot {
+    fill: color-mix(in srgb, var(--chalk) 32%, transparent);
+    transition:
+      fill 0.22s,
+      r 0.22s;
+  }
+  .tick-dot.on {
+    fill: var(--chalk);
+  }
+  .reading {
+    position: absolute;
+    bottom: 13%;
+    left: 12%;
+    right: 12%;
+    text-align: center;
+    font: 500 1.1rem var(--display);
+    color: var(--ash);
+    pointer-events: none;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 5px;
+  }
+  .reading b {
+    display: inline-block;
+    font-size: 2.85rem;
+    color: var(--reading, var(--chalk));
+  }
+  .feel {
+    text-align: center;
+  }
+  .feel p,
+  .receipt > small {
+    font-size: 0.78rem;
+  }
+  .rpe-presets {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .rpe-presets button {
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--plate);
+    border: 1px solid var(--iron-line);
+    color: var(--ash);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .rpe-presets button[aria-pressed='true'] {
+    background: var(--chalk);
+    border-color: var(--chalk);
+    color: var(--ink);
+  }
+  .adjust {
+    justify-content: center;
+    margin-top: 12px;
+    color: var(--ash);
+    font-size: 0.74rem;
+  }
+  .adjust button {
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    background: var(--iron-line);
+    color: var(--chalk);
+    font-size: 1.2rem;
+  }
+  .receipt {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .receipt header {
+    align-items: flex-start;
+  }
+  .receipt-days {
+    margin-top: 8px;
+    background: var(--plate);
+    gap: 2px;
+  }
+  .receipt-days button {
+    padding: 4px 10px;
+    font-size: 0.72rem;
+  }
+  .stamp {
+    display: block;
+    transform: rotate(-6deg);
+    border: 1px solid var(--signal);
+    border-radius: 999px;
+    padding: 4px 10px;
+    color: var(--signal);
+    white-space: nowrap;
+    font-size: 0.76rem;
+  }
+  .tonnage {
+    margin: auto;
+    text-align: center;
+    padding: 18px 0 10px;
+  }
+  .tonnage strong {
+    display: block;
+    font-size: clamp(2.45rem, 3.6vw, 3.85rem);
+    font-weight: 750;
+  }
+  .tonnage small {
+    font-size: 0.55em;
+  }
+  .tear {
+    border-top: 1px dashed var(--graphite);
+    position: relative;
+    margin: 10px calc(-1 * clamp(20px, 2.2vw, 32px));
+  }
+  .tear::before,
+  .tear::after {
+    content: '';
+    height: 21px;
+    width: 11px;
+    background: var(--paper);
+    position: absolute;
+    top: -11px;
+  }
+  .tear::before {
+    left: 0;
+    border-radius: 0 20px 20px 0;
+  }
+  .tear::after {
+    right: 0;
+    border-radius: 20px 0 0 20px;
+  }
+  .set-inspect {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 6px;
+    font-size: 0.75rem;
+    color: var(--chalk);
+  }
+  .log-pr-btn {
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--signal);
+    color: var(--ink);
+    font-size: 0.71rem;
+    font-weight: 720;
+    white-space: nowrap;
+  }
+  .hist {
+    display: flex;
+    align-items: flex-end;
+    height: 86px;
+    gap: 4px;
+    margin: 6px 0 12px;
+  }
+  .bar-btn {
+    flex: 1;
+    height: 100%;
+    padding: 0;
+    display: flex;
+    align-items: flex-end;
+    cursor: pointer;
+  }
+  .bar-btn i {
+    display: block;
+    width: 100%;
+    height: var(--bar-h, 50%);
+    border-radius: 9px;
+    background: var(--graphite);
+    transition:
+      height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.2s,
+      transform 0.2s;
+  }
+  .bar-btn:hover i,
+  .bar-btn.selected i {
+    background: var(--chalk);
+    transform: scaleY(1.06);
+    transform-origin: bottom;
+  }
+  .bar-btn.pr i {
+    background: var(--signal);
+  }
+  .receipt > small {
+    color: var(--ash);
+  }
+  .pr-legend {
+    color: var(--signal);
+    white-space: nowrap;
+  }
+
+  /* Row 3: Dynamic Island + Pre-Flight */
+  .live-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .island-modes {
+    width: 100%;
+    gap: 3px;
+  }
+  .island-modes button {
+    flex: 1;
+    padding: 7px 6px;
+    font-size: 0.74rem;
+  }
+  .island-card {
+    background: var(--plate);
+    border: 1px solid var(--iron-line);
+    border-radius: 26px;
+    padding: 18px;
+    display: grid;
+    gap: 12px;
+    transform-origin: center top;
+  }
+  .island-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .island-badge {
+    font-size: 0.74rem;
+    font-weight: 640;
+    color: var(--signal);
+  }
+  .island-card[data-island-tone='warn'] .island-badge,
+  .island-card[data-island-tone='warn'] .island-timer {
+    color: var(--warn);
+  }
+  .island-timer {
+    font-size: 1.48rem;
+    color: var(--chalk);
+  }
+  .island-title {
+    font: 660 1.05rem var(--display);
+    color: var(--chalk);
+  }
+  .island-bar {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--iron-line);
+    overflow: hidden;
+  }
+  .island-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--signal);
+    transition: width 0.3s ease;
+  }
+  .island-card[data-island-tone='warn'] .island-bar i {
+    background: var(--warn);
+  }
+  .island-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .island-actions :global(button) {
+    flex: 1;
+    min-width: 56px;
+    min-height: 36px;
+    text-align: center;
+    border-radius: 999px;
+    padding: 8px 10px;
+    font-size: 0.75rem;
+    font-weight: 640;
+    background: var(--iron-line);
+    color: var(--chalk);
+  }
+  .island-actions :global(button:hover) {
+    background: var(--graphite);
+  }
+  .island-actions :global(button.primary) {
+    background: var(--signal);
+    color: var(--ink);
+  }
+  .island-note {
+    color: var(--ash);
+    font-size: 0.76rem;
+    margin-top: auto;
+  }
+  .preflight-tile {
+    background: var(--card);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .preflight-bento {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .mini-card {
+    border-radius: 20px;
+    padding: 16px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    display: grid;
+    gap: 8px;
+    align-content: start;
+    min-width: 0;
+  }
+  .mini-card.dark {
+    background: var(--iron);
+    color: var(--chalk);
+    border-color: var(--iron-line);
+  }
+  .mini-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .plate-stepper {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .plate-stepper button {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--plate);
+    border: 1px solid var(--iron-line);
+    color: var(--chalk);
+    font-size: 0.68rem;
+    font-weight: 680;
+  }
+  .plate-stepper button:hover {
+    background: var(--signal);
+    color: var(--ink);
+    border-color: var(--signal);
+  }
+  .mini-card.dark .meta {
+    color: var(--ash);
+  }
+  .mini-card.dark strong.number {
+    font-size: clamp(1.1rem, 1.5vw, 1.4rem);
+    color: var(--chalk);
+  }
+  .mini-card.dark strong.number small {
+    font-size: 0.7em;
+    color: var(--ash);
+  }
+  .target-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .plate-kg {
+    color: var(--ash);
+    font-size: 0.7rem;
+  }
+  .signal-chip {
+    display: inline-block;
+    width: fit-content;
+    border-radius: 999px;
+    padding: 3px 9px;
+    background: var(--signal);
+    color: var(--ink);
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+  .rec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .rec-name {
+    display: block;
+    font-size: 1rem;
+    margin-top: 2px;
+  }
+  .rec-ring-wrap {
+    position: relative;
+    width: 46px;
+    height: 46px;
+    flex: none;
+    display: grid;
+    place-items: center;
+  }
+  .rec-ring-wrap svg {
+    position: absolute;
+    inset: 0;
+  }
+  .ring-track {
+    stroke: var(--line);
+  }
+  .ring-fill {
+    stroke: var(--ink);
+    transition:
+      stroke-dasharray 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      stroke 0.25s;
+  }
+  .ring-fill[data-tone='warn'] {
+    stroke: var(--warn);
+  }
+  .rec-pct {
+    font-size: 0.68rem;
+    font-weight: 760;
+    color: var(--ink);
+  }
+  .mini-card small {
+    font-size: 0.72rem;
+    color: var(--graphite);
+  }
+  .rec-sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: var(--graphite);
+  }
+  .rec-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--signal);
+    border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+    flex: none;
+  }
+  .rec-dot[data-tone='warn'] {
+    background: var(--warn);
+    border-color: transparent;
+  }
+  .rec-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .rec-tabs button {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--sunk);
+    color: var(--graphite);
+    font-size: 0.68rem;
+    font-weight: 620;
+  }
+  .rec-tabs button[aria-pressed='true'] {
+    background: var(--ink);
+    color: var(--chalk);
+  }
+  .studio-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: auto;
+  }
+  .studio-chips span {
+    border-radius: 999px;
+    padding: 6px 11px;
+    background: var(--sunk);
+    font-size: 0.74rem;
+    font-weight: 580;
+    color: var(--ink);
+  }
+  .pipe {
+    margin-top: 14px;
+    border-radius: 24px;
+    background: var(--sunk);
+    padding: 20px 26px;
+  }
+  .pipe span {
+    border-radius: 999px;
+    padding: 8px 14px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    font-size: 0.84rem;
+    font-weight: 560;
+  }
+  .pipe i {
+    flex: 1;
+    text-align: right;
+    border-bottom: 1px dashed var(--graphite);
+    line-height: 1px;
+    color: var(--graphite);
+  }
+  @media (max-width: 959px) {
+    .vs-grid,
+    .rack-two,
+    .studio-row {
+      grid-template-columns: 1fr;
+    }
+    .pipe {
+      flex-direction: column;
+      justify-content: center;
+    }
+    .pipe i {
+      flex: none;
+      transform: rotate(90deg);
+      border: 0;
+      line-height: 1;
+    }
+  }
+  @media (max-width: 650px) {
+    .preflight-bento {
+      grid-template-columns: 1fr;
+    }
+    .tile {
+      padding: 18px;
+      border-radius: 24px;
+    }
+    .tear {
+      margin-inline: -18px;
+    }
+    .vs-tabs {
+      width: 100%;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .vs-tabs::-webkit-scrollbar {
+      display: none;
+    }
+    .vs-tabs button {
+      flex: none;
+      padding: 7px 13px;
+      font-size: 0.76rem;
+    }
+    .vs-controls {
+      padding: 12px;
+    }
+    .rpe-presets button {
+      padding: 6px 11px;
+      font-size: 0.74rem;
+    }
+    .adjust button {
+      width: 42px;
+      height: 42px;
+    }
+  }
+</style>

@@ -1,0 +1,104 @@
+---
+import { locale, waitlist } from '../lib/i18n';
+import { tools } from '../data/mcp-tools';
+const { t, url } = locale(Astro.url.pathname);
+const editions = [
+  {
+    name: t('Open source / Self-host', '开源自托管版'),
+    price: t('Free, forever.', '永久免费。'),
+    body: t(
+      `Run SQLite, the ${tools.length}-tool MCP server, ./boji CLI, and Demo Sandbox on your own Mac or server. Build the iOS & Watch app with Xcode.`,
+      `在自己的 Mac 或服务器上托管 SQLite、${tools.length} 工具 MCP 服务、./boji CLI 与只读沙盒，用 Xcode 编译安装新版 iOS 与 Watch App。`,
+    ),
+    points: [
+      t('Full Apache-2.0 source code & local SQLite', '完整 Apache-2.0 源码与本地 SQLite'),
+      t('86 60fps IK exercises & Dynamic Island controls', '86 个 60fps 矢量动作与灵动岛全周期控制'),
+      t('Full JSON & Strong/Hevy CSV import/export', '完整 JSON 与 Strong/Hevy CSV 自由迁移'),
+    ],
+    cta: t('Self-host Boji', '开始自部署'),
+    href: url('docs') + '#quickstart',
+    dark: false,
+  },
+  {
+    name: t('Boji Cloud + App Store', 'Boji Cloud + App Store 版'),
+    price: t('Join the waitlist.', '预约内测。'),
+    body: t(
+      'Planned managed per-account SQLite sync, stable HTTPS OAuth MCP gateway, and APNs silent wakeups—always with one-click full export back to self-hosting.',
+      '正在筹备每账号独立 SQLite 托管同步、稳定 HTTPS OAuth MCP 网关与 APNs 静默唤醒，始终保留一键全量导出迁回自托管的自由。',
+    ),
+    points: [
+      t('Direct App Store / TestFlight installation', 'App Store / TestFlight 开箱安装，免 Xcode 编译'),
+      t('Per-account isolated SQLite & encrypted backups', '每账号独立 SQLite 隔离与加密快照备份'),
+      t('Zero lock-in—export back to self-host anytime', '零锁定，随时一键全量导出迁回自托管'),
+    ],
+    cta: t('Request TestFlight', '预约 TestFlight'),
+    href: waitlist,
+    dark: true,
+  },
+];
+---
+
+<section class="wrap">
+  <div class="head" data-choreo="rise">
+    <span class="eyebrow">{t('Editions', '版本与可持续模式')}</span>
+    <h2>{t('Choose where your data lives.', '决定自己的数据放在哪里。')}</h2>
+  </div>
+  <div class="columns" data-stagger>
+    {editions.map((ed) => (
+      <article class:list={['panel', 'ed-card', ed.dark && 'dark']} data-spotlight={ed.dark ? '' : undefined}>
+        <span class="meta">{ed.name}</span>
+        <h3>{ed.price}</h3>
+        <p>{ed.body}</p>
+        <ul class="ed-list">
+          {ed.points.map((pt) => (
+            <li>{pt}</li>
+          ))}
+        </ul>
+        <a class:list={['btn', ed.dark && 'light']} href={ed.href}>
+          {ed.cta} →
+        </a>
+      </article>
+    ))}
+  </div>
+</section>
+
+<style>
+  .ed-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  h3 {
+    font-size: clamp(1.8rem, 3vw, 2.95rem);
+    margin: 14px 0;
+  }
+  p {
+    margin-bottom: 18px;
+    max-width: 50ch;
+  }
+  .ed-list {
+    margin: 0 0 26px;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 8px;
+    font-size: 0.86rem;
+  }
+  .ed-list li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .ed-list li::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--signal);
+    border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+    flex: none;
+  }
+  .ed-card .btn {
+    margin-top: auto;
+  }
+</style>

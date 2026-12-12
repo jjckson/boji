@@ -1,0 +1,198 @@
+---
+import { readFile } from 'node:fs/promises';
+import { locale, repo } from '../lib/i18n';
+import { tools } from '../data/mcp-tools';
+import CodePanel from '../components/CodePanel.astro';
+const { t, url } = locale(Astro.url.pathname);
+const source = await readFile('public/skill.md', 'utf8');
+const sections = source
+  .split('\n')
+  .flatMap((line, i) => (line.startsWith('## ') ? [{ name: line.slice(3), line: i + 1 }] : []));
+const cards = [
+  [
+    t('Next-session planner', '单次训练安排与减载提案'),
+    t(
+      'Read training & review views, then propose a non-destructive single-session adjustment without altering the long-term template.',
+      '读取 training 与 review 精简视图，仅对单次训练提交非破坏性提案，保持常规模板不变。',
+    ),
+    ['get_context', 'propose_workout_change'],
+  ],
+  [
+    t('Collaboration inbox coach', '协作收件箱异步教练'),
+    t(
+      'Poll assigned requests from the iOS app, claim one revision atomically, and return structured proposals or follow-up questions.',
+      '查询指派给本连接的协作收件箱，原子领取并交回结构化提案或追问。',
+    ),
+    ['list_requests', 'claim_request', 'finish_external_task'],
+  ],
+  [
+    t('Weekly volume audit', '肌群周容量审计'),
+    t('Compare weekly hard sets across muscle groups to spot fatigue or volume gaps.', '对比各肌群每周有效组数，识别疲劳或容量缺口。'),
+    ['get_training_volume', 'get_personal_records'],
+  ],
+  [
+    t('Protein & macro review', '蛋白与热量核查'),
+    t(
+      'Separate label values from agent estimates and inspect meal photos before adjusting tomorrow’s intake.',
+      '分清标签实测与估算来源，核对餐食照片后再调整次日营养。',
+    ),
+    ['get_context', 'read_attachment'],
+  ],
+  [
+    t('Joint-friendly swaps', '关节友好替代动作'),
+    t(
+      'Find an equipment-compatible substitute and keep completed sets intact.',
+      '按器械与用户偏好选替代动作，保留已完成组实绩。',
+    ),
+    ['get_exercise_alternatives', 'replace_workout_exercise'],
+  ],
+  [
+    t('Post-workout routine', '练后增量复盘'),
+    t(
+      'Wake on a webhook, fetch deltas since cursor, and summarize the latest completed session.',
+      '用 Webhook 唤醒常驻助手，读取增量并自动总结本次训练。',
+    ),
+    ['get_changes_since', 'get_workout_progress'],
+  ],
+];
+---
+
+<div class="wrap">
+  <div class="pagehead-split">
+    <div class="copy">
+      <span class="eyebrow">{t('Agent skills · SKILL.md', 'Agent 技能 · SKILL.md')}</span>
+      <h1>{t('Teach your agent to coach.', '教会你的 Agent 读懂训练。')}</h1>
+      <p>
+        {t(
+          'The official open skill opens the live MCP contract, context views, single-session proposals, and the Collaboration Inbox workflow—ready for Claude, Codex, OpenClaw, and Cursor.',
+          '官方开放技能统一规范了实时 MCP 契约、精简视图、单次训练提案与协作收件箱流程，开箱兼容 Claude、Codex、OpenClaw 与 Cursor。',
+        )}
+      </p>
+      <div class="actions">
+        <a class="btn signal" href={url('docs') + '#demo'}>
+          {t('Try 30s Demo MCP', '30 秒试玩沙盒')} →
+        </a>
+        <a class="btn outline" href="/skill.md">
+          {t('View source', '查看原文')}
+        </a>
+        <a class="btn outline" href="/skill.md" download="SKILL.md">
+          {t('Download', '下载')}
+        </a>
+        <a class="btn outline" href={repo + '/tree/main/docs/skills/boji'}>
+          GitHub ↗
+        </a>
+      </div>
+    </div>
+    <figure class="felt-frame">
+      <img
+        src="/assets/illustrations/coach.jpg"
+        alt={t('Wool-felt Boji mascot beside a wooden training chart easel', '坐在训练柱状图画架旁的羊毛毡波吉')}
+        width="960"
+        height="640"
+        loading="eager"
+      />
+    </figure>
+  </div>
+
+  <section class="panel skill-viewer">
+    <div class="viewer-head">
+      <div>
+        <h2>boji-fitness</h2>
+        <p class="meta">{t('Synced live from docs/skills/boji/SKILL.md', '与仓库 docs/skills/boji/SKILL.md 实时同步')}</p>
+      </div>
+      <div class="actions sections">
+        {sections.map((s) => (
+          <button class="pill" data-source-line={s.line}>
+            {s.name}
+          </button>
+        ))}
+      </div>
+    </div>
+    <CodePanel code={source} title="SKILL.md" numbered />
+  </section>
+
+  <section class="section">
+    <div class="head">
+      <span class="eyebrow">{t('Community blueprints', '社区共建蓝图')}</span>
+      <h2>{t('Community skill blueprints', '社区教练技能蓝图')}</h2>
+      <p>
+        {t(
+          `Every coaching methodology can live as a portable Markdown skill composed over Boji’s ${tools.length} typed MCP tools.`,
+          `任何训练或营养方法论都可以写成一份纯 Markdown 技能文件，组合调用波吉的 ${tools.length} 个强类型 MCP 工具。`,
+        )}
+      </p>
+    </div>
+    <div class="blueprints">
+      {cards.map(([name, body, deps]) => (
+        <article class="panel bp-card">
+          <h3>{name}</h3>
+          <p>{body}</p>
+          <div class="actions bp-deps">
+            {(deps as string[]).map((d) => (
+              <code class="pill">{d}</code>
+            ))}
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('[data-source-line]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const line = document.querySelector<HTMLElement>('[data-line="' + b.dataset.sourceLine + '"]')!,
+        pre = line.closest('pre')!;
+      pre.scrollTop += line.getBoundingClientRect().top - pre.getBoundingClientRect().top;
+      pre.focus({ preventScroll: true });
+    }),
+  );
+</script>
+
+<style>
+  .viewer-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .viewer-head .meta {
+    margin-top: 4px;
+  }
+  .sections {
+    margin: 0;
+  }
+  .sections .pill:hover {
+    background: var(--ink);
+    color: var(--chalk);
+  }
+  .blueprints {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 14px;
+  }
+  .bp-card {
+    display: flex;
+    flex-direction: column;
+    transition:
+      border-color 0.2s,
+      transform 0.2s;
+  }
+  .bp-card:hover {
+    border-color: var(--ink);
+    transform: translateY(-2px);
+  }
+  .blueprints p {
+    margin: 12px 0 18px;
+    font-size: 0.92rem;
+  }
+  .bp-deps {
+    margin-top: auto;
+  }
+  .blueprints code {
+    font-weight: 560;
+    font-size: 0.72rem;
+  }
+</style>

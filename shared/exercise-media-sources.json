@@ -1,0 +1,407 @@
+[
+  {
+    "filename": "machine-chest-press-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/chest-press-machine-start.webp",
+    "sha256": "a4a2f9bc5d9e101e94ebffd6e67c24bdc476daf8770c92645673374d8e6321a9"
+  },
+  {
+    "filename": "machine-chest-press-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/chest-press-machine-peak.webp",
+    "sha256": "8f3a2c93a9b0774325859ae76122f2302ab09f1f380a0d59f270073c97097477"
+  },
+  {
+    "filename": "barbell-bench-press-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/bench-press-start.webp",
+    "sha256": "a14c6cf3187236330740d9a6ad3bc2cc5170d447f1ca657ad6ac5545d3cb1571"
+  },
+  {
+    "filename": "barbell-bench-press-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/bench-press-peak.webp",
+    "sha256": "8d1a88d3e497c87ee3d27840fa496c3e7a19a4f64c52521673073a5f99b8b77f"
+  },
+  {
+    "filename": "dumbbell-bench-press-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/db-bench-press-start.webp",
+    "sha256": "9cc699a60007158c7540cf6b24727be4c5abcaae8a47edfa4808025f7b6eacb0"
+  },
+  {
+    "filename": "dumbbell-bench-press-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/db-bench-press-peak.webp",
+    "sha256": "78b09b52d0232235dd317e4362a3743c06a057c74c555aa9e331c9292a05c62e"
+  },
+  {
+    "filename": "incline-dumbbell-press-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/incline-db-press-start.webp",
+    "sha256": "6d0b56825dc11ab72a74ff8313438f8e05556bc0c6b8d6d1b6da98425e585292"
+  },
+  {
+    "filename": "incline-dumbbell-press-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/incline-db-press-peak.webp",
+    "sha256": "a991276652817062d451334f42ddf30efe3bca81d181abf9056287058492283b"
+  },
+  {
+    "filename": "pec-deck-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/pec-deck-start.webp",
+    "sha256": "5adb46a3da32d2d81ab7483ac1fe10b199cf286640775bbf3211f0bbea69d26e"
+  },
+  {
+    "filename": "pec-deck-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/pec-deck-peak.webp",
+    "sha256": "0772af5fc31fe372e1f42124dbc8bf9ada24d32e372d007fe1b636328974c8be"
+  },
+  {
+    "filename": "push-up-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/push-up-start.webp",
+    "sha256": "55e3ebf775129451c97ccfc191e50cfb2c0a51c016bcac401477f504624554e6"
+  },
+  {
+    "filename": "push-up-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/push-up-peak.webp",
+    "sha256": "c11e6746ea723d9e5699f149eb8903172118a44c7d435a0d30551a4732a87ef3"
+  },
+  {
+    "filename": "lat-pulldown-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/lat-pulldown-start.webp",
+    "sha256": "4cb61a49bfacf947b81d86c8f6c51735bcf5e7c073297a3cb67e9a71d59292a6"
+  },
+  {
+    "filename": "lat-pulldown-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/lat-pulldown-peak.webp",
+    "sha256": "5045afd713161db9944719f7168c492ca7d9a822bc54c9cd23b085b3c904810c"
+  },
+  {
+    "filename": "seated-cable-row-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/seated-cable-row-start.webp",
+    "sha256": "6da660d7da5d9cf216fe062d02c53a8b0331f3be0ea39176381653cd5eac2d0f"
+  },
+  {
+    "filename": "seated-cable-row-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/seated-cable-row-peak.webp",
+    "sha256": "b6c89248754775244d474ca1c0920635048295e62943110673a283aa8f9408ea"
+  },
+  {
+    "filename": "dumbbell-row-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/single-arm-db-row-start.webp",
+    "sha256": "e0d787511325cb1e77d14bad496620f8f2bb8a21a9811aa19139b26080cf4434"
+  },
+  {
+    "filename": "dumbbell-row-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/single-arm-db-row-peak.webp",
+    "sha256": "2b02e7108c14fe6b77f298d6bff65fdb905db9bc377cd18488550b0fccf954b0"
+  },
+  {
+    "filename": "assisted-pull-up-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/assisted-pull-ups-start.webp",
+    "sha256": "9480c74d6c29b39251fc77c2e13edd406e212027bc2031f4a98587d58c6f82d9"
+  },
+  {
+    "filename": "assisted-pull-up-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/assisted-pull-ups-peak.webp",
+    "sha256": "b98c126192dcbf9733c2276d0fe017f282055b4de91129f5fcc32b7d2aed7c3e"
+  },
+  {
+    "filename": "pull-up-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/pull-up-start.webp",
+    "sha256": "59f142697771f71a5070e3a357c22b001d6f172e5cb74247f949410513418514"
+  },
+  {
+    "filename": "pull-up-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/pull-up-peak.webp",
+    "sha256": "f4c8c624ba27f8f9efd969cf066f24ef388e3ed68dcd287f55927d8b50a9aace"
+  },
+  {
+    "filename": "machine-shoulder-press-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/machine-shoulder-press-start.webp",
+    "sha256": "a2a66f8e85402031967ba82a6d030df41de927de016babdd3c0d60fa6a393160"
+  },
+  {
+    "filename": "machine-shoulder-press-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/machine-shoulder-press-peak.webp",
+    "sha256": "45b9903130aa2869a9ac2b092ac881b1d37df58946414c993c9e34bfed996b2e"
+  },
+  {
+    "filename": "dumbbell-shoulder-press-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/dumbbell-shoulder-press-start.webp",
+    "sha256": "296d2bd82e662d31cf9d87d00be61a5e6707f47216e9a514f59765c61ef9db2d"
+  },
+  {
+    "filename": "dumbbell-shoulder-press-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/dumbbell-shoulder-press-peak.webp",
+    "sha256": "f3586a0a3c0cb9137e15959e125e870399a57727cbf531981c8b1cf6a92b6cfb"
+  },
+  {
+    "filename": "lateral-raise-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/lateral-raise-start.webp",
+    "sha256": "6993bfa0e16b060901792e7500b9e5481f15e93a24c3f7fc7c733316de6b6e2e"
+  },
+  {
+    "filename": "lateral-raise-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/lateral-raise-peak.webp",
+    "sha256": "65f3e3180a2ff014664e485266032beb75d336af89998ee526941008bb58306b"
+  },
+  {
+    "filename": "face-pull-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/face-pull-start.webp",
+    "sha256": "49cdf614803a02e4b4f9d288706b0ddaceffbee5a6fba489a1cc49cbc0963dc1"
+  },
+  {
+    "filename": "face-pull-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/face-pull-peak.webp",
+    "sha256": "8170fd3885e7fa30ca7371aa5af4707c17ff7db7c0b52e038d6ca2b26e32be32"
+  },
+  {
+    "filename": "dumbbell-curl-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/bicep-curl-start.webp",
+    "sha256": "2b52acb61baa863bf3039383686176ba6fdef8693f8cbbcc765e75507e6d0c69"
+  },
+  {
+    "filename": "dumbbell-curl-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/bicep-curl-peak.webp",
+    "sha256": "c5559d4ae871d1cd83b65c28bf0260a6401886ae63cc6bc58188d3f7d4b69f18"
+  },
+  {
+    "filename": "preacher-curl-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/preacher-curl-start.webp",
+    "sha256": "07bd210521c7961c71d475e843ddda7b3a6f1407fc3cda52c7f1466ba9be9281"
+  },
+  {
+    "filename": "preacher-curl-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/preacher-curl-peak.webp",
+    "sha256": "75c5d9959105d42b641698676e1264be9d0d10b3f679737b34d0ee19f8362d30"
+  },
+  {
+    "filename": "machine-biceps-curl-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/machine-bicep-curl-start.webp",
+    "sha256": "faf417984d595f57eb2cc5c0eb45c0f463c1309dbb31bb76e4a161a59091e72f"
+  },
+  {
+    "filename": "machine-biceps-curl-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/machine-bicep-curl-peak.webp",
+    "sha256": "6a2f9b9e2154ed6ca681b0b8397231fe31448a483f4746674578e78820b4db02"
+  },
+  {
+    "filename": "triceps-pushdown-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/tricep-pushdown-start.webp",
+    "sha256": "6a95910acc7e22141b0fb6c71d866251f6b18eb59f10d380acd72e742f14e648"
+  },
+  {
+    "filename": "triceps-pushdown-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/tricep-pushdown-peak.webp",
+    "sha256": "81a2548ce43e8e13a9f50b8cf9f57b5475db6a86efaf2151f7f5e067f03b1f58"
+  },
+  {
+    "filename": "machine-triceps-extension-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/machine-triceps-extension-start.webp",
+    "sha256": "c85afad1811f614f17962dac93225f2fef0314e7aca11852fd2ecc2d0a41748c"
+  },
+  {
+    "filename": "machine-triceps-extension-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/machine-triceps-extension-peak.webp",
+    "sha256": "845c2612f2c6d1f10970edd41c4bd0c6ea7239f146158d2f6fa6934c5d23f3a2"
+  },
+  {
+    "filename": "barbell-squat-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/squat-start.webp",
+    "sha256": "e39e3084f50617552f45ccb03753fc618e47c03a2da2b139a34aaf07f9bbe99f"
+  },
+  {
+    "filename": "barbell-squat-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/squat-peak.webp",
+    "sha256": "d6913ea6c3df9962f1686e693b6dbe4edc19e26f90fa49c4cb46df400825dba2"
+  },
+  {
+    "filename": "smith-squat-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/smith-machine-squat-start.webp",
+    "sha256": "b8a8b13b31e8c097b15e1213c2f347092ce731140f821fd7280715fd3ba36126"
+  },
+  {
+    "filename": "smith-squat-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/smith-machine-squat-peak.webp",
+    "sha256": "812fabf729ad3153f19f2346633f8f8e6367516fafa7ad50274c3683eef7bdc4"
+  },
+  {
+    "filename": "leg-press-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/leg-press-start.webp",
+    "sha256": "68c7769b023cab2ffd3d5fd1877fc7d2b1d102f9a1b0412ae67f9cf412f38dd2"
+  },
+  {
+    "filename": "leg-press-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/leg-press-peak.webp",
+    "sha256": "2115ffe5c1363ad8de2b4410ef20ce43aa4b4959dcd2fb77de1579772c9c49ae"
+  },
+  {
+    "filename": "hack-squat-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/hack-squat-start.webp",
+    "sha256": "12360ec24033c8ddf030a3ec4a0e72cbe010d82bc5cdb78f273d6ea5efc6454d"
+  },
+  {
+    "filename": "hack-squat-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/hack-squat-peak.webp",
+    "sha256": "a85941141d05801a725483af06244106ef97a5c6cfe412e82ef272e9eebff79f"
+  },
+  {
+    "filename": "leg-extension-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/leg-extension-start.webp",
+    "sha256": "97c34b7bbd7c3278bff9b8fb5e80263f5e9254e567f8068833d611d67318b030"
+  },
+  {
+    "filename": "leg-extension-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/leg-extension-peak.webp",
+    "sha256": "04f79670ee65dd0e3ae710221942c2f3e1b27b696516ce87c8936c32539d4acc"
+  },
+  {
+    "filename": "seated-leg-curl-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/seated-leg-curl-start.webp",
+    "sha256": "dffec37199e454715880ca446f561dfbd291deab859fc300dd90ae3713de4740"
+  },
+  {
+    "filename": "seated-leg-curl-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/seated-leg-curl-peak.webp",
+    "sha256": "7a493472aa088be76e4ffd1a66a294902b7beb427aa6aad15f2efcb6afbb8619"
+  },
+  {
+    "filename": "lying-leg-curl-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/leg-curl-start.webp",
+    "sha256": "9eed895562e2a3d7ade074fc59c3b56a07230a3a97ed5a3d35a0fa5eb6ed5e1f"
+  },
+  {
+    "filename": "lying-leg-curl-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/leg-curl-peak.webp",
+    "sha256": "e1f4229433709ce48f3c317693a23d6a8e2525497328cad3b8235f3aad9b4911"
+  },
+  {
+    "filename": "calf-raise-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/standing-calf-raise-start.webp",
+    "sha256": "811bd64a2b26039e5929ad7369af3de4874845238b960aeb251be56d5207a551"
+  },
+  {
+    "filename": "calf-raise-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/standing-calf-raise-peak.webp",
+    "sha256": "10b1c0808a7cf81a9f054b38fba90c39a61ecaff6a54cbad38b53551fb13292d"
+  },
+  {
+    "filename": "dumbbell-lunge-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/db-lunge-start.webp",
+    "sha256": "9aaa3e3983e2f8d733cf1a7509247ec3d55296e527bfc804b1b30a7140d82e84"
+  },
+  {
+    "filename": "dumbbell-lunge-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/db-lunge-peak.webp",
+    "sha256": "4cbc3dcac4878d0761a46d4839f8118b6e7e9933d4a1e45403e0e8c57a763613"
+  },
+  {
+    "filename": "hip-thrust-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/hip-thrust-start.webp",
+    "sha256": "6794aee8a00e985068dedfa37bffee1c4f0a9f6d56867a27a1c948c072207a12"
+  },
+  {
+    "filename": "hip-thrust-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/hip-thrust-peak.webp",
+    "sha256": "9ebed9ca43e730f993889992401250113c8522f6f962b96ecbc35605875d3185"
+  },
+  {
+    "filename": "hip-abduction-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/hip-abduction-start.webp",
+    "sha256": "c262a71488719ef76f5c787b890f1cf10a109991d48236492391ebe968c9ef9e"
+  },
+  {
+    "filename": "hip-abduction-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/hip-abduction-peak.webp",
+    "sha256": "1f2dad8345bcd5be041e63f29d47a62f1940a0aa08fee8ad1293ce203024ca62"
+  },
+  {
+    "filename": "romanian-deadlift-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/romanian-deadlift-start.webp",
+    "sha256": "5385feab2763a9d09e590f2f81e04fb694ca2bd9eeacfd55fb1b0d05b1cf9677"
+  },
+  {
+    "filename": "romanian-deadlift-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/romanian-deadlift-peak.webp",
+    "sha256": "88602d0076e4401a13037daf77faa3482731f7e11c876b099704b0d9e0b11553"
+  },
+  {
+    "filename": "plank-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/plank-main.webp",
+    "sha256": "cfa10a00babd09bce62e5953007fc4b322757fda54d7379c3042acc27676263e"
+  },
+  {
+    "filename": "crunch-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/crunches-start.webp",
+    "sha256": "54aafb1a0490f6e6ea8cfbf575e611c3ed033730176f6605b1b981797b8772e4"
+  },
+  {
+    "filename": "crunch-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/crunches-peak.webp",
+    "sha256": "be9f8794c3a9b8a5f7337d09d91a79355cc627ad30605a6a6538990b2d2c20bb"
+  },
+  {
+    "filename": "machine-crunch-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/machine-seated-crunch-start.webp",
+    "sha256": "2e2f42dc7c711d48c97c02235d60798fb0724889a88adc5dd219f50a6e955fac"
+  },
+  {
+    "filename": "machine-crunch-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/machine-seated-crunch-peak.webp",
+    "sha256": "3620217c5b652fb247dc39757da7cfd46e66069ea6ec346690e7405b15879997"
+  },
+  {
+    "filename": "hanging-knee-raise-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/hanging-knee-raise-start.webp",
+    "sha256": "9495a75cfc52a2fa9b6aed9d16247d9a97ea81a860221425e20727ec8d300240"
+  },
+  {
+    "filename": "hanging-knee-raise-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/hanging-knee-raise-peak.webp",
+    "sha256": "7cf8ccb30aef59f6c95d5761dcc0214f3bfc0591180619a1099b77e78262918a"
+  },
+  {
+    "filename": "treadmill-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/treadmill-running-main.webp",
+    "sha256": "b212a030c4f4a824d7db5f0029ae003a3eefe20c631e8c44285c0ad3fd670764"
+  },
+  {
+    "filename": "exercise-bike-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/stationary-bike-main.webp",
+    "sha256": "0c3275ababdecb811035c7c8cbe8a98478f1628fdd03f9a504b323842e8cf364"
+  },
+  {
+    "filename": "elliptical-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/elliptical-trainer-main.webp",
+    "sha256": "820fb73d24e4c0269cb23183eb0a9e4dab3382ac77fe41cc8505febbd0f91662"
+  },
+  {
+    "filename": "rowing-ergometer-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/rowing-machine-start.webp",
+    "sha256": "c0b18ba6cc7b0bb4c3a8f543622f350076d0781633369f9fb1133a5c9c566b51"
+  },
+  {
+    "filename": "rowing-ergometer-1.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/rowing-machine-peak.webp",
+    "sha256": "aa45341305025d0e3aad84559eff71f6d25b91c2e3431b11e2d34a6384ad73d6"
+  },
+  {
+    "filename": "stair-climber-0.webp",
+    "url": "https://raw.githubusercontent.com/RepDB/exercise-dataset/main/images/flat/stair-climber-main.webp",
+    "sha256": "873cfbb8f2203b162dc746bd9659d1b461d422fecfbb7c6b59771e36b6e50a15"
+  },
+  {
+    "filename": "machine-row-0.jpg",
+    "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Leverage_Iso_Row/0.jpg",
+    "sha256": "f68e7169d4d0ffcceb8f2a6f1197411806b1e4de8ba731eac43f04b816f80b6f"
+  },
+  {
+    "filename": "machine-row-1.jpg",
+    "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Leverage_Iso_Row/1.jpg",
+    "sha256": "60b3b1ec65afade81734113ead86c887948f15ad20ed9bf38aaf61071e4b1a78"
+  },
+  {
+    "filename": "reverse-pec-deck-0.jpg",
+    "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Reverse_Machine_Flyes/0.jpg",
+    "sha256": "732cac68ea0780bab823ac3593f4d5f5fda1eb7c14c01620b6a2a12c2f838161"
+  },
+  {
+    "filename": "reverse-pec-deck-1.jpg",
+    "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Reverse_Machine_Flyes/1.jpg",
+    "sha256": "c12b21e34fb7c46c14c0b61e29920637cd8c678474fd97a0c4ef61e86d4cf023"
+  }
+]

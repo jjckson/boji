@@ -1,0 +1,136 @@
+{
+  "get_context": {
+    "description": "实时读取最新目标、计划、近期记录、关联正文及波吉会话。外部入口先登记任务，再传 taskID 读取。检查 coverage 的总量、省略和截断标记，需要完整历史时用 list_records/read_conversation。所有记录含版本；手机未同步草稿不可见。",
+    "required": [],
+    "optional": [
+      "taskID",
+      "recentLimit",
+      "includeCatalog"
+    ]
+  },
+  "get_agent_contract": {
+    "description": "读取后端维护的工作流程、单位、模型分档和结果 JSON 规范。数据读取用 MCP，工作流程统一由服务提供。",
+    "required": [],
+    "optional": []
+  },
+  "get_workout_progress": {
+    "description": "实时读取某次训练的逐组完成状态、实际重量/次数/0–10 力竭指数/备注及独立目标。未知实际值为 null，不将目标算成完成。firstCompletedAt 是手机上第一次勾选这组完成的时间，可用来对齐 Apple 健康的心率；取消勾选后它仍保留，是否完成以 completed 为准。",
+    "required": [
+      "workoutID"
+    ],
+    "optional": []
+  },
+  "update_training_set": {
+    "description": "仅更新用户明确提供的一组实际记录。先读 get_workout_progress 的版本和稳定编号。只填用户给出的字段，不猜完成状态、力竭指数或重量；null 清除未知值。保留其他组、目标和整次训练状态。",
+    "required": [
+      "workoutID",
+      "exerciseID",
+      "setID",
+      "expectedVersion",
+      "requestID",
+      "values"
+    ],
+    "optional": [
+      "taskID"
+    ]
+  },
+  "get_exercise_history": {
+    "description": "按动作读取历次训练：完成组数、容量、最佳组与估算 1RM（Epley，公式估计，不是实测）。catalogID 与 name 至少填一个；按 occurredAt 过滤，最新在前。只计已完成且未跳过的组，热身组不参与最佳组。",
+    "required": [],
+    "optional": [
+      "catalogID",
+      "name",
+      "from",
+      "to",
+      "limit",
+      "timeZone"
+    ]
+  },
+  "get_personal_records": {
+    "description": "读取个人纪录：最大重量、最佳估算 1RM、单组最大容量，各附训练编号与日期。省略 catalogID 时返回所有动作。热身组、跳过组、计划与归档训练不计入；并列取更早的那次。",
+    "required": [],
+    "optional": [
+      "catalogID"
+    ]
+  },
+  "get_training_volume": {
+    "description": "按周统计最近若干周（含本周）的训练次数、完成组数、容量与主要肌群分布。周从所给时区的周一开始，没有训练的周也会列出。",
+    "required": [],
+    "optional": [
+      "weeks",
+      "timeZone"
+    ]
+  },
+  "list_records": {
+    "description": "按类型、关键词、时间范围分页查完整资料。查看 total/hasMore；用 nextPageToken 继续直至结束。默认排除归档，includeArchived 可包含归档。训练、饮食和体重按发生时间过滤，页面和目标按修改时间过滤。workspace_changed 时重新分页。",
+    "required": [],
+    "optional": [
+      "kind",
+      "query",
+      "includeArchived",
+      "from",
+      "to",
+      "limit",
+      "pageToken"
+    ]
+  },
+  "get_record": {
+    "description": "通过稳定编号读取一条完整资料及版本。修改前需要读版本。",
+    "required": [
+      "id"
+    ],
+    "optional": []
+  },
+  "save_workout": {
+    "description": "创建或修改 workout 资料。返回 delivery 表示本次手机回执状态；只有 phone_saved 才可说手机已同步，awaiting_receipt 请说已保存、等待手机同步。外部 Agent 先登记任务并传 taskID。创建用 expectedVersion=0，修改用读取到的版本。requestID 使用新的 UUID，网络重试沿用同一编号。训练优先用动作库的 catalogID/name/equipment/bodyPart。模板填写目标参数；可执行 workout 使用 targets 保存目标、sets 保存实际，每组 completed=false，不填 exertion/notes 等实际感受。修改计划不改变历史训练或已吃记录。profile 的 id 固定为 profile。",
+    "required": [
+      "id",
+      "data",
+      "expectedVersion",
+      "requestID"
+    ],
+    "optional": [
+      "taskID"
+    ]
+  },
+  "get_changes_since": {
+    "description": "增量读取：返回 cursor 之后有过修改的资料（当前版本），适合定时回来查看或收到波吉推送后读取。cursor 来自 get_context、上一次 get_changes_since 或推送里的 fromCursor。hasMore=true 时用返回的 cursor 继续。userOnly=true 只看用户自己在手机上的修改。",
+    "required": [
+      "cursor"
+    ],
+    "optional": [
+      "kinds",
+      "userOnly",
+      "limit",
+      "includeData"
+    ]
+  },
+  "begin_external_task": {
+    "description": "在 Codex、ChatGPT、Claude 等外部入口开始波吉任务时先调用。登记用户请求和来源，返回 task.id；此后写入及结果回写均传该 taskID。波吉不会再派 Mac 重复执行。追问可传已有 conversationID。",
+    "required": [
+      "prompt",
+      "provider",
+      "requestID"
+    ],
+    "optional": [
+      "routineEventID",
+      "contextIDs",
+      "conversationID",
+      "externalSessionID",
+      "reportedModel",
+      "timeZone"
+    ]
+  },
+  "finish_external_task": {
+    "description": "外部任务结束时必须调用，将波吉需要的 summary、questions、referencedRecordIDs、evidence 交回 App；真实修改由后台自动关联。仅聊天回复不会同步。失败需 status=failed 和 error；questions 非空则为 needs_input。重试沿用 requestID。",
+    "required": [
+      "taskID",
+      "requestID"
+    ],
+    "optional": [
+      "status",
+      "result",
+      "error"
+    ]
+  }
+}

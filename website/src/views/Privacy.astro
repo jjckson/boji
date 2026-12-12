@@ -1,0 +1,95 @@
+---
+import { locale } from '../lib/i18n';
+import En from '../components/PrivacyEn.astro';
+import Zh from '../components/PrivacyZh.astro';
+const { t, zh } = locale(Astro.url.pathname);
+const summary = [
+  [t('Tracking', '第三方追踪'), '0'],
+  [t('Storage', '存储'), t('Local SQLite', '本地 SQLite')],
+  ['HealthKit', t('App features only', '仅限 App 功能')],
+  [t('Exit', '退出与迁移'), t('JSON · CSV + deletion', 'JSON · CSV + 删除账号')],
+];
+---
+
+<div class="wrap">
+  <div class="pagehead-split">
+    <div class="copy">
+      <span class="eyebrow">{t('Privacy · Apple HealthKit', '隐私 · Apple 健康')}</span>
+      <h1>{t('Your health records belong to you.', '你的健康数据只属于你。')}</h1>
+      <p>
+        {t(
+          'Updated December 12, 2026. This policy covers the Boji iOS app, self-hosted service, public read-only Demo MCP sandbox, and optional hosted sync.',
+          '更新于 2026 年 12 月 12 日。本政策适用于波吉 iOS App、自托管服务、公开只读 Demo MCP 沙盒与可选托管同步。',
+        )}
+      </p>
+    </div>
+    <figure class="felt-frame">
+      <img
+        src="/assets/illustrations/welcome.jpg"
+        alt={t('Wool-felt Boji mascot waving on warm paper', '暖纸背景上挥手致意的羊毛毡波吉')}
+        width="960"
+        height="644"
+        loading="eager"
+      />
+    </figure>
+  </div>
+
+  <div class="summary">
+    {summary.map(([k, v], i) => (
+      <div class:list={['panel', i === 0 && 'dark']}>
+        <span class="meta">{k}</span>
+        <strong>{v}</strong>
+      </div>
+    ))}
+  </div>
+
+  <article class="policy-stack">{zh ? <Zh /> : <En />}</article>
+</div>
+
+<style>
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .summary strong {
+    display: block;
+    font: 700 clamp(1.08rem, 1.5vw, 1.55rem) var(--display);
+    line-height: 1.25;
+    margin-top: 12px;
+    text-wrap: balance;
+  }
+  .policy-stack {
+    max-width: 880px;
+    margin: 36px auto 72px;
+    display: grid;
+    gap: 14px;
+  }
+  .policy-stack :global(.policy-section) {
+    padding: clamp(20px, 2.5vw, 30px);
+    border-radius: 24px;
+    background: var(--card);
+    border: 1px solid var(--line);
+  }
+  .policy-stack :global(h2) {
+    font-size: clamp(1.22rem, 1.85vw, 1.7rem);
+    margin-bottom: 14px;
+  }
+  .policy-stack :global(ul) {
+    margin: 10px 0 0;
+    padding-left: 1.25rem;
+  }
+  .policy-stack :global(li) {
+    margin: 8px 0;
+  }
+  @media (max-width: 800px) {
+    .summary {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 360px) {
+    .summary .panel {
+      padding: 14px;
+    }
+  }
+</style>

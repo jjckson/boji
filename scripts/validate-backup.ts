@@ -1,0 +1,28 @@
+import { Store } from '../service/store.js';
+import { createApp } from '../service/app.js';
+import { resolve } from 'node:path';
+import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+
+const root=mkdtempSync(resolve(tmpdir(),'boji-backup-')),source=resolve(root,'source'),backup=resolve(root,'backup'),restored=resolve(root,'restored');
+const store=new Store(source),owner=JSON.parse(readFileSync(resolve(source,'owner.secret.json'),'utf8'));
+const who={id:owner.id,name:owner.name,role:'owner' as const};
+const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL1sAAAAASUVORK5CYII=','base64');
+store.addAttachment('test-photo','image/png',bytes);
+store.saveRecord({id:'test-meal',kind:'meal',data:{title:'备份接口测试',occurredAt:new Date().toISOString(),status:'candidate',notes:'测试数据，不代表已吃。',foods:[{id:'test-food',name:'测试食物',quantity:'测试份量',caloriesKcal:{value:100,source:'agent_estimate',basis:'接口测试数值'}}],attachmentIDs:['test-photo']},expectedVersion:0,requestID:'seed'},{actor:who});
+execFileSync(process.execPath,['--import','tsx','scripts/backup.ts',backup],{cwd:resolve('.'),env:{...process.env,BOJI_DATA_DIR:source},stdio:'pipe'});
+store.close();
+execFileSync(process.execPath,['--import','tsx','scripts/restore.ts',backup,restored],{cwd:resolve('.'),stdio:'pipe'});
+const recovered=new Store(restored),app=createApp(recovered);
+const response=await app.inject({method:'GET',url:'/v1/records/test-meal',headers:{authorization:'Bearer '+owner.token}});
+assert.equal(response.statusCode,200);
+assert.equal(response.json().data.foods[0].caloriesKcal.source,'agent_estimate');
+assert.equal(response.json().data.foods[0].proteinG,undefined);
+assert.equal(response.json().data.status,'candidate');
+const photo=await app.inject({method:'GET',url:'/v1/attachments/test-photo',headers:{authorization:'Bearer '+owner.token}});
+assert.deepEqual(photo.rawPayload,bytes);
+assert.equal(recovered.changes().length,1);await app.close();
+writeFileSync(resolve('validation/backup-receipt.json'),JSON.stringify({verifiedAt:new Date().toISOString(),sourceDatabaseBackedUp:true,restoredAPI:true,authPreserved:true,photoHashVerified:true,auditPreserved:true,unknownNutritionPreserved:true},null,2));
+console.log('备份、照片校验、恢复后的鉴权与资料读取已通过。');

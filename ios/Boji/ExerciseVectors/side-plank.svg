@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" data-period="3.6" data-contracted="b" data-tempo="lift" data-primary="腹肌" data-secondary="臀中肌、三角肌中束">
+<title>侧平板 · 波吉原创动作示意</title>
+<desc>骨骼插值的连续动作：关节保持长度，着地或握住的点保持不动。橙色为主要训练肌群，浅橙为辅助肌群，亮绿为负重。</desc>
+<path id="p0" d="M 55 232 L 306 232" stroke="#E1E9E3" stroke-width="3" fill="none" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p1" d="M 40 232 L 320 232" stroke="#BCD984" stroke-width="7" fill="none" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p2" d="M 220.5 219.8 C 230.5 223.7 244.2 223.8 255.6 224.4 C 258.8 225 262 222.9 262.6 219.7 C 263.3 216.5 261.2 213.3 258 212.6 C 247.2 208.7 234.6 203.5 223.9 203.2 C 219.3 202.2 214.8 205.2 213.9 209.8 C 213 214.4 215.9 218.9 220.5 219.8 Z" stroke="none" stroke-width="0" fill="#243C32" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p3" d="M 255 223.8 C 264.5 226.6 276.8 229.6 287 232.1 C 288.9 232.7 291 231.7 291.6 229.8 C 292.2 227.9 291.1 225.9 289.3 225.3 C 279.4 221.3 267.8 216.5 258.5 213.2 C 255.6 212.2 252.4 213.8 251.4 216.8 C 250.5 219.7 252.1 222.9 255 223.8 Z" stroke="none" stroke-width="0" fill="#243C32" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p4" d="M 216.5 211.4 C 217.9 221.3 229.3 223.7 234.5 215 C 230.3 212.6 221.3 210.8 216.5 211.4 Z" stroke="none" stroke-width="0" fill="#A87560" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p5" d="M 288.1 232.1 C 292 231.9 297 231.6 301.1 231.3 C 302.6 231.3 303.7 230.1 303.7 228.7 C 303.7 227.3 302.6 226.1 301.1 226.1 C 297 225.8 292 225.5 288.1 225.3 C 286.3 225.3 284.7 226.8 284.7 228.7 C 284.7 230.6 286.3 232.1 288.1 232.1 Z" stroke="none" stroke-width="0" fill="#243C32" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p6" d="M 149 199 C 149 207 152.2 216.6 154.5 224.7 C 154.9 227.2 157.3 228.9 159.8 228.5 C 162.3 228.2 164 225.8 163.6 223.3 C 163.2 214.9 162.8 204.9 161.2 197.1 C 160.7 193.8 157.5 191.4 154.1 192 C 150.8 192.5 148.4 195.7 149 199 Z" stroke="none" stroke-width="0" fill="#243C32" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p7" d="M 158.8 219.4 C 149.8 220.1 138.4 221.6 128.9 222.7 C 127.1 222.8 125.7 224.4 125.8 226.2 C 125.9 228 127.5 229.4 129.3 229.3 C 138.9 229.2 150.4 229.1 159.4 228.6 C 161.9 228.4 163.9 226.2 163.7 223.7 C 163.5 221.2 161.3 219.2 158.8 219.4 Z" stroke="none" stroke-width="0" fill="#243C32" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p8" d="M 162.3 198.1 C 162.3 202.1 159.1 205.3 155.1 205.3 C 151.1 205.3 147.9 202.1 147.9 198.1 C 147.9 194.1 151.1 190.9 155.1 190.9 C 159.1 190.9 162.3 194.1 162.3 198.1 Z" stroke="none" stroke-width="0" fill="#A87560" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p9" d="M 133.5 226 C 133.5 228.4 131.5 230.4 129.1 230.4 C 126.7 230.4 124.7 228.4 124.7 226 C 124.7 223.6 126.7 221.6 129.1 221.6 C 131.5 221.6 133.5 223.6 133.5 226 Z" stroke="none" stroke-width="0" fill="#D9BFA5" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p10" d="M 146.8 184.9 C 147.7 187.3 148.7 196.3 152.2 199.3 C 155.7 202.2 160.4 201.5 167.9 202.8 C 175.3 204 188 204.7 196.8 206.9 C 205.6 209.2 216.7 214.7 220.7 216.3 C 232.1 220 234.9 211.4 238.2 206.2 C 238.6 200 241.4 191.4 230 187.7 C 225.8 186.6 213.6 184.6 205.2 181.2 C 196.7 177.9 186.1 170.9 179.3 167.6 C 172.5 164.2 169.2 160.9 164.6 161.2 C 160 161.6 153.9 168.2 151.7 169.7 C 145.6 167.7 144.1 172.2 143.2 175.3 C 142.2 178.3 140.7 182.9 146.8 184.9 Z" stroke="none" stroke-width="0" fill="#243C32" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p11" d="M 184.6 182.4 C 187.3 196.5 210.7 204.1 221.1 194.3 C 215.8 179.4 197.6 173.5 184.6 182.4 Z" stroke="none" stroke-width="0" fill="#E4572E" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p12" d="M 225.8 200.6 C 235.2 205.5 248.7 207.2 259.9 209 C 263 210 266.4 208.3 267.4 205.1 C 268.4 202 266.7 198.6 263.6 197.6 C 253.4 192.5 241.6 185.9 231 184.4 C 226.6 182.9 221.8 185.4 220.3 189.8 C 218.9 194.3 221.3 199.1 225.8 200.6 Z" stroke="none" stroke-width="0" fill="#243C32" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p13" d="M 259.3 208.4 C 268.5 212.3 280.4 216.8 290.3 220.6 C 292.1 221.4 294.3 220.6 295.1 218.8 C 296 217 295.2 214.9 293.4 214 C 284 208.9 273 202.7 264.1 198.2 C 261.3 196.9 257.9 198.1 256.6 200.9 C 255.3 203.7 256.5 207.1 259.3 208.4 Z" stroke="none" stroke-width="0" fill="#243C32" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p14" d="M 223.4 189.8 C 229.5 181.8 240.5 185.4 240.7 195.4 C 235.9 195.4 227.3 192.6 223.4 189.8 Z" stroke="none" stroke-width="0" fill="#F0A07E" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p15" d="M 291.9 220.7 C 295.8 220.5 300.7 220.2 304.9 219.9 C 306.3 219.9 307.5 218.7 307.5 217.3 C 307.5 215.9 306.3 214.7 304.9 214.7 C 300.7 214.4 295.8 214.1 291.9 213.9 C 290 213.9 288.5 215.4 288.5 217.3 C 288.5 219.2 290 220.7 291.9 220.7 Z" stroke="none" stroke-width="0" fill="#243C32" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p16" d="M 126.9 174.8 C 133.1 177.2 140.9 180.1 147.5 182.6 C 150.5 183.5 153.6 181.9 154.6 179 C 155.5 176.1 153.9 172.9 151 171.9 C 144.2 170.1 136.1 167.8 129.7 166.1 C 127.3 165.3 124.7 166.6 123.9 169 C 123.2 171.5 124.5 174.1 126.9 174.8 Z" stroke="none" stroke-width="0" fill="#D9BFA5" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p17" d="M 140.3 170.5 C 140.3 177.1 134.9 182.5 128.3 182.5 C 121.7 182.5 116.3 177.1 116.3 170.5 C 116.3 163.8 121.7 158.5 128.3 158.5 C 134.9 158.5 140.3 163.8 140.3 170.5 Z" stroke="none" stroke-width="0" fill="#D9BFA5" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p18" d="M 166.8 170 C 176.5 170.3 188.5 167.4 198.7 165.3 C 201.2 165.1 203 162.8 202.8 160.3 C 202.5 157.8 200.3 155.9 197.8 156.2 C 187.4 156.3 175.2 156.3 165.6 157.7 C 162.2 158 159.7 161 160 164.5 C 160.4 167.9 163.4 170.4 166.8 170 Z" stroke="none" stroke-width="0" fill="#243C32" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p19" d="M 195.1 164.1 C 201.4 169.9 209.8 176.8 216.8 182.6 C 218.2 183.8 220.3 183.8 221.5 182.4 C 222.7 181.1 222.7 179 221.3 177.8 C 215 171.2 207.5 163.3 201.3 157.4 C 199.5 155.6 196.6 155.7 194.8 157.6 C 193.1 159.5 193.2 162.4 195.1 164.1 Z" stroke="none" stroke-width="0" fill="#243C32" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p20" d="M 173.4 163.9 C 173.4 167.8 170.2 171.1 166.2 171.1 C 162.2 171.1 159 167.8 159 163.9 C 159 159.9 162.2 156.7 166.2 156.7 C 170.2 156.7 173.4 159.9 173.4 163.9 Z" stroke="none" stroke-width="0" fill="#F0A07E" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<path id="p21" d="M 223.5 180.2 C 223.5 182.6 221.5 184.6 219.1 184.6 C 216.7 184.6 214.7 182.6 214.7 180.2 C 214.7 177.8 216.7 175.8 219.1 175.8 C 221.5 175.8 223.5 177.8 223.5 180.2 Z" stroke="none" stroke-width="0" fill="#D9BFA5" opacity="1" stroke-linecap="round" stroke-linejoin="round">
+</path>
+</svg>

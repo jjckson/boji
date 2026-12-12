@@ -1,0 +1,750 @@
+[
+  {
+    "path": "AGENT_PROTOCOL.md",
+    "bytes": 24883,
+    "sha256": "d44c75b2432a0154d32de4560281f561555713d6814c782a64d2d2a418a0f6e1",
+    "units": {
+      "J": 154,
+      "D": 142,
+      "M": 34
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "MCP tools/list、get_agent_contract、结果 schema 与外部任务集成测试。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "D": 163,
+      "H": 91,
+      "M": 45,
+      "J": 44
+    },
+    "availableRuns": 6,
+    "openedRuns": 6,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "CONNECT_YOUR_AGENT.md",
+    "bytes": 10610,
+    "sha256": "a9b0fe72271c35557e776fcef0b4fe229cd473420def9043ff4fb4a209e0c067",
+    "units": {
+      "M": 20,
+      "J": 85,
+      "D": 37,
+      "—": 10
+    },
+    "audience": "人类/历史",
+    "assessment": "给使用者的配对、连接和故障核对步骤；修复移除的协议链接。",
+    "currentBytes": 10614,
+    "finalUnitsIncludingHeadings": {
+      "M": 26,
+      "H": 75,
+      "J": 40,
+      "D": 22
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "人类查阅"
+  },
+  {
+    "path": "DEPLOYMENT.md",
+    "bytes": 20320,
+    "sha256": "ecd9d989c6ad068a2281066d9f2995a7d2e43c0cc2189efa926c8e85b31fed6a",
+    "units": {
+      "D": 77,
+      "J": 144,
+      "—": 9,
+      "M": 27
+    },
+    "audience": "人类/历史",
+    "assessment": "有日期的运维切换、备份与恢复资料。保留历史事实和操作员入口。",
+    "currentBytes": 20320,
+    "finalUnitsIncludingHeadings": {
+      "D": 51,
+      "M": 36,
+      "J": 66,
+      "H": 120
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "人类查阅"
+  },
+  {
+    "path": "README.md",
+    "bytes": 14303,
+    "sha256": "757c2fb3ca2b5c51ce794ab2c2065a5256ee3639d57b0f328fe447739a200a29",
+    "units": {
+      "D": 72,
+      "J": 116,
+      "M": 19
+    },
+    "audience": "人类/历史",
+    "assessment": "用户首页、运行方式、授权素材署名。保留人类导航，移除失效交接导航和旧命令。",
+    "currentBytes": 2041,
+    "finalUnitsIncludingHeadings": {
+      "D": 69,
+      "M": 29,
+      "H": 91,
+      "J": 29
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "人类查阅"
+  },
+  {
+    "path": "ROADMAP.md",
+    "bytes": 7379,
+    "sha256": "7ed5c323a523721e3670e409b57f9a14bc675d0e8115f89ed86abba0da148030",
+    "units": {
+      "J": 60,
+      "M": 6
+    },
+    "audience": "人类/历史",
+    "assessment": "未交付的产品优先级、收费决策和 Apple 开发者资格依赖。",
+    "currentBytes": 8394,
+    "finalUnitsIncludingHeadings": {
+      "J": 59,
+      "H": 9,
+      "M": 6,
+      "D": 1
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "人类查阅"
+  },
+  {
+    "path": "TASK_PLAN.md",
+    "bytes": 15958,
+    "sha256": "108c49a800d9ba8e59fbd81723e82a730c71f7780adcfc8deb6f9a435ba6a781",
+    "units": {
+      "J": 258,
+      "M": 15,
+      "D": 1
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "保留在产品路线图的未完成事项和历史任务快照。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "J": 237,
+      "M": 19,
+      "H": 32,
+      "D": 2
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "TESTFLIGHT.md",
+    "bytes": 3296,
+    "sha256": "d6a9028e2ecb0c1f57ba2c8253de2f4a23a0c986e1bd8fb311d36fe4976de368",
+    "units": {
+      "J": 27,
+      "D": 22,
+      "M": 4
+    },
+    "audience": "人类/历史",
+    "assessment": "发布责任人、签名、商店账户与真机验收；外部决定不能由单元测试代替。",
+    "currentBytes": 3296,
+    "finalUnitsIncludingHeadings": {
+      "D": 10,
+      "M": 7,
+      "J": 18,
+      "H": 24
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "人类查阅"
+  },
+  {
+    "path": "TRAINING_EXPERIENCE.md",
+    "bytes": 46667,
+    "sha256": "fa33888cd183ffe41fee0e280a1a6ef1d99d8d6f844af8f4e7b637075c309466",
+    "units": {
+      "J": 306,
+      "D": 170,
+      "M": 56
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "Swift 生产逻辑、训练/计划/手表检查、真机验收记录。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "J": 92,
+      "D": 243,
+      "M": 75,
+      "H": 152
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "VALIDATION.md",
+    "bytes": 140518,
+    "sha256": "5019f9eeb582827524a00f2f197c23a6167eb64967d9472ea52f83abfd8522f8",
+    "units": {
+      "—": 1891,
+      "J": 60
+    },
+    "audience": "人类/历史",
+    "assessment": "历史设备、版本与验证边界；不作为当前 CI 结果或开发指令。",
+    "currentBytes": 140532,
+    "finalUnitsIncludingHeadings": {
+      "H": 1961,
+      "J": 60,
+      "M": 3
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "人类查阅"
+  },
+  {
+    "path": "backend-tasks/B-1-test-isolation.md",
+    "bytes": 2733,
+    "sha256": "4895476f8fce40ac6b74992c8486ead16867fb20e7be1d28bbd722736b51ec3a",
+    "units": {
+      "M": 5,
+      "D": 6,
+      "J": 6,
+      "—": 16
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "历史偶发断连的根因仍未知。保留为问题记录，CI 使用真实回环测试。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "M": 6,
+      "J": 7,
+      "D": 2,
+      "H": 23
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/B-10-subscriptions.md",
+    "bytes": 846,
+    "sha256": "18afcdc2006a7284b604a45b375d656bbf154adc4e750e86a2063a6888f47b74",
+    "units": {
+      "J": 8,
+      "M": 2
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "受账号、价格和免费额度决定约束的 StoreKit 计划；保留产品待办。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "J": 8,
+      "M": 2,
+      "H": 4
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/B-2-nutrition-targets.md",
+    "bytes": 2733,
+    "sha256": "d4903ede3fa2ad9eed112aa982e7b1d1e5d8ce4d67d1c1fa19bffe06822282f0",
+    "units": {
+      "M": 12,
+      "D": 9,
+      "J": 4,
+      "—": 14
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "service/schema.ts 与 tests/nutrition-targets.test.ts 已覆盖字段和旧数据。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "M": 13,
+      "J": 4,
+      "H": 25,
+      "D": 3
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/B-3-contract-doc.md",
+    "bytes": 1709,
+    "sha256": "f786eb80d3ccd31a3e58fca8257992f514a8d88efa11b38e9c96719bf34edb29",
+    "units": {
+      "J": 10,
+      "M": 6
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "尚未批准的公开契约生成任务；已存在网站目录比对，剩余错误码等需求归入待办。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "J": 10,
+      "M": 6,
+      "H": 5
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/B-4-analytics.md",
+    "bytes": 5744,
+    "sha256": "d16722c8c35785514249932383823a02bf68297d16a4281b57e2fece7f36a026",
+    "units": {
+      "D": 21,
+      "J": 5,
+      "M": 17,
+      "—": 25
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "训练分析实现、共享夹具、偏移时区与同时间平局的回归。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "J": 18,
+      "H": 38,
+      "M": 17,
+      "D": 4
+    },
+    "availableRuns": 6,
+    "openedRuns": 2,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/B-5-invite-accounts.md",
+    "bytes": 5986,
+    "sha256": "132aa03ee96aca7e68e4cd28997b068afafffc97c508cb73086953fc6e3ab951",
+    "units": {
+      "J": 9,
+      "D": 18,
+      "M": 16,
+      "—": 30
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "tests/invite.test.ts 覆盖临时账号、过期、重试和隔离。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "D": 7,
+      "J": 10,
+      "M": 19,
+      "H": 47
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/B-6-body-records.md",
+    "bytes": 6722,
+    "sha256": "a48246216921235926fe664b80403e782c79551221d916072e17d761b809db06",
+    "units": {
+      "J": 5,
+      "D": 20,
+      "M": 9,
+      "—": 46
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "tests/body-records.test.ts 覆盖保存、去重、导出和旧库。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "J": 9,
+      "H": 59,
+      "D": 9,
+      "M": 10
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/B-7-quotas.md",
+    "bytes": 5343,
+    "sha256": "f415042a0d58233572844e8323c9468aa5c66e6d23ef651d6f6dce458fd4b0d1",
+    "units": {
+      "J": 9,
+      "D": 6,
+      "M": 5,
+      "—": 47
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "tests/quotas.test.ts 覆盖多账号限额与配置。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "J": 4,
+      "M": 7,
+      "H": 61,
+      "D": 1
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/B-8-deploy-backup.md",
+    "bytes": 2335,
+    "sha256": "6fbda173b1091f80d5b6ff80ddb3c63aa5a945bf2a366591ecd259190375d76d",
+    "units": {
+      "J": 17,
+      "M": 10
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "尚待确认的托管备份、空目录恢复及演练验收；保留产品待办。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "J": 17,
+      "M": 10,
+      "H": 6
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/B-9-push.md",
+    "bytes": 865,
+    "sha256": "6cad83cd3252ea52b45ecfb1f2924743b64b7015d9e1ce1a9bb24775048de8f9",
+    "units": {
+      "J": 7,
+      "M": 3
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "受开发者账号约束的 APNs 计划；保留产品待办。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "J": 7,
+      "M": 3,
+      "H": 4
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/CONTRACTS.md",
+    "bytes": 4739,
+    "sha256": "4ac92d8a7bd629ba92ebaa80917e3a729f01203a71c950eea7c54e8a589a7202",
+    "units": {
+      "D": 41,
+      "M": 4,
+      "J": 19
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "跨端共享 fixture、按 ID 保留未知字段和无 ID 数组的 Swift 回归、Zod schema 及账号测试。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "D": 1,
+      "M": 61,
+      "J": 1,
+      "H": 14
+    },
+    "availableRuns": 6,
+    "openedRuns": 6,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/README.md",
+    "bytes": 5048,
+    "sha256": "aedee9c1c167bd94ff857acc5080f8fdec4830622b68afca8547022ca8b152df",
+    "units": {
+      "D": 31,
+      "J": 38,
+      "M": 5
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "移除固定人员分工、过时 pnpm 版本和必读清单；CI 实际运行构建与测试。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "D": 22,
+      "M": 9,
+      "J": 32,
+      "H": 19
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "backend-tasks/STATUS.md",
+    "bytes": 4118,
+    "sha256": "6c108fd2f5e2a925f5b312f7421fec2e02222f8565c6c11c8253fd2ce6f35842",
+    "units": {
+      "J": 134,
+      "M": 4
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "冻结的任务状态可在原快照复核；存续事项归入产品待办。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "J": 115,
+      "H": 24,
+      "M": 4
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "docs/AGENT_ECOSYSTEM_RESEARCH.md",
+    "bytes": 25971,
+    "sha256": "16126621d28ebbddd8d364aac1d46ffbd106be3e0ffd6107213f779f3fce535a",
+    "units": {
+      "J": 160,
+      "—": 212
+    },
+    "audience": "人类/历史",
+    "assessment": "带来源的产品研究和未决建议，保留给产品决策者。",
+    "currentBytes": 25971,
+    "finalUnitsIncludingHeadings": {
+      "J": 153,
+      "H": 237
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "人类查阅"
+  },
+  {
+    "path": "docs/handoffs/BACKEND_TASK_AGENT.md",
+    "bytes": 5772,
+    "sha256": "c87993e02eef231a768c05f2e79df1024a6d91eedffe5c4d397b02c2f4bdb9aa",
+    "units": {
+      "J": 8,
+      "M": 7,
+      "D": 22,
+      "—": 8
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "服务与 Agent 端到端测试；手机验收原件仍在历史快照。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "D": 9,
+      "M": 11,
+      "H": 26,
+      "J": 9
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "docs/handoffs/BACKEND_TASK_WORKOUT_TIME.md",
+    "bytes": 2961,
+    "sha256": "e283e36bd00404cdd6080afc07815ba9738eca49148c68884a4d465c4d3ea172",
+    "units": {
+      "J": 2,
+      "D": 7,
+      "M": 9,
+      "—": 13
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "起止时间、旧记录和逐组数据已有接口与集成测试。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "D": 5,
+      "J": 1,
+      "M": 11,
+      "H": 18
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "docs/handoffs/CODEX_CALENDAR_RPE_MOTION.md",
+    "bytes": 22471,
+    "sha256": "05fc6872fe48948aa515ee5d39e7bd765a4bf978657a7e638175f1d97f46b58f",
+    "units": {
+      "J": 38,
+      "M": 14,
+      "D": 60,
+      "—": 56
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "日历、RPE 测试及人机手感验收档案。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "D": 31,
+      "M": 21,
+      "H": 103,
+      "J": 35
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "docs/handoffs/CODEX_REVIEW_REPORT_BRIEFING.md",
+    "bytes": 23578,
+    "sha256": "5b94238205bda18c18cc91e5adda25a54ae5b2bfd2a92c0745eb3768627797a0",
+    "units": {
+      "J": 42,
+      "M": 13,
+      "D": 68,
+      "—": 48
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "报告/回顾功能由 Swift 验证；审美和实机感受走独立验收。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "D": 51,
+      "M": 15,
+      "H": 92,
+      "J": 32
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "docs/handoffs/CODEX_TASK.md",
+    "bytes": 6992,
+    "sha256": "56aa19d072a3162e7aa7542cdeab64b32330a361445b4d8c814847c8e1cfd7fb",
+    "units": {
+      "—": 23,
+      "D": 23,
+      "J": 30,
+      "M": 6
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "旧界面收尾交接；交付记录已有历史证据。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "H": 42,
+      "D": 19,
+      "J": 17,
+      "M": 10
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "docs/handoffs/CODEX_TRAINING_POLISH.md",
+    "bytes": 24743,
+    "sha256": "0ff85e413ededc8920a83a251eb2cea5e713189810f23952cb62f184152750e9",
+    "units": {
+      "J": 52,
+      "M": 39,
+      "D": 66,
+      "—": 39
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "训练转换和休息命令由 Swift 合成数据库测试执行。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "D": 68,
+      "J": 25,
+      "M": 41,
+      "H": 89
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "docs/handoffs/CODEX_WEBSITE_REDESIGN.md",
+    "bytes": 40604,
+    "sha256": "bcbb8d2b14787d882d0063fb3d77d609a2b3e59319da326271ff28eb73a7ffa7",
+    "units": {
+      "J": 97,
+      "M": 41,
+      "D": 163,
+      "—": 68
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "官网构建、可访问性和工具目录检查。原件含未提交工作，已独立保存。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "D": 127,
+      "M": 48,
+      "J": 70,
+      "H": 163
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "docs/handoffs/CONNECTION_IMPLEMENTATION_REPORT.md",
+    "bytes": 10875,
+    "sha256": "daf5bc96b2f9594802535d17c49f94e54d365f04e7158dd2c6f591dbca6505e0",
+    "units": {
+      "J": 62,
+      "M": 36,
+      "D": 49
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "配对重试与保存回执有现成测试；实机手动验收保留在原件。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "D": 54,
+      "M": 43,
+      "J": 26,
+      "H": 33
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "docs/handoffs/WATCH_TASK.md",
+    "bytes": 23965,
+    "sha256": "2a11827d06a9cc32745ebda132178bbdaa5cadf222e779707e6761fd422939d3",
+    "units": {
+      "D": 22,
+      "J": 38,
+      "M": 16,
+      "—": 164
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "手表协议与节流检查、HealthKit 真机观察；原件可恢复。",
+    "currentBytes": 0,
+    "finalUnitsIncludingHeadings": {
+      "H": 187,
+      "J": 34,
+      "D": 17,
+      "M": 18
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "移除，可从快照恢复"
+  },
+  {
+    "path": "docs/skills/boji/SKILL.md",
+    "bytes": 3650,
+    "sha256": "9e57744a646ac7c21e9b6b291950c02d436a62d547aa26a46cb38615780ec294",
+    "units": {
+      "J": 18,
+      "D": 18,
+      "M": 7
+    },
+    "audience": "项目指令/规格或技能",
+    "assessment": "官网公开下载接口还有消费者；区分手写工作流和产品发布合约。",
+    "currentBytes": 290,
+    "finalUnitsIncludingHeadings": {
+      "H": 15,
+      "M": 26,
+      "D": 3,
+      "J": 7
+    },
+    "availableRuns": 6,
+    "openedRuns": 6,
+    "originalDisposition": "构建生成的公开入口"
+  },
+  {
+    "path": "website/README.md",
+    "bytes": 1504,
+    "sha256": "680d20821773a1c1593193fd8ab10dc7f9b93adb7efd3c1b792be557d2797d36",
+    "units": {
+      "J": 1,
+      "D": 8,
+      "M": 7
+    },
+    "audience": "人类/历史",
+    "assessment": "独立站本地运行与维护说明。站点合约由构建和测试执行。",
+    "currentBytes": 1537,
+    "finalUnitsIncludingHeadings": {
+      "D": 1,
+      "M": 8,
+      "J": 1,
+      "H": 9
+    },
+    "availableRuns": 3,
+    "openedRuns": 0,
+    "originalDisposition": "人类查阅"
+  }
+]

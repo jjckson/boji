@@ -1,0 +1,508 @@
+---
+import { locale } from '../lib/i18n';
+import { tools } from '../data/mcp-tools';
+import SetTicks from './SetTicks.astro';
+const { t } = locale(Astro.url.pathname);
+const steps = [
+  [
+    t('Pair & scope', '配对与授权'),
+    t(
+      'Zero pairing codes. Verify your account card on iPhone and choose exact read/write scopes.',
+      '无需配对码。在手机端核对账户卡，按资料类型细粒度批准只读或读写权限。',
+    ),
+  ],
+  [
+    t('Context views & inbox', '精简视图与协作收件箱'),
+    t(
+      'Read focused views (training, next, review, nutrition) or claim assigned inbox requests atomically.',
+      '按需读取精简视图（training / next / review / nutrition），或原子领取收件箱协作事项。',
+    ),
+  ],
+  [
+    t('Optimistic locking', '乐观锁与提案合并'),
+    t(
+      'Every edit checks expectedVersion—newer phone sets stay safe, and live workouts merge via propose_workout_change.',
+      '每次写入核对读取版本，手机最新实绩绝不被覆盖；训练中或计划微调均可通过提案安全合并。',
+    ),
+  ],
+  [
+    t('Audit & undo', '审计与一键撤销'),
+    t(
+      'Inspect exact before/after diffs grouped by task, then roll back the whole batch in one tap.',
+      '按任务查看完整前后差异，一键安全恢复整批记录。',
+    ),
+  ],
+];
+---
+
+<section class="theater dark section">
+  <div class="wrap">
+    <div class="head" data-choreo="rise">
+      <span class="eyebrow">{t(`The open protocol · ${tools.length} MCP tools`, `开放协议 · ${tools.length} 个 MCP 工具`)}</span>
+      <h2>{t('How a safe edit travels.', '一次安全协作的旅程。')}</h2>
+    </div>
+    <div class="story">
+      <div class="frame">
+        <div class="chapters">
+          {steps.map(([title, copy], i) => (
+            <div class="chapter" data-index={i}>
+              <h3>{'0' + (i + 1) + ' · ' + title}</h3>
+              <p>{copy}</p>
+            </div>
+          ))}
+        </div>
+        <div class="screens">
+          <div class="screen scope-screen">
+            <div class="screen-head">
+              <div>
+                <strong>OAuth 2.1 + PKCE</strong>
+                <p>{t('Zero-code phone approval', '免配对码 · 手机端确认')}</p>
+              </div>
+              <img
+                class="mini-felt"
+                src="/assets/illustrations/invitation.jpg"
+                alt=""
+                width="108"
+                height="72"
+                loading="lazy"
+              />
+            </div>
+            <fieldset>
+              <legend>{t('Record types', '记录类型')}</legend>
+              {['workout', 'meal', 'body', 'page'].map((k, i) => (
+                <label>
+                  <input type="checkbox" value={k} checked={i === 0} />
+                  {k}
+                </label>
+              ))}
+            </fieldset>
+            <label class="access">
+              <input type="checkbox" data-write />
+              {t('Allow writes', '允许写入')}
+            </label>
+            <output data-scope aria-live="polite">
+              workout · {t('Read-only', '只读')}
+            </output>
+          </div>
+
+          <div class="screen">
+            <strong>{t('Focused views & inbox', '精简视图与增量游标')}</strong>
+            <p>
+              {t('Cursor', '游标')}{' '}
+              <span class="number" data-cursor>
+                418
+              </span>
+              {' · '}
+              <code>get_context(view: "training")</code>
+            </p>
+            <SetTicks total={12} active={8} />
+            <div class="bars">
+              {[32, 46, 39, 63, 48, 55, 61, 73, 66, 84, 71, 93].map((h) => (
+                <i style={'height:' + h + '%'}></i>
+              ))}
+            </div>
+            <small>{t('12 weeks of volume · list_requests · claim_request', '12 周训练容量 · 支持协作收件箱领取')}</small>
+          </div>
+
+          <div class="screen locks">
+            {[
+              ['v14 matches v14', t('✓ Saved as v15', '✓ 已保存为 v15')],
+              ['Stale v13 ≠ v14', t('Protected · 409 Conflict', '已保护 · 409 Conflict')],
+            ].map(([a, b], i) => (
+              <div class:list={['flow', i === 1 && 'stale']}>
+                <span>{a}</span>
+                <svg viewBox="0 0 120 24" preserveAspectRatio="none">
+                  <path
+                    d="M0 12C28 12 44 0 65 9S96 20 120 12"
+                    stroke="currentColor"
+                    fill="none"
+                    stroke-width="3"
+                  />
+                </svg>
+                <b>{b}</b>
+              </div>
+            ))}
+            <div class="proposal-hint">
+              <code>propose_workout_change</code>
+              <span>{t('In-progress workouts prompt a diff card on iPhone instead of colliding.', '训练进行中自动推送提案卡，核对即合并，不产生冲突。')}</span>
+            </div>
+          </div>
+
+          <div class="screen audit">
+            <strong>{t('2 changes in task', '任务内有 2 项变更')}</strong>
+            {[t('Lat pulldown', '高位下拉'), t('Seated row', '坐姿划船')].map((name) => (
+              <p>
+                {name}
+                <b data-audit-set>4×10 → 3×10</b>
+              </p>
+            ))}
+            <button class="btn light" data-audit aria-pressed="false">
+              {t('↶ Undo both edits', '↶ 撤销两项修改')}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { gsap, ScrollTrigger, registerMotionContext } from '../lib/motion';
+  import { locale } from '../lib/i18n';
+  const { t } = locale(location.pathname);
+  const story = document.querySelector<HTMLElement>('.story')!;
+  const chapters = Array.from(story.querySelectorAll<HTMLElement>('.chapter'));
+  const screens = Array.from(story.querySelectorAll<HTMLElement>('.screen'));
+  const deck = story.querySelector<HTMLElement>('.frame')!;
+  const mm = registerMotionContext(story, () => {
+    gsap.from(story.querySelectorAll('.bars i'), {
+      scaleY: 0,
+      transformOrigin: 'bottom',
+      stagger: 0.04,
+      scrollTrigger: { trigger: '.bars', once: true },
+    });
+  });
+  mm.add('(min-width:960px) and (prefers-reduced-motion:no-preference)', () => {
+    story.classList.add('pinned');
+    let active = -1;
+    const cursor = { n: 412 };
+    const select = (i: number) => {
+      if (active === i) return;
+      active = i;
+      chapters.forEach((c, j) => c.classList.toggle('current', i === j));
+      screens.forEach((s, j) => {
+        s.hidden = i !== j;
+        s.inert = i !== j;
+      });
+      gsap.fromTo(
+        screens[i],
+        { opacity: 0.35, y: 18, scale: 0.975 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.38, ease: 'power3.out', overwrite: true },
+      );
+      if (i === 1) {
+        cursor.n = 412;
+        gsap.to(cursor, {
+          n: 418,
+          duration: 0.65,
+          onUpdate: () =>
+            (story.querySelector('[data-cursor]')!.textContent = String(Math.round(cursor.n))),
+        });
+        gsap.fromTo('.bars i', { scaleY: 0 }, { scaleY: 1, transformOrigin: 'bottom', stagger: 0.035 });
+      }
+      if (i === 2)
+        gsap.fromTo(
+          '.flow path',
+          { strokeDasharray: 140, strokeDashoffset: 140 },
+          { strokeDashoffset: 0, duration: 0.58 },
+        );
+    };
+    select(0);
+    const trigger = ScrollTrigger.create({
+      trigger: story,
+      start: 'top 25%',
+      end: () => '+=' + (story.offsetHeight - deck.offsetHeight),
+      pin: deck,
+      pinSpacing: false,
+      invalidateOnRefresh: true,
+      onUpdate: (self) => select(Math.min(3, Math.floor(self.progress * 4))),
+    });
+    const chapterClicks = chapters.map((ch, idx) => {
+      const fn = () => {
+        const span = trigger.end - trigger.start;
+        window.scrollTo({ top: trigger.start + (span * (idx + 0.35)) / 4, behavior: 'smooth' });
+        select(idx);
+      };
+      ch.addEventListener('click', fn);
+      return () => ch.removeEventListener('click', fn);
+    });
+    return () => {
+      chapterClicks.forEach((off) => off());
+      const animated = [...screens, ...story.querySelectorAll('.bars i, .flow path')];
+      gsap.killTweensOf([...animated, cursor]);
+      gsap.set(animated, { clearProps: 'transform,opacity,strokeDasharray,strokeDashoffset' });
+      story.querySelector('[data-cursor]')!.textContent = '418';
+      story.classList.remove('pinned');
+      screens.forEach((s) => {
+        s.hidden = false;
+        s.inert = false;
+      });
+      chapters.forEach((c) => c.classList.remove('current'));
+    };
+  });
+  story.addEventListener('change', () => {
+    const kinds = Array.from(
+      story.querySelectorAll<HTMLInputElement>('fieldset input:checked'),
+      (x) => x.value,
+    );
+    story.querySelector('output')!.textContent =
+      (kinds.join(' · ') || t('No records', '无记录')) +
+      ' · ' +
+      (story.querySelector<HTMLInputElement>('[data-write]')!.checked
+        ? t('Read-write', '读写')
+        : t('Read-only', '只读'));
+  });
+  const audit = story.querySelector<HTMLButtonElement>('[data-audit]')!;
+  audit.addEventListener('click', () => {
+    const undone = audit.getAttribute('aria-pressed') === 'false';
+    audit.setAttribute('aria-pressed', String(undone));
+    audit.textContent = undone
+      ? t('↻ Replay task', '↻ 重演任务')
+      : t('↶ Undo both edits', '↶ 撤销两项修改');
+    story
+      .querySelectorAll('[data-audit-set]')
+      .forEach((s) => (s.textContent = undone ? '3×10 → 4×10' : '4×10 → 3×10'));
+  });
+</script>
+
+<style>
+  .story {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .screens {
+    display: contents;
+  }
+  .chapter {
+    padding: 24px 0 0;
+  }
+  .chapter p {
+    max-width: 38ch;
+    margin-top: 10px;
+  }
+  .chapter:nth-child(1) {
+    grid-row: 1;
+  }
+  .chapter:nth-child(2) {
+    grid-row: 3;
+  }
+  .chapter:nth-child(3) {
+    grid-row: 5;
+  }
+  .chapter:nth-child(4) {
+    grid-row: 7;
+  }
+  .screen {
+    padding: clamp(20px, 3.2vw, 44px);
+    border: 1px solid var(--iron-line);
+    border-radius: 28px;
+    background: var(--plate);
+    min-width: 0;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--chalk) 8%, transparent);
+  }
+  .screen:nth-child(1) {
+    grid-row: 2;
+  }
+  .screen:nth-child(2) {
+    grid-row: 4;
+  }
+  .screen:nth-child(3) {
+    grid-row: 6;
+  }
+  .screen:nth-child(4) {
+    grid-row: 8;
+  }
+  .screen-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .mini-felt {
+    width: 108px;
+    height: auto;
+    border-radius: 14px;
+    border: 1px solid var(--iron-line);
+  }
+  .screen strong {
+    font: 680 1.5rem var(--display);
+  }
+  .screen > p,
+  .screen-head p {
+    margin: 6px 0 14px;
+  }
+  fieldset {
+    border: 0;
+    margin: 14px 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  legend,
+  .screen small {
+    font-size: 0.8rem;
+    color: var(--ash);
+    margin-bottom: 6px;
+  }
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+  }
+  input {
+    appearance: none;
+    position: relative;
+    display: inline-block;
+    width: 32px;
+    height: 20px;
+    border-radius: 99px;
+    background: var(--graphite);
+    cursor: pointer;
+    margin: 0;
+  }
+  input::after {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--chalk);
+    transition: transform 0.22s;
+  }
+  input:checked {
+    background: var(--signal);
+  }
+  input:checked::after {
+    transform: translateX(12px);
+    background: var(--ink);
+  }
+  .screen output {
+    display: block;
+    margin-top: 20px;
+    color: var(--chalk);
+    font-weight: 600;
+  }
+  .bars {
+    height: 110px;
+    margin: 22px 0 7px;
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+  }
+  .bars i {
+    flex: 1;
+    background: var(--ash);
+    border-radius: 999px;
+  }
+  .bars i:last-child {
+    background: var(--signal);
+  }
+  .locks {
+    display: grid;
+    align-content: center;
+    gap: 24px;
+  }
+  .flow {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    font-size: clamp(0.74rem, 1vw, 0.95rem);
+  }
+  .flow span,
+  .flow b {
+    border-radius: 999px;
+    padding: 8px 12px;
+  }
+  .flow span {
+    border: 1px solid var(--graphite);
+  }
+  .flow b {
+    background: var(--signal);
+    color: var(--ink);
+  }
+  .flow.stale b {
+    background: var(--warn);
+  }
+  .flow svg {
+    flex: 1;
+    min-width: 14px;
+    height: 24px;
+    color: var(--signal);
+  }
+  .flow.stale svg {
+    color: var(--warn);
+  }
+  .proposal-hint {
+    padding: 12px 15px;
+    border-radius: 16px;
+    background: var(--iron);
+    border: 1px solid var(--iron-line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    font-size: 0.8rem;
+    color: var(--ash);
+  }
+  .proposal-hint code {
+    color: var(--signal);
+  }
+  .audit p {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--iron-line);
+    padding: 12px 0;
+    gap: 10px;
+  }
+  .audit b {
+    color: var(--chalk);
+  }
+  .audit .btn {
+    margin-top: 14px;
+  }
+
+  .frame,
+  .chapters {
+    display: contents;
+  }
+  .story.pinned {
+    display: block;
+    min-height: 250vh;
+    position: relative;
+  }
+  .pinned .frame {
+    display: grid;
+    grid-template-columns: 0.85fr 1.15fr;
+    align-items: center;
+    gap: 6%;
+    width: 100%;
+  }
+  .pinned .chapters,
+  .pinned .screens {
+    display: block;
+  }
+  .pinned .chapter {
+    position: relative;
+    opacity: 0.42;
+    padding: 12px 0 12px 18px;
+    cursor: pointer;
+    transition: opacity 0.25s;
+  }
+  .pinned .chapter:hover {
+    opacity: 0.78;
+  }
+  .pinned .chapter:not(.current) p {
+    display: none;
+  }
+  .pinned .current {
+    opacity: 1;
+  }
+  .current::before {
+    content: '';
+    position: absolute;
+    top: 12px;
+    left: 0;
+    width: 5px;
+    height: 1.7rem;
+    border-radius: 999px;
+    background: var(--signal);
+  }
+  .pinned .screen {
+    min-height: 310px;
+  }
+</style>

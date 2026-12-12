@@ -1,0 +1,27 @@
+{
+  "name": "boji-website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prebuild": "node scripts/sync-assets.mjs",
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
+    "predev": "node scripts/sync-assets.mjs",
+    "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
+    "check": "node scripts/sync-assets.mjs && ASTRO_TELEMETRY_DISABLED=1 astro check"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.0.0",
+    "@fontsource-variable/jetbrains-mono": "^5.0.0",
+    "@fontsource-variable/plus-jakarta-sans": "^5.0.0",
+    "astro": "^5.0.0",
+    "gsap": "^3.12.0",
+    "lenis": "^1.1.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@playwright/test": "^1.56.0",
+    "typescript": "^5.9.3"
+  }
+}

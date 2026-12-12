@@ -1,0 +1,445 @@
+{
+  "style": "Boji original vector illustrations",
+  "version": 4,
+  "viewBox": [
+    0,
+    0,
+    360,
+    250
+  ],
+  "periodSeconds": 3.6,
+  "keyframes": 13,
+  "count": 86,
+  "entries": [
+    {
+      "catalogID": "machine-chest-press",
+      "file": "machine-chest-press.svg",
+      "name": "坐姿推胸"
+    },
+    {
+      "catalogID": "barbell-bench-press",
+      "file": "barbell-bench-press.svg",
+      "name": "杠铃卧推"
+    },
+    {
+      "catalogID": "dumbbell-bench-press",
+      "file": "dumbbell-bench-press.svg",
+      "name": "哑铃卧推"
+    },
+    {
+      "catalogID": "incline-dumbbell-press",
+      "file": "incline-dumbbell-press.svg",
+      "name": "上斜哑铃卧推"
+    },
+    {
+      "catalogID": "pec-deck",
+      "file": "pec-deck.svg",
+      "name": "蝴蝶机夹胸"
+    },
+    {
+      "catalogID": "push-up",
+      "file": "push-up.svg",
+      "name": "俯卧撑"
+    },
+    {
+      "catalogID": "incline-barbell-press",
+      "file": "incline-barbell-press.svg",
+      "name": "上斜杠铃卧推"
+    },
+    {
+      "catalogID": "cable-fly",
+      "file": "cable-fly.svg",
+      "name": "绳索夹胸"
+    },
+    {
+      "catalogID": "dumbbell-fly",
+      "file": "dumbbell-fly.svg",
+      "name": "哑铃飞鸟"
+    },
+    {
+      "catalogID": "lat-pulldown",
+      "file": "lat-pulldown.svg",
+      "name": "高位下拉"
+    },
+    {
+      "catalogID": "seated-cable-row",
+      "file": "seated-cable-row.svg",
+      "name": "坐姿绳索划船"
+    },
+    {
+      "catalogID": "machine-row",
+      "file": "machine-row.svg",
+      "name": "器械划船"
+    },
+    {
+      "catalogID": "dumbbell-row",
+      "file": "dumbbell-row.svg",
+      "name": "单臂哑铃划船"
+    },
+    {
+      "catalogID": "assisted-pull-up",
+      "file": "assisted-pull-up.svg",
+      "name": "辅助引体向上"
+    },
+    {
+      "catalogID": "pull-up",
+      "file": "pull-up.svg",
+      "name": "引体向上"
+    },
+    {
+      "catalogID": "barbell-row",
+      "file": "barbell-row.svg",
+      "name": "杠铃划船"
+    },
+    {
+      "catalogID": "straight-arm-pulldown",
+      "file": "straight-arm-pulldown.svg",
+      "name": "直臂下压"
+    },
+    {
+      "catalogID": "dumbbell-shrug",
+      "file": "dumbbell-shrug.svg",
+      "name": "哑铃耸肩"
+    },
+    {
+      "catalogID": "back-extension",
+      "file": "back-extension.svg",
+      "name": "山羊挺身"
+    },
+    {
+      "catalogID": "machine-shoulder-press",
+      "file": "machine-shoulder-press.svg",
+      "name": "器械推肩"
+    },
+    {
+      "catalogID": "dumbbell-shoulder-press",
+      "file": "dumbbell-shoulder-press.svg",
+      "name": "哑铃推肩"
+    },
+    {
+      "catalogID": "lateral-raise",
+      "file": "lateral-raise.svg",
+      "name": "哑铃侧平举"
+    },
+    {
+      "catalogID": "reverse-pec-deck",
+      "file": "reverse-pec-deck.svg",
+      "name": "反向蝴蝶机"
+    },
+    {
+      "catalogID": "face-pull",
+      "file": "face-pull.svg",
+      "name": "绳索面拉"
+    },
+    {
+      "catalogID": "barbell-overhead-press",
+      "file": "barbell-overhead-press.svg",
+      "name": "杠铃推举"
+    },
+    {
+      "catalogID": "cable-lateral-raise",
+      "file": "cable-lateral-raise.svg",
+      "name": "绳索侧平举"
+    },
+    {
+      "catalogID": "bent-over-reverse-fly",
+      "file": "bent-over-reverse-fly.svg",
+      "name": "俯身哑铃飞鸟"
+    },
+    {
+      "catalogID": "front-raise",
+      "file": "front-raise.svg",
+      "name": "哑铃前平举"
+    },
+    {
+      "catalogID": "dumbbell-curl",
+      "file": "dumbbell-curl.svg",
+      "name": "哑铃弯举"
+    },
+    {
+      "catalogID": "preacher-curl",
+      "file": "preacher-curl.svg",
+      "name": "牧师凳弯举"
+    },
+    {
+      "catalogID": "machine-biceps-curl",
+      "file": "machine-biceps-curl.svg",
+      "name": "器械二头弯举"
+    },
+    {
+      "catalogID": "triceps-pushdown",
+      "file": "triceps-pushdown.svg",
+      "name": "绳索下压"
+    },
+    {
+      "catalogID": "machine-triceps-extension",
+      "file": "machine-triceps-extension.svg",
+      "name": "器械三头伸展"
+    },
+    {
+      "catalogID": "barbell-curl",
+      "file": "barbell-curl.svg",
+      "name": "杠铃弯举"
+    },
+    {
+      "catalogID": "cable-curl",
+      "file": "cable-curl.svg",
+      "name": "绳索弯举"
+    },
+    {
+      "catalogID": "overhead-cable-extension",
+      "file": "overhead-cable-extension.svg",
+      "name": "绳索过头臂屈伸"
+    },
+    {
+      "catalogID": "hammer-curl",
+      "file": "hammer-curl.svg",
+      "name": "锤式弯举"
+    },
+    {
+      "catalogID": "lying-triceps-extension",
+      "file": "lying-triceps-extension.svg",
+      "name": "仰卧臂屈伸"
+    },
+    {
+      "catalogID": "dumbbell-kickback",
+      "file": "dumbbell-kickback.svg",
+      "name": "哑铃臂屈伸"
+    },
+    {
+      "catalogID": "dip",
+      "file": "dip.svg",
+      "name": "双杠臂屈伸"
+    },
+    {
+      "catalogID": "barbell-squat",
+      "file": "barbell-squat.svg",
+      "name": "杠铃深蹲"
+    },
+    {
+      "catalogID": "smith-squat",
+      "file": "smith-squat.svg",
+      "name": "史密斯深蹲"
+    },
+    {
+      "catalogID": "leg-press",
+      "file": "leg-press.svg",
+      "name": "腿举"
+    },
+    {
+      "catalogID": "hack-squat",
+      "file": "hack-squat.svg",
+      "name": "哈克深蹲"
+    },
+    {
+      "catalogID": "leg-extension",
+      "file": "leg-extension.svg",
+      "name": "坐姿腿屈伸"
+    },
+    {
+      "catalogID": "seated-leg-curl",
+      "file": "seated-leg-curl.svg",
+      "name": "坐姿腿弯举"
+    },
+    {
+      "catalogID": "lying-leg-curl",
+      "file": "lying-leg-curl.svg",
+      "name": "俯卧腿弯举"
+    },
+    {
+      "catalogID": "calf-raise",
+      "file": "calf-raise.svg",
+      "name": "提踵"
+    },
+    {
+      "catalogID": "dumbbell-lunge",
+      "file": "dumbbell-lunge.svg",
+      "name": "哑铃弓步"
+    },
+    {
+      "catalogID": "front-squat",
+      "file": "front-squat.svg",
+      "name": "杠铃前蹲"
+    },
+    {
+      "catalogID": "goblet-squat",
+      "file": "goblet-squat.svg",
+      "name": "高脚杯深蹲"
+    },
+    {
+      "catalogID": "bulgarian-split-squat",
+      "file": "bulgarian-split-squat.svg",
+      "name": "保加利亚分腿蹲"
+    },
+    {
+      "catalogID": "hip-thrust",
+      "file": "hip-thrust.svg",
+      "name": "臀推"
+    },
+    {
+      "catalogID": "hip-abduction",
+      "file": "hip-abduction.svg",
+      "name": "坐姿髋外展"
+    },
+    {
+      "catalogID": "romanian-deadlift",
+      "file": "romanian-deadlift.svg",
+      "name": "罗马尼亚硬拉"
+    },
+    {
+      "catalogID": "barbell-deadlift",
+      "file": "barbell-deadlift.svg",
+      "name": "杠铃硬拉"
+    },
+    {
+      "catalogID": "dumbbell-romanian-deadlift",
+      "file": "dumbbell-romanian-deadlift.svg",
+      "name": "哑铃罗马尼亚硬拉"
+    },
+    {
+      "catalogID": "glute-bridge",
+      "file": "glute-bridge.svg",
+      "name": "臀桥"
+    },
+    {
+      "catalogID": "plank",
+      "file": "plank.svg",
+      "name": "平板支撑"
+    },
+    {
+      "catalogID": "crunch",
+      "file": "crunch.svg",
+      "name": "卷腹"
+    },
+    {
+      "catalogID": "machine-crunch",
+      "file": "machine-crunch.svg",
+      "name": "器械卷腹"
+    },
+    {
+      "catalogID": "hanging-knee-raise",
+      "file": "hanging-knee-raise.svg",
+      "name": "悬垂举膝"
+    },
+    {
+      "catalogID": "cable-crunch",
+      "file": "cable-crunch.svg",
+      "name": "绳索卷腹"
+    },
+    {
+      "catalogID": "dead-bug",
+      "file": "dead-bug.svg",
+      "name": "死虫"
+    },
+    {
+      "catalogID": "side-plank",
+      "file": "side-plank.svg",
+      "name": "侧平板"
+    },
+    {
+      "catalogID": "ab-wheel",
+      "file": "ab-wheel.svg",
+      "name": "健腹轮"
+    },
+    {
+      "catalogID": "russian-twist",
+      "file": "russian-twist.svg",
+      "name": "俄罗斯转体"
+    },
+    {
+      "catalogID": "treadmill",
+      "file": "treadmill.svg",
+      "name": "跑步机"
+    },
+    {
+      "catalogID": "exercise-bike",
+      "file": "exercise-bike.svg",
+      "name": "动感单车"
+    },
+    {
+      "catalogID": "elliptical",
+      "file": "elliptical.svg",
+      "name": "椭圆机"
+    },
+    {
+      "catalogID": "rowing-ergometer",
+      "file": "rowing-ergometer.svg",
+      "name": "划船测功仪"
+    },
+    {
+      "catalogID": "stair-climber",
+      "file": "stair-climber.svg",
+      "name": "爬楼机"
+    },
+    {
+      "catalogID": "incline-push-up",
+      "file": "incline-push-up.svg",
+      "name": "上斜俯卧撑"
+    },
+    {
+      "catalogID": "chest-supported-dumbbell-row",
+      "file": "chest-supported-dumbbell-row.svg",
+      "name": "胸托哑铃划船"
+    },
+    {
+      "catalogID": "single-arm-cable-row",
+      "file": "single-arm-cable-row.svg",
+      "name": "单臂绳索划船"
+    },
+    {
+      "catalogID": "dumbbell-pullover",
+      "file": "dumbbell-pullover.svg",
+      "name": "哑铃上拉"
+    },
+    {
+      "catalogID": "cable-reverse-fly",
+      "file": "cable-reverse-fly.svg",
+      "name": "绳索反向飞鸟"
+    },
+    {
+      "catalogID": "overhead-dumbbell-extension",
+      "file": "overhead-dumbbell-extension.svg",
+      "name": "哑铃过头臂屈伸"
+    },
+    {
+      "catalogID": "concentration-curl",
+      "file": "concentration-curl.svg",
+      "name": "专注弯举"
+    },
+    {
+      "catalogID": "seated-calf-raise",
+      "file": "seated-calf-raise.svg",
+      "name": "坐姿提踵"
+    },
+    {
+      "catalogID": "reverse-lunge",
+      "file": "reverse-lunge.svg",
+      "name": "哑铃反向弓步"
+    },
+    {
+      "catalogID": "step-up",
+      "file": "step-up.svg",
+      "name": "哑铃登阶"
+    },
+    {
+      "catalogID": "cable-glute-kickback",
+      "file": "cable-glute-kickback.svg",
+      "name": "绳索后踢腿"
+    },
+    {
+      "catalogID": "bird-dog",
+      "file": "bird-dog.svg",
+      "name": "鸟狗式"
+    },
+    {
+      "catalogID": "reverse-crunch",
+      "file": "reverse-crunch.svg",
+      "name": "反向卷腹"
+    },
+    {
+      "catalogID": "pallof-press",
+      "file": "pallof-press.svg",
+      "name": "帕洛夫推举"
+    }
+  ]
+}

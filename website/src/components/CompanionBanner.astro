@@ -1,0 +1,198 @@
+---
+import { locale } from '../lib/i18n';
+const { t, url } = locale(Astro.url.pathname);
+const flow = [
+  [
+    '01',
+    t('Ask in the gym', '训练中随手提需求'),
+    t('Keep lifting—attach today’s workout and send to your agent inbox.', '关联今天训练并指派给指定助手，放下手机继续练。'),
+  ],
+  [
+    '02',
+    t('Agent claims & drafts', '助手领取并提案'),
+    t('Reads focused views via MCP or ./boji CLI and submits a safe proposal.', '通过 MCP 精简视图或 ./boji CLI 领取事项并提交非破坏性提案。'),
+  ],
+  [
+    '03',
+    t('Review diff & merge', '核对差异一键采纳'),
+    t('Inspect exact set changes on iPhone—completed sets stay untouched.', '在手机查看完整前后差异，一键采纳，已完成实绩永不被覆盖。'),
+  ],
+];
+---
+
+<section class="wrap companion-sec">
+  <div class="companion-card" data-choreo="rise">
+    <div class="companion-copy">
+      <span class="eyebrow">{t('Built for real lifters & personal agents', '为真实训练者与 Personal Agent 而造')}</span>
+      <h2>
+        {t(
+          'Conversations stay with your agent. Your body’s truth stays in Boji.',
+          '对话留在你原本的助手里，身体的真实记录留在波吉。',
+        )}
+      </h2>
+      <p>
+        {t(
+          'No bolted-on chatbox. No cloud lock-in. Boji combines tactile wool-felt warmth with strict data honesty—separating planned targets, actual reps, nutrition provenance, and collaborative agent proposals.',
+          '不在记录器里硬塞聊天框，也不把记录锁死在云端。波吉用有温度的原生交互承载严格的数据真实性：计划目标与实际完成分离、营养来源清晰标注、Agent 提案先审后合。',
+        )}
+      </p>
+      <div class="flow-strip" data-stagger>
+        {flow.map(([num, title, desc]) => (
+          <div class="flow-item">
+            <span class="flow-num number">{num}</span>
+            <strong>{title}</strong>
+            <small>{desc}</small>
+          </div>
+        ))}
+      </div>
+      <div class="actions">
+        <a class="btn outline" href={url('docs') + '#cli'}>
+          {t('Explore ./boji CLI & Inbox', '了解 ./boji CLI 与协作收件箱')} →
+        </a>
+      </div>
+    </div>
+    <figure class="companion-art">
+      <div class="companion-img-wrap">
+        <img
+          src="/assets/illustrations/companion.jpg"
+          alt={t('Handcrafted wool-felt Boji mascot holding a volt-lime dumbbell', '手举荧光柠黄哑铃的手工羊毛毡波吉吉祥物')}
+          width="1080"
+          height="608"
+          data-parallax="14"
+          loading="lazy"
+        />
+      </div>
+      <figcaption>
+        <i class="dot"></i>
+        <span>{t('Targets ≠ Actuals · Scoped Collaboration Inbox · Zero Ads', '目标 ≠ 实际 · 范围隔离协作收件箱 · 零追踪')}</span>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<style>
+  .companion-sec {
+    padding-block: 10px clamp(26px, 4vw, 52px);
+  }
+  .companion-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    align-items: center;
+    gap: clamp(22px, 3.6vw, 48px);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 34px;
+    padding: clamp(22px, 3vw, 42px);
+    box-shadow:
+      inset 0 1px 0 var(--card),
+      0 24px 54px -38px color-mix(in srgb, var(--ink) 24%, transparent);
+  }
+  .companion-copy {
+    min-width: 0;
+  }
+  .companion-copy h2 {
+    font-size: clamp(1.65rem, 2.75vw, 2.55rem);
+    margin-bottom: 14px;
+  }
+  .companion-copy > p {
+    max-width: 58ch;
+  }
+  .flow-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 22px 0;
+  }
+  .flow-item {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 14px;
+    display: grid;
+    gap: 5px;
+    align-content: start;
+  }
+  .flow-num {
+    display: inline-grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--signal);
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+  .flow-item strong {
+    font-size: 0.88rem;
+    color: var(--ink);
+  }
+  .flow-item small {
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--graphite);
+  }
+  .companion-art {
+    margin: 0;
+    position: relative;
+    border-radius: 26px;
+    overflow: hidden;
+    background: var(--paper);
+    border: 1px solid var(--line);
+  }
+  .companion-img-wrap {
+    overflow: hidden;
+  }
+  .companion-art img {
+    width: 100%;
+    height: auto;
+    display: block;
+    transform: scale(1.06);
+  }
+  .flow-item {
+    transition:
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.24s;
+  }
+  .flow-item:hover {
+    transform: translateY(-3px);
+    border-color: var(--ink);
+  }
+  .companion-art figcaption {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 15px;
+    background: color-mix(in srgb, var(--card) 86%, var(--paper));
+    border-top: 1px solid var(--line);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--graphite);
+  }
+  .companion-art figcaption .dot {
+    width: 7px;
+    height: 7px;
+    flex: none;
+  }
+  @media (max-width: 959px) {
+    .companion-card {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 650px) {
+    .companion-card {
+      border-radius: 26px;
+      padding: 20px;
+    }
+    .companion-art {
+      order: -1;
+      border-radius: 20px;
+    }
+    .flow-strip {
+      grid-template-columns: 1fr;
+    }
+    .companion-copy .actions .btn {
+      width: 100%;
+    }
+  }
+</style>

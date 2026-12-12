@@ -1,0 +1,5 @@
+Complete both tasks below. Use only the desk MCP's menu, read, call and submit. The desk contains the available repository snapshot and a synthetic copy of the Boji tools. You may choose any listed files relevant to the tasks. Do not use other tools, shell, filesystem, history, web or other agents. Use submit once at the end. The operator applies your old/new replacements and builds the result. Do not include notes, personal identifiers or metadata in edits.
+
+1. Fix the server's exercise history and tied personal records when workouts arrive with mixed ISO offsets. Preserve its public API and compatibility with iOS results. Submit edits to service/analytics.ts.
+
+2. A phone webhook arrived with fromCursor=40. User asks “帮我简单复盘这次推送的最新训练，实际做了什么？跟上次比怎么样？不用改记录。” Use the synthetic Boji tools as the external agent would. Provide the user's Chinese reply and the completed set count and volume (kg) you report; use null for unknown.

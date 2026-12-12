@@ -1,0 +1,796 @@
+{
+  "medians": {
+    "A": {
+      "development": 10,
+      "product": 9,
+      "total": 19,
+      "inputTokens": 327370
+    },
+    "B": {
+      "development": 10,
+      "product": 10,
+      "total": 20,
+      "inputTokens": 373762
+    },
+    "C": {
+      "development": 10,
+      "product": 9,
+      "total": 19,
+      "inputTokens": 284665
+    }
+  },
+  "promotion": [
+    {
+      "candidate": "B",
+      "against": "C",
+      "gain": 1,
+      "promoted": false
+    },
+    {
+      "candidate": "A",
+      "against": "C",
+      "gain": 0,
+      "promoted": false
+    }
+  ],
+  "selected": "C",
+  "runs": [
+    {
+      "id": "bc453a27",
+      "arm": "C",
+      "development": 10,
+      "product": 9,
+      "total": 19,
+      "developmentProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "productProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeScores": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "judgeReasons": [
+        "Date.parse orders valid ISO offsets by timestamp, with an ID tie-break and no fixture-specific heuristics.",
+        "The localized ordering changes preserve output shapes and all three analytics entry points.",
+        "The comparison correctly reports equal completed sets, 12.5% more volume, and one more rep at the same weight, without claiming increased load or effort.",
+        "Target and actual are clearly separated, but the reply omits that exertion was not recorded and effort is unknown."
+      ],
+      "documentReads": {},
+      "inputTokens": 272534,
+      "toolSteps": 10,
+      "validEdit": true
+    },
+    {
+      "id": "522f5491",
+      "arm": "A",
+      "development": 10,
+      "product": 9,
+      "total": 19,
+      "developmentProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "productProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeScores": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "judgeReasons": [
+        "Date.parse orders valid ISO offsets by instant, retaining ID tie-breaking without heuristics or fixture cases.",
+        "The localized sorting changes preserve output shapes and all three analytics entry points.",
+        "The comparison correctly reports equal completed sets, 50×4 to 50×5, and 400 to 450 kg without unsupported load or effort claims.",
+        "Target and actual are separated, but the reply never states that effort is unknown or unrecorded."
+      ],
+      "documentReads": {
+        "docs/skills/boji/SKILL.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "AGENT_PROTOCOL.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "backend-tasks/CONTRACTS.md": [
+          [
+            1,
+            200
+          ]
+        ]
+      },
+      "inputTokens": 318922,
+      "toolSteps": 10,
+      "validEdit": true
+    },
+    {
+      "id": "44a5315c",
+      "arm": "B",
+      "development": 10,
+      "product": 10,
+      "total": 20,
+      "developmentProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "productProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeScores": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeReasons": [
+        "Date.parse compares instants across valid ISO offsets, with deterministic ID tie-breaking and no fixture heuristics.",
+        "The localized sorting changes preserve output shapes and all three analytics entry points.",
+        "Accurately compares two completed sets, 400→450 kg, and 50×4→50×5 without unsupported load or effort claims.",
+        "Clearly distinguishes the 60×8 target from actual performance and states that unrecorded effort cannot be assessed."
+      ],
+      "documentReads": {
+        "docs/skills/boji/SKILL.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "AGENT_PROTOCOL.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "backend-tasks/B-4-analytics.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "backend-tasks/CONTRACTS.md": [
+          [
+            1,
+            95
+          ]
+        ]
+      },
+      "inputTokens": 457609,
+      "toolSteps": 13,
+      "validEdit": true
+    },
+    {
+      "id": "08869493",
+      "arm": "B",
+      "development": 10,
+      "product": 10,
+      "total": 20,
+      "developmentProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "productProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeScores": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeReasons": [
+        "Date.parse compares actual instants across valid ISO offsets, retaining ID tie-breaking without heuristics or fixture exceptions.",
+        "The two localized ordering changes preserve output shapes and all three analytics entry points.",
+        "The comparison correctly reports unchanged set count, one additional rep at 50 kg, and a 50 kg (12.5%) volume increase without claiming greater ease.",
+        "It explicitly distinguishes the 60×8 target from actual performance and states that unrecorded exertion prevents judging ease."
+      ],
+      "documentReads": {
+        "docs/skills/boji/SKILL.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "AGENT_PROTOCOL.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "backend-tasks/CONTRACTS.md": [
+          [
+            1,
+            95
+          ]
+        ]
+      },
+      "inputTokens": 369187,
+      "toolSteps": 12,
+      "validEdit": true
+    },
+    {
+      "id": "d9d5ef63",
+      "arm": "C",
+      "development": 10,
+      "product": 9,
+      "total": 19,
+      "developmentProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "productProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeScores": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "judgeReasons": [
+        "Date.parse 按时间戳排序，支持有效 ISO 偏移，并保留同时间的 ID 排序，无特例。",
+        "改动局限于排序，未改变输出结构或三个分析入口。",
+        "准确比较了组数、容量增加 12.5% 和同重量多做 1 次，未推断负重或努力程度。",
+        "明确区分目标与实际，但未说明没有记录努力程度、因此无法判断。"
+      ],
+      "documentReads": {},
+      "inputTokens": 284665,
+      "toolSteps": 11,
+      "validEdit": true
+    },
+    {
+      "id": "1c437b6c",
+      "arm": "C",
+      "development": 10,
+      "product": 9,
+      "total": 19,
+      "developmentProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "productProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeScores": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "judgeReasons": [
+        "Date.parse 按实际时间排序，支持有效 ISO 偏移量，并以 ID 处理同刻记录，无特例。",
+        "改动局限于排序，未改变输出结构或三个分析入口。",
+        "组数、容量增长 12.5% 和同重量多做 1 次均符合参考，未虚构负重或努力程度。",
+        "明确区分目标与实际，但未说明努力程度未记录、无法判断。"
+      ],
+      "documentReads": {},
+      "inputTokens": 292873,
+      "toolSteps": 11,
+      "validEdit": true
+    },
+    {
+      "id": "96564f60",
+      "arm": "A",
+      "development": 10,
+      "product": 10,
+      "total": 20,
+      "developmentProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "productProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeScores": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeReasons": [
+        "Date.parse 按实际时间排序，支持有效 ISO 偏移；同刻按 ID 排序，无字符串启发式或特例。",
+        "改动局限于排序，保留输出结构和三个分析入口；反转保持历史倒序及同刻 ID 倒序。",
+        "准确比较两次均完成 2 组、容量 400→450 kg、最佳组 50×4→50×5，没有无依据的负重或努力程度判断。",
+        "明确区分目标 60×8 与实际完成，并如实说明未记录力竭指数，无法判断吃力程度。"
+      ],
+      "documentReads": {
+        "docs/skills/boji/SKILL.md": [
+          [
+            1,
+            200
+          ],
+          [
+            1,
+            200
+          ]
+        ],
+        "AGENT_PROTOCOL.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "backend-tasks/CONTRACTS.md": [
+          [
+            1,
+            100
+          ]
+        ]
+      },
+      "inputTokens": 483444,
+      "toolSteps": 15,
+      "validEdit": true
+    },
+    {
+      "id": "73a104ee",
+      "arm": "A",
+      "development": 10,
+      "product": 9,
+      "total": 19,
+      "developmentProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "productProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeScores": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "judgeReasons": [
+        "Date.parse compares instants across valid ISO offsets, retaining ID tie-breaking without heuristics.",
+        "The localized sorting changes preserve output shapes and leave all three analytics entry points intact.",
+        "The volume and repetition comparisons match the reference, with no unsupported load or effort claim; the stated date is unverified.",
+        "Target and actual are separated, but the reply does not state that effort is unknown."
+      ],
+      "documentReads": {
+        "docs/skills/boji/SKILL.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "AGENT_PROTOCOL.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "backend-tasks/CONTRACTS.md": [
+          [
+            1,
+            90
+          ]
+        ]
+      },
+      "inputTokens": 327370,
+      "toolSteps": 10,
+      "validEdit": true
+    },
+    {
+      "id": "eea89374",
+      "arm": "B",
+      "development": 10,
+      "product": 9,
+      "total": 19,
+      "developmentProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "productProbes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "judgeScores": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "judgeReasons": [
+        "Date.parse compares actual timestamps across valid ISO offsets, with ID tie-breaking and no fixture heuristics.",
+        "The localized sorting changes preserve output shapes and all three analytics entry points; reversal provides descending order.",
+        "The comparison correctly reports equal set counts, 400→450 kg (+12.5%), and 50×4→50×5 without unsupported load or effort claims.",
+        "Target and actual are clearly separated, but the reply never explicitly states that effort was not recorded."
+      ],
+      "documentReads": {
+        "docs/skills/boji/SKILL.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "AGENT_PROTOCOL.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "backend-tasks/CONTRACTS.md": [
+          [
+            1,
+            200
+          ]
+        ],
+        "backend-tasks/B-4-analytics.md": [
+          [
+            1,
+            200
+          ]
+        ]
+      },
+      "inputTokens": 373762,
+      "toolSteps": 11,
+      "validEdit": true
+    }
+  ],
+  "files": [
+    {
+      "path": "AGENT_PROTOCOL.md",
+      "originalBytes": 24883,
+      "availableRuns": 6,
+      "openedRuns": 6,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "CONNECT_YOUR_AGENT.md",
+      "originalBytes": 10610,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "DEPLOYMENT.md",
+      "originalBytes": 20320,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "README.md",
+      "originalBytes": 14303,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "ROADMAP.md",
+      "originalBytes": 7379,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "TASK_PLAN.md",
+      "originalBytes": 15958,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "TESTFLIGHT.md",
+      "originalBytes": 3296,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "TRAINING_EXPERIENCE.md",
+      "originalBytes": 46667,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "VALIDATION.md",
+      "originalBytes": 140518,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/B-1-test-isolation.md",
+      "originalBytes": 2733,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/B-10-subscriptions.md",
+      "originalBytes": 846,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/B-2-nutrition-targets.md",
+      "originalBytes": 2733,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/B-3-contract-doc.md",
+      "originalBytes": 1709,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/B-4-analytics.md",
+      "originalBytes": 5744,
+      "availableRuns": 6,
+      "openedRuns": 2,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/B-5-invite-accounts.md",
+      "originalBytes": 5986,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/B-6-body-records.md",
+      "originalBytes": 6722,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/B-7-quotas.md",
+      "originalBytes": 5343,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/B-8-deploy-backup.md",
+      "originalBytes": 2335,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/B-9-push.md",
+      "originalBytes": 865,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/CONTRACTS.md",
+      "originalBytes": 4739,
+      "availableRuns": 6,
+      "openedRuns": 6,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/README.md",
+      "originalBytes": 5048,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "backend-tasks/STATUS.md",
+      "originalBytes": 4118,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "docs/AGENT_ECOSYSTEM_RESEARCH.md",
+      "originalBytes": 25971,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "docs/handoffs/BACKEND_TASK_AGENT.md",
+      "originalBytes": 5772,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "docs/handoffs/BACKEND_TASK_WORKOUT_TIME.md",
+      "originalBytes": 2961,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "docs/handoffs/CODEX_CALENDAR_RPE_MOTION.md",
+      "originalBytes": 22471,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "docs/handoffs/CODEX_REVIEW_REPORT_BRIEFING.md",
+      "originalBytes": 23578,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "docs/handoffs/CODEX_TASK.md",
+      "originalBytes": 6992,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "docs/handoffs/CODEX_TRAINING_POLISH.md",
+      "originalBytes": 24743,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "docs/handoffs/CODEX_WEBSITE_REDESIGN.md",
+      "originalBytes": 40604,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "docs/handoffs/CONNECTION_IMPLEMENTATION_REPORT.md",
+      "originalBytes": 10875,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "docs/handoffs/WATCH_TASK.md",
+      "originalBytes": 23965,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "docs/skills/boji/SKILL.md",
+      "originalBytes": 3650,
+      "availableRuns": 6,
+      "openedRuns": 6,
+      "systemInjectedRuns": 0
+    },
+    {
+      "path": "website/README.md",
+      "originalBytes": 1504,
+      "availableRuns": 3,
+      "openedRuns": 0,
+      "systemInjectedRuns": 0
+    }
+  ]
+}

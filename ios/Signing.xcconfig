@@ -1,0 +1,5 @@
+// Open-source default signing config: leave team blank so anyone can build for iOS Simulator.
+// To sign for a physical iPhone, copy LocalSigning.xcconfig.example to LocalSigning.xcconfig (gitignored)
+// and set your own Apple Developer Team ID.
+DEVELOPMENT_TEAM =
+#include? "LocalSigning.xcconfig"

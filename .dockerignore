@@ -1,0 +1,8 @@
+node_modules
+runtime
+validation
+ios
+.git
+.env
+*.secret.json
+dist

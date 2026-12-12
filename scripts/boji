@@ -1,0 +1,14 @@
+#!/bin/zsh
+set -eu
+BOJI_PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+BOJI_BUNDLED_NODE="${HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin"
+BOJI_BUNDLED_PNPM="${HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback/pnpm"
+cd "$BOJI_PROJECT_DIR"
+if command -v node >/dev/null 2>&1 && command -v pnpm >/dev/null 2>&1; then
+  exec pnpm "$@"
+elif [[ -x "$BOJI_BUNDLED_NODE/node" && -x "$BOJI_BUNDLED_PNPM" ]]; then
+  PATH="$BOJI_BUNDLED_NODE:$PATH" exec "$BOJI_BUNDLED_PNPM" "$@"
+else
+  print -u2 "需要 Node.js 24 和 pnpm。"
+  exit 1
+fi

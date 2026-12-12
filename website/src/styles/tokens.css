@@ -1,0 +1,36 @@
+@import '@fontsource-variable/plus-jakarta-sans/wght.css';
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
+:root {
+  --paper: #f3f1eb;
+  --card: #fbfaf6;
+  --sunk: #e7e4db;
+  --line: #dcd8cd;
+  --ink: #121412;
+  --graphite: #5b5f58;
+  --iron: #0d0e0c;
+  --plate: #191b18;
+  --iron-line: #2a2d28;
+  --chalk: #f1f0ea;
+  --ash: #9b9e96;
+  --signal: #d2f53c;
+  --warn: #e2803a;
+  --muscle: #ff6a3d;
+  --cjk: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --display: 'Plus Jakarta Sans Variable', var(--cjk);
+  --body: 'Inter Variable', var(--cjk);
+  --mono: 'JetBrains Mono Variable', var(--cjk);
+  --pill: 999px;
+  --panel: 24px;
+  --tile: 28px;
+  --stage: 32px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,103 @@
+---
+import { locale } from '../lib/i18n';
+const { t } = locale(Astro.url.pathname);
+const { code, title, compact = false, numbered = false } = Astro.props;
+---
+
+<div class:list={['codepanel', 'dark', compact && 'compact', numbered && 'numbered']}>
+  <div class="toolbar">
+    {title && <strong>{title}</strong>}
+    <button
+      type="button"
+      data-copy
+      data-ok={t('✓ Copied', '✓ 已复制')}
+      data-fail={t('Select and copy below', '请选中下方文字复制')}
+    >
+      {t('Copy', '复制')} ⧉
+    </button>
+  </div>
+  <pre tabindex="0"><code>{numbered ? code.split('\n').map((line:string,i:number,lines:string[])=><span class="source-line" data-line={i+1}>{line}{i !== lines.length-1 ?'\n':''}</span>) : code}</code></pre>
+</div>
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    const normal = button.textContent;
+    let timer: number;
+    button.addEventListener('click', async () => {
+      const code = button.closest('.codepanel')!.querySelector('code')!;
+      try {
+        await navigator.clipboard.writeText(code.textContent!);
+        button.textContent = button.dataset.ok!;
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        getSelection()?.removeAllRanges();
+        getSelection()?.addRange(range);
+        button.textContent = button.dataset.fail!;
+      }
+      clearTimeout(timer);
+      timer = window.setTimeout(() => (button.textContent = normal), 2000);
+    });
+  }
+</script>
+<style>
+  .codepanel {
+    padding: 16px 20px;
+    border-radius: 22px;
+    min-width: 0;
+    background: var(--plate);
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    font-size: 0.83rem;
+  }
+  .toolbar button {
+    margin-left: auto;
+    border-radius: 999px;
+    background: var(--iron-line);
+    color: var(--chalk);
+    padding: 5px 12px;
+    font-size: 0.76rem;
+  }
+  .compact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-radius: 999px;
+    padding: 8px 12px 8px 20px;
+  }
+  .compact .toolbar {
+    order: 2;
+    margin: 0;
+  }
+  .compact pre::before {
+    content: '$ ';
+    color: var(--ash);
+  }
+  .compact pre {
+    display: flex;
+    gap: 8px;
+  }
+  .numbered pre {
+    max-height: 29rem;
+    overflow: auto;
+    line-height: 1.8;
+  }
+  .source-line {
+    display: block;
+    position: relative;
+    padding-left: 3em;
+    white-space: pre-wrap;
+  }
+  .source-line::before {
+    position: absolute;
+    left: 0;
+    color: var(--ash);
+    content: attr(data-line);
+    font: 0.75rem var(--body);
+  }
+</style>

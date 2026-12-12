@@ -1,0 +1,23 @@
+Boji (波吉)
+Copyright 2026 Boji Contributors
+
+This product includes software developed by the Boji project
+(https://getboji.com / https://github.com/jjckson/boji).
+
+-------------------------------------------------------------------------------
+Third-Party Exercise Media Notices
+-------------------------------------------------------------------------------
+
+1. RepDB (https://repdb.co)
+   Exercise data by RepDB (repdb.co).
+   Free-tier WebP illustrations in ios/Boji/ExerciseMedia/ are used for in-app
+   display under the RepDB Free Tier License v1.0. They are NOT re-licensed
+   under Apache-2.0 and may not be redistributed as a standalone dataset or
+   used for generative-AI derivation.
+   See ios/Boji/ExerciseMedia/RepDB-LICENSE.txt and
+   shared/exercise-media-sources.json.
+
+2. Free Exercise DB (https://github.com/yuhonas/free-exercise-db)
+   Selected posture reference photographs (machine-row, reverse-pec-deck) in
+   ios/Boji/ExerciseMedia/ are dedicated to the public domain under the
+   Unlicense. See ios/Boji/ExerciseMedia/FreeExerciseDB-LICENSE.txt.

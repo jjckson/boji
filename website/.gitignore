@@ -1,0 +1,4 @@
+.astro/
+public/
+src/data/generated.json
+src/data/exercise-demos.json
