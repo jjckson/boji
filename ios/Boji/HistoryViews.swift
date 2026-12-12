@@ -8,21 +8,70 @@ struct HistoryView: View {
     @State var error: String?
     @State private var loading = true
     var body: some View {
-        List {
-            ErrorNotice(message: error)
-            if loading { ProgressView("正在读取修改…") }
-            if !loading && error == nil && changes.isEmpty { Text(store.credentials == nil ? "连接资料服务后可查看同步修改的历史。" : "暂无修改历史。").foregroundStyle(.secondary) }
-            ForEach(changes) { change in
-                NavigationLink { ChangeDetail(change: change) } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(store.record(change.recordID)?.title ?? "资料").font(.headline)
-                        Text(actorLabel(name: change.actorName, role: change.actorRole) + (change.actorRole == "owner" ? "修改了资料" : " 修改了资料")).font(.subheadline)
-                        Text(dateFromISO(change.createdAt).formatted(.dateTime.month().day().hour().minute())).font(.caption).foregroundStyle(.secondary)
-                    }.padding(.vertical, 4)
-                }.accessibilityIdentifier("historyChange_" + change.id)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 11) {
+                ErrorNotice(message: error)
+                if loading {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在读取修改…").font(.subheadline).foregroundStyle(BojiStyle.graphite)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 28)
+                }
+                if !loading && error == nil && changes.isEmpty {
+                    EmptyCard(
+                        icon: "clock.arrow.circlepath",
+                        title: "暂无修改历史",
+                        detail: store.credentials == nil ? "连接资料服务后可查看同步修改的历史。" : "后续由你或 Agent 做出的修改都会按时间留在这里。"
+                    )
+                }
+                ForEach(changes) { change in
+                    let isOwner = change.actorRole == "owner"
+                    NavigationLink { ChangeDetail(change: change) } label: {
+                        HStack(spacing: 12) {
+                            if isOwner {
+                                Image(systemName: "person.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.ink)
+                                    .frame(width: 36, height: 36)
+                                    .background(BojiStyle.sunk, in: Circle())
+                            } else {
+                                AgentBrandGlyph(name: change.actorName, size: 36, circular: true)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(store.record(change.recordID)?.title ?? "资料")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(BojiStyle.ink)
+                                    .lineLimit(1)
+                                HStack(spacing: 6) {
+                                    Text(actorLabel(name: change.actorName, role: change.actorRole))
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(BojiStyle.graphite)
+                                    Text("·").foregroundStyle(BojiStyle.graphite)
+                                    Text(dateFromISO(change.createdAt).formatted(.dateTime.month().day().hour().minute()))
+                                        .font(.caption)
+                                        .foregroundStyle(BojiStyle.graphite)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(BojiStyle.graphite)
+                        }
+                        .bojiCard(radius: 18, inset: 13)
+                    }
+                    .buttonStyle(BojiPressStyle())
+                    .accessibilityIdentifier("historyChange_" + change.id)
+                }
             }
-        }.scrollContentBackground(.hidden).pageCanvas().navigationTitle("修改历史")
-            .task { await load() }.refreshable { await load() }
+            .padding(18)
+        }
+        .pageCanvas(.profile)
+        .navigationTitle("修改历史")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+        .refreshable { await load() }
     }
     func load() async {
         loading = true; defer { loading = false }
@@ -101,155 +150,402 @@ struct ChangeDetail: View {
     @State var undone = false
     @State private var busy = false
     @State private var showUnchanged = false
+    @State private var showReason = false
     private var rows: [ReviewField] { ReviewField.rows(before: change.before, after: change.after) }
+
+    private func splitTitle(_ full: String) -> (context: String?, field: String) {
+        let parts = full.components(separatedBy: " · ")
+        guard parts.count > 1, let last = parts.last else { return (nil, full) }
+        return (parts.dropLast().joined(separator: " › "), last)
+    }
+
     var body: some View {
+        let changedRows = rows.filter(\.changed)
+        let displayed = showUnchanged ? rows : changedRows
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
-                    Image(systemName: change.actorRole == "owner" ? "person.crop.circle" : "sparkles").font(.title3)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(actorLabel(name: change.actorName, role: change.actorRole)).font(.headline)
-                        Text(dateFromISO(change.createdAt).formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(BojiStyle.graphite)
+                    if change.actorRole == "owner" {
+                        Image(systemName: "person.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(BojiStyle.ink)
+                            .frame(width: 36, height: 36)
+                            .background(BojiStyle.sunk, in: Circle())
+                    } else {
+                        AgentBrandGlyph(name: change.actorName, size: 36, circular: true)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(actorLabel(name: change.actorName, role: change.actorRole))
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(BojiStyle.ink)
+                        Text(dateFromISO(change.createdAt).formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption)
+                            .foregroundStyle(BojiStyle.graphite)
                     }
                     Spacer()
-                    Text(undone ? "已撤销" : "已保存").font(.caption.weight(.medium)).padding(8).background(BojiStyle.signal.opacity(0.3), in: Capsule())
-                }.bojiCard()
-                Text("\(rows.filter(\.changed).count) 项内容变化，可逐项查看。").font(.subheadline).foregroundStyle(BojiStyle.graphite)
-                if !change.reason.isEmpty { DisclosureGroup("调整依据") { Text(change.reason).font(.subheadline).padding(.top, 8) }.bojiCard() }
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(store.record(change.recordID)?.title ?? "资料修改").font(.headline)
-                    HStack { Text("修改前"); Spacer(); Text("修改后") }.font(.caption).foregroundStyle(BojiStyle.graphite)
-                    ForEach(rows.filter { $0.changed || showUnchanged }) { row in
-                        Divider()
-                        VStack(alignment: .leading, spacing: 9) {
-                            Text(row.title).font(.subheadline.weight(.medium))
-                            HStack(alignment: .top, spacing: 12) {
-                                Text(row.before ?? "未设置").foregroundStyle(BojiStyle.graphite).frame(maxWidth: .infinity, alignment: .leading)
-                                Image(systemName: "arrow.right").font(.caption).foregroundStyle(BojiStyle.graphite)
-                                Text(row.after ?? "已移除").frame(maxWidth: .infinity, alignment: .leading).padding(8)
-                                    .background(row.changed ? BojiStyle.signal.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                            }.font(.body).textSelection(.enabled)
-                        }.accessibilityElement(children: .combine).accessibilityIdentifier("reviewField_" + row.id)
+                    Text(undone ? "已撤销" : "已保存")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(undone ? BojiStyle.graphite : BojiStyle.iron)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(undone ? BojiStyle.sunk : BojiStyle.signal, in: Capsule())
+                }
+                .bojiFocusGlassCard(radius: 18, inset: 14, dark: false)
+
+                if !change.reason.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button {
+                            BojiHaptics.tap()
+                            withAnimation(reduceMotion ? nil : BojiMotion.accordion) { showReason.toggle() }
+                        } label: {
+                            HStack {
+                                Label("调整依据", systemImage: "sparkles")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.ink)
+                                Spacer()
+                                Image(systemName: showReason ? "chevron.up" : "chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.graphite)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if showReason {
+                            Text(change.reason)
+                                .font(.subheadline)
+                                .foregroundStyle(BojiStyle.graphite)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    .bojiCard(radius: 16, inset: 13)
+                }
+
+                VStack(alignment: .leading, spacing: 11) {
+                    HStack {
+                        Text(store.record(change.recordID)?.title ?? "资料修改")
+                            .font(.headline)
+                            .foregroundStyle(BojiStyle.ink)
+                        Spacer()
+                        Text("\(changedRows.count) 项变化")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BojiStyle.iron)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(BojiStyle.signal.opacity(0.65), in: Capsule())
+                    }
+
+                    ForEach(displayed) { row in
+                        let split = splitTitle(row.title)
+                        VStack(alignment: .leading, spacing: 7) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                if let ctx = split.context {
+                                    Text(ctx)
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundStyle(BojiStyle.graphite)
+                                }
+                                Text(split.field)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.ink)
+                            }
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("修改前").font(.system(size: 10, weight: .semibold)).foregroundStyle(BojiStyle.graphite)
+                                    Text(row.before ?? "未设置")
+                                        .font(.subheadline)
+                                        .foregroundStyle(BojiStyle.graphite)
+                                        .textSelection(.enabled)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(9)
+                                .background(BojiStyle.sunk.opacity(0.5), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("修改后").font(.system(size: 10, weight: .semibold)).foregroundStyle(BojiStyle.graphite)
+                                    Text(row.after ?? "已移除")
+                                        .font(.subheadline.weight(row.changed ? .semibold : .regular))
+                                        .foregroundStyle(BojiStyle.ink)
+                                        .textSelection(.enabled)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.leading, row.changed ? 12 : 9)
+                                .padding(.trailing, 9)
+                                .padding(.vertical, 9)
+                                .background(BojiStyle.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                .overlay(alignment: .leading) {
+                                    if row.changed {
+                                        Capsule().fill(BojiStyle.signal).frame(width: 3).padding(.vertical, 6).padding(.leading, 3)
+                                    }
+                                }
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .strokeBorder(BojiStyle.line.opacity(0.85), lineWidth: 0.8)
+                                }
+                            }
+                        }
+                        .padding(11)
+                        .background(BojiStyle.paper.opacity(0.65), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("reviewField_" + row.id)
+                    }
+
                     if rows.contains(where: { !$0.changed }) {
-                        Button(showUnchanged ? "收起未变内容" : "查看未变内容") { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { showUnchanged.toggle() } }.font(.subheadline)
+                        Button {
+                            BojiHaptics.tap()
+                            withAnimation(reduceMotion ? nil : BojiMotion.accordion) { showUnchanged.toggle() }
+                        } label: {
+                            HStack {
+                                Text(showUnchanged ? "收起未变内容" : "查看未变内容（\(rows.count - changedRows.count) 项）")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.graphite)
+                                Spacer()
+                                Image(systemName: showUnchanged ? "chevron.up" : "chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.graphite)
+                            }
+                            .padding(.top, 4)
+                        }
+                        .buttonStyle(.plain)
                     }
-                }.bojiCard()
-                Text("撤销会保留记录；若已有后续修改，会先提示。").font(.footnote).foregroundStyle(BojiStyle.graphite)
-                if !undone {
-                    Button { confirmUndo = true } label: { if busy { ProgressView() } else { Text("撤销本次修改") } }
-                        .buttonStyle(BojiSecondaryButtonStyle()).disabled(busy).accessibilityIdentifier("undoReviewedChange")
+                }
+                .bojiFocusGlassCard(radius: 20, inset: 14, dark: false)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.shield").font(.caption2).foregroundStyle(BojiStyle.graphite)
+                    Text("撤销会保留历史记录；若已有后续修改会先提示。")
+                        .font(.caption2).foregroundStyle(BojiStyle.graphite)
                 }
                 ErrorNotice(message: error)
-            }.padding(20)
-        }.pageCanvas().navigationTitle("修改审阅").navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)
-            .confirmationDialog("撤销这项修改？如果内容已有后续修改，会先提示你。", isPresented: $confirmUndo) {
-                Button("撤销", role: .destructive) {
-                    guard !busy else { return }; busy = true
-                    Task { defer { busy = false }; do { try await store.undo([change.id]); undone = true; error = nil } catch { self.error = error.localizedDescription } }
-                }
             }
+            .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 32)
+        }
+        .pageCanvas(.profile)
+        .navigationTitle("修改审阅")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !undone {
+                Button { confirmUndo = true } label: {
+                    if busy { ProgressView() } else { Label("撤销本次修改", systemImage: "arrow.uturn.backward") }
+                }
+                .buttonStyle(BojiSecondaryButtonStyle())
+                .disabled(busy)
+                .accessibilityIdentifier("undoReviewedChange")
+                .bojiStickyDock()
+            }
+        }
+        .confirmationDialog("撤销这项修改？如果内容已有后续修改，会先提示你。", isPresented: $confirmUndo) {
+            Button("撤销", role: .destructive) {
+                guard !busy else { return }; busy = true
+                Task { defer { busy = false }; do { try await store.undo([change.id]); undone = true; error = nil } catch { self.error = error.localizedDescription } }
+            }
+        }
     }
 }
 struct SnapshotView: View {
     var record: RecordEnvelope
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if record.archived { LabelPill(text: "已归档", color: .orange) }
+        VStack(alignment: .leading, spacing: 11) {
+            if record.archived { LabelPill(text: "已归档", color: BojiStyle.warn) }
             switch record.kind {
             case "profile":
                 if let value = record.data.decoded(Profile.self) {
-                    Text("目标：\(value.goal)"); Text("训练偏好：\(value.trainingPreferences)")
-                    Text("饮食偏好：\(value.dietPreferences)"); Text(value.notes)
+                    if !value.goal.isEmpty { snapshotRow("目标", value.goal) }
+                    if !value.trainingPreferences.isEmpty { snapshotRow("训练偏好", value.trainingPreferences) }
+                    if !value.dietPreferences.isEmpty { snapshotRow("饮食偏好", value.dietPreferences) }
+                    if !value.notes.isEmpty { snapshotRow("备注", value.notes) }
                     if let targets = value.nutritionTargets {
-                        Text("每日营养目标").font(.headline)
-                        if let n = targets.caloriesKcal { Text("热量：" + n.short + " kcal") }
-                        if let n = targets.proteinG { Text("蛋白质：" + n.short + " g") }
-                        if let n = targets.carbsG { Text("碳水：" + n.short + " g") }
-                        if let n = targets.fatG { Text("脂肪：" + n.short + " g") }
-                        if let basis = targets.basis { Text(basis).font(.caption) }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("每日营养目标").font(.caption.weight(.bold)).foregroundStyle(BojiStyle.graphite)
+                            TagFlowLayout(spacing: 6) {
+                                if let n = targets.caloriesKcal { metricChip("热量", n.short + " kcal") }
+                                if let n = targets.proteinG { metricChip("蛋白质", n.short + " g") }
+                                if let n = targets.carbsG { metricChip("碳水", n.short + " g") }
+                                if let n = targets.fatG { metricChip("脂肪", n.short + " g") }
+                            }
+                            if let basis = targets.basis, !basis.isEmpty {
+                                Text(basis).font(.caption2).foregroundStyle(BojiStyle.graphite)
+                            }
+                        }
                     }
                 }
             case "body":
                 if let value = record.data.decoded(BodyMeasurement.self) {
-                    if let n = value.weightKg { Text("体重：" + n.short + " kg") }
-                    if let n = value.bodyFatPercent { Text("体脂率：" + n.short + "%") }
-                    Text(value.notes)
+                    HStack(spacing: 12) {
+                        if let n = value.weightKg {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("体重").font(.caption2).foregroundStyle(BojiStyle.graphite)
+                                Text(n.short + " kg").font(.numeral(26, weight: .bold))
+                            }
+                        }
+                        if let n = value.bodyFatPercent {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("体脂率").font(.caption2).foregroundStyle(BojiStyle.graphite)
+                                Text(n.short + "%").font(.numeral(26, weight: .bold))
+                            }
+                        }
+                    }
+                    if !value.notes.isEmpty { Text(value.notes).font(.caption).foregroundStyle(BojiStyle.graphite) }
                 }
             case "page":
                 if let value = record.data.decoded(Page.self) {
-                    Text(value.title).font(.headline); LabelPill(text: categoryName(value.category) + (value.active ? " · 执行中" : ""))
-                    Text(value.body).textSelection(.enabled)
+                    HStack {
+                        Text(value.title).font(.headline)
+                        Spacer()
+                        LabelPill(text: categoryName(value.category) + (value.active ? " · 执行中" : ""))
+                    }
+                    if !value.body.isEmpty {
+                        Text(value.body).font(.subheadline).foregroundStyle(BojiStyle.graphite).lineLimit(5)
+                    }
                     if let program = value.trainingProgram {
                         ForEach(program.days) { day in
-                            Text(day.title + (day.rest ? " · 休息日" : "")).font(.headline)
-                            ForEach(Array(day.template.exercises.enumerated()), id: \.offset) { _, item in Text(templateSummary(item)) }
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(day.title).font(.subheadline.weight(.bold))
+                                    Spacer()
+                                    Text(day.rest ? "休息日" : "\(day.template.exercises.count) 动作")
+                                        .font(.caption2).foregroundStyle(BojiStyle.graphite)
+                                }
+                                ForEach(Array(day.template.exercises.enumerated()), id: \.offset) { _, item in
+                                    HStack {
+                                        Text(item.name).font(.caption.weight(.medium))
+                                        Spacer()
+                                        Text(templateSummary(item)).font(.caption2).foregroundStyle(BojiStyle.graphite)
+                                    }
+                                }
+                            }
+                            .padding(10)
+                            .background(BojiStyle.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                     }
                     if let plan = value.nutritionPlan {
                         ForEach(plan.meals) { meal in
-                            Text(meal.title).font(.headline)
-                            ForEach(meal.foods) { food in Text(food.name + " · " + food.quantity) }
-                            Text(meal.notes)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(meal.title).font(.subheadline.weight(.bold))
+                                ForEach(meal.foods) { food in
+                                    Text(food.name + (food.quantity.isEmpty ? "" : " · " + food.quantity))
+                                        .font(.caption).foregroundStyle(BojiStyle.graphite)
+                                }
+                                if !meal.notes.isEmpty { Text(meal.notes).font(.caption2).foregroundStyle(BojiStyle.graphite) }
+                            }
+                            .padding(10)
+                            .background(BojiStyle.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                     }
                     if let template = value.trainingTemplate {
-                        Text("训练模板").font(.subheadline.bold())
-                        ForEach(Array(template.exercises.enumerated()), id: \.offset) { _, item in
-                            Text(templateSummary(item))
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("训练模板").font(.caption.weight(.bold)).foregroundStyle(BojiStyle.graphite)
+                            ForEach(Array(template.exercises.enumerated()), id: \.offset) { _, item in
+                                HStack {
+                                    Text(item.name).font(.caption.weight(.medium))
+                                    Spacer()
+                                    Text(templateSummary(item)).font(.caption2).foregroundStyle(BojiStyle.graphite)
+                                }
+                            }
                         }
                     }
                 }
             case "workout":
                 if let value = record.data.decoded(Workout.self) {
-                    Text(value.title).font(.headline); Text(workoutSubtitle(value)).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(value.title).font(.headline)
+                        Text(workoutSubtitle(value)).font(.caption).foregroundStyle(BojiStyle.graphite)
+                    }
                     ForEach(value.exercises) { exercise in
-                        Text(exercise.name).font(.subheadline.bold())
-                        Text(exercise.equipmentLabel).font(.caption).foregroundStyle(.secondary)
-                        if let targets = exercise.targets { Text("目标 · " + targetsSummary(targets, kind: exercise.kind, load: exercise.loadMode)).font(.caption) }
-                        ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, set in
-                            Text(setSummary(set, number: index + 1)).font(.caption)
-                            if let notes = set.notes, !notes.isEmpty { Text(notes).font(.caption).foregroundStyle(.secondary) }
+                        let active = exercise.sets.filter { $0.skipped != true }
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(exercise.name).font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Text("\(active.count) 组").font(.caption.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+                            }
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 5) {
+                                    ForEach(Array(active.enumerated()), id: \.element.id) { index, set in
+                                        Text(setSummary(set, number: index + 1))
+                                            .font(.system(size: 10.5, weight: .medium))
+                                            .foregroundStyle(set.completed ? BojiStyle.ink : BojiStyle.graphite)
+                                            .padding(.horizontal, 8).padding(.vertical, 5)
+                                            .background(set.completed ? BojiStyle.signal.opacity(0.28) : BojiStyle.sunk.opacity(0.6), in: Capsule())
+                                    }
+                                }
+                            }
                         }
-                    }; Text(value.notes)
+                        .padding(10)
+                        .background(BojiStyle.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    if !value.notes.isEmpty { Text(value.notes).font(.caption).foregroundStyle(BojiStyle.graphite) }
                 }
             case "meal":
                 if let value = record.data.decoded(Meal.self) {
-                    Text(value.title).font(.headline); Text(mealSubtitle(value)).foregroundStyle(.secondary)
-                    ForEach(value.foods) { food in
-                        Text(food.name + (food.quantity.isEmpty ? "" : " · " + food.quantity)).font(.subheadline.bold())
-                        nutrient("热量", food.caloriesKcal, "kcal"); nutrient("蛋白质", food.proteinG, "g")
-                        nutrient("碳水", food.carbsG, "g"); nutrient("脂肪", food.fatG, "g")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(value.title).font(.headline)
+                        Text(mealSubtitle(value)).font(.caption).foregroundStyle(BojiStyle.graphite)
                     }
-                    if !value.attachmentIDs.isEmpty { Text("\(value.attachmentIDs.count) 张关联照片").font(.caption).foregroundStyle(.secondary) }
-                    Text(value.notes)
+                    ForEach(value.foods) { food in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(food.name + (food.quantity.isEmpty ? "" : " · " + food.quantity)).font(.subheadline.weight(.semibold))
+                            TagFlowLayout(spacing: 5) {
+                                if let v = food.caloriesKcal { metricChip("热量", v.value.short + " kcal") }
+                                if let v = food.proteinG { metricChip("蛋白", v.value.short + " g") }
+                                if let v = food.carbsG { metricChip("碳水", v.value.short + " g") }
+                                if let v = food.fatG { metricChip("脂肪", v.value.short + " g") }
+                            }
+                        }
+                        .padding(10)
+                        .background(BojiStyle.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    if !value.attachmentIDs.isEmpty {
+                        Label("\(value.attachmentIDs.count) 张关联照片", systemImage: "photo")
+                            .font(.caption).foregroundStyle(BojiStyle.graphite)
+                    }
+                    if !value.notes.isEmpty { Text(value.notes).font(.caption).foregroundStyle(BojiStyle.graphite) }
                 }
             default: EmptyView()
             }
-        }.frame(maxWidth: .infinity, alignment: .leading).font(.subheadline).textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .font(.subheadline)
+        .textSelection(.enabled)
     }
+
+    private func snapshotRow(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+            Text(value).font(.subheadline).foregroundStyle(BojiStyle.ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(BojiStyle.paper, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
+
+    private func metricChip(_ label: String, _ value: String) -> some View {
+        HStack(spacing: 3) {
+            Text(label).foregroundStyle(BojiStyle.graphite)
+            Text(value).fontWeight(.semibold).foregroundStyle(BojiStyle.ink)
+        }
+        .font(.system(size: 11))
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(BojiStyle.sunk.opacity(0.75), in: Capsule())
+    }
+
     func templateSummary(_ item: TemplateExercise) -> String {
-        var parts = [item.name, "\(item.setCount) 组"]
+        var parts = ["\(item.setCount) 组"]
         if let value = item.targetWeightKg { parts.append("\(value.short) kg") }
         if let value = item.targetReps { parts.append("\(value) 次") }
-        if let value = item.targetDurationSeconds { parts.append("\((value / 60).short) 分钟") }
+        if let value = item.targetDurationSeconds { parts.append("\((value / 60).short) 分") }
         if let value = item.targetDistanceKm { parts.append("\(value.short) km") }
         return parts.joined(separator: " · ")
     }
     func setSummary(_ set: TrainingSet, number: Int) -> String {
-        var parts = ["第 \(number) 组", set.completed ? "已完成" : "未完成"]
-        if let value = set.weightKg { parts.append("\(value.short) kg") }
-        if let value = set.reps { parts.append("\(value) 次") }
-        if let value = set.durationSeconds { parts.append("\((value / 60).short) 分钟") }
-        if let value = set.distanceKm { parts.append("\(value.short) km") }
-        if let value = set.exertion { parts.append("力竭指数 \(value.short)/10") }
-        return parts.joined(separator: " · ")
-    }
-    @ViewBuilder func nutrient(_ name: String, _ value: NutritionValue?, _ unit: String) -> some View {
-        if let value {
-            Text("\(name)：\(value.value.short) \(unit) · " + (value.source == "agent_estimate" ? "估算" : value.source == "label" ? "包装标签" : "手动填写")).font(.caption)
-            if let basis = value.basis, !basis.isEmpty { Text(basis).font(.caption).foregroundStyle(.secondary) }
+        var parts = ["#\(number)"]
+        if let value = set.weightKg, let reps = set.reps { parts.append("\(value.short)kg×\(reps)") }
+        else {
+            if let value = set.weightKg { parts.append("\(value.short)kg") }
+            if let value = set.reps { parts.append("\(value)次") }
         }
+        if let value = set.durationSeconds { parts.append("\((value / 60).short)分") }
+        if let value = set.distanceKm { parts.append("\(value.short)km") }
+        if let value = set.exertion { parts.append("RPE \(value.short)") }
+        if parts.count == 1 { parts.append(set.completed ? "已完成" : "待练") }
+        return parts.joined(separator: " ")
     }
 }
 struct ConflictView: View {
@@ -260,18 +556,57 @@ struct ConflictView: View {
     var remote: RecordEnvelope? { record.conflict.flatMap { try? JSONDecoder().decode(RecordEnvelope.self, from: $0) } }
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("两端都修改了这条资料").font(.title2.bold())
-                Text("查看内容后选择保留哪个版本。系统会记录这次处理。").font(.subheadline).foregroundStyle(.secondary)
-                SectionTitle(title: "本机内容")
-                SnapshotView(record: RecordEnvelope(id: record.id, kind: record.kind, data: record.value, version: record.serverVersion, archived: record.archived, createdAt: record.createdAt, updatedAt: record.updatedAt)).bojiCard()
-                SectionTitle(title: "在线内容")
-                if let remote { SnapshotView(record: remote).bojiCard() }
-                Button("保留本机内容") { resolve(true) }.buttonStyle(.borderedProminent)
-                Button("使用在线内容") { resolve(false) }.buttonStyle(.bordered)
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label("版本冲突", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(BojiStyle.warn)
+                    Text("两端都修改了这条资料").font(BojiType.pageTitle)
+                    Text("对比本机与云端内容后选择保留哪一版，处理结果会记入历史。")
+                        .font(.subheadline).foregroundStyle(BojiStyle.graphite)
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("本机内容", systemImage: "iphone").font(.subheadline.weight(.bold))
+                        Spacer()
+                        Text("待上传").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+                            .padding(.horizontal, 8).padding(.vertical, 3).background(BojiStyle.sunk, in: Capsule())
+                    }
+                    SnapshotView(record: RecordEnvelope(id: record.id, kind: record.kind, data: record.value, version: record.serverVersion, archived: record.archived, createdAt: record.createdAt, updatedAt: record.updatedAt))
+                }
+                .bojiFocusGlassCard(radius: 20, inset: 14, dark: false)
+
+                if let remote {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Label("在线内容", systemImage: "icloud").font(.subheadline.weight(.bold))
+                            Spacer()
+                            Text("v\(remote.version)").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.iron)
+                                .padding(.horizontal, 8).padding(.vertical, 3).background(BojiStyle.signal, in: Capsule())
+                        }
+                        SnapshotView(record: remote)
+                    }
+                    .bojiFocusGlassCard(radius: 20, inset: 14, dark: false, tint: BojiStyle.signal.opacity(0.08))
+                }
                 ErrorNotice(message: error)
-            }.padding(20)
-        }.pageCanvas().navigationTitle("处理修改冲突").navigationBarTitleDisplayMode(.inline)
+            }
+            .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 32)
+        }
+        .pageCanvas(.trainingFatigued)
+        .navigationTitle("处理修改冲突")
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            BojiGlassContainer(spacing: 10) {
+                HStack(spacing: 8) {
+                    Button("保留本机") { resolve(true) }
+                        .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
+                    Button("使用在线") { resolve(false) }
+                        .buttonStyle(BojiSecondaryButtonStyle())
+                }
+            }
+            .bojiStickyDock()
+        }
     }
     func resolve(_ local: Bool) { do { try store.resolveConflict(record, keepLocal: local); dismiss() } catch { self.error = error.localizedDescription } }
 }

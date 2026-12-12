@@ -114,42 +114,57 @@ struct WorkoutProposalReview: View {
     var body: some View {
         if let record = store.record(proposal.recordID), !record.archived,
            let current = record.decoded(Workout.self), let next = proposal.decodedWorkout {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(proposal.actorName + " · 仅调整本次训练").font(.caption.weight(.semibold))
-                Text(current.title).font(.headline)
-                Text(proposal.summary).font(.subheadline)
-                ForEach(Array(summarizeAgentWorkoutDiff(local: current, remote: next).enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.subheadline.weight(.medium))
-                }
-                DisclosureGroup("查看全部安排") {
-                    ForEach(next.exercises) { exercise in
-                        HStack {
-                            Text(exercise.name)
-                            Spacer()
-                            Text("\(exercise.sets.filter { $0.skipped != true }.count) 组")
-                            if let t = exercise.targets { Text(targetsSummary(t, kind: exercise.kind, load: exercise.loadMode)) }
-                        }.font(.caption)
+            let stale = record.serverVersion != proposal.baseVersion
+            BojiWorkoutProposalCard(
+                actorName: proposal.actorName,
+                badge: "仅调整本次训练",
+                summary: proposal.summary,
+                previous: current,
+                next: next,
+                footerHint: "保留已记录的组，长期计划不变",
+                warning: stale ? "训练已更新，请让 Agent 重新提议。" : nil,
+                disabled: busy
+            ) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if current.status == "planned" {
+                        BojiGlassContainer(spacing: 10) {
+                            HStack(spacing: 8) {
+                                Button {
+                                    BojiHaptics.pop()
+                                    resolve(current, true)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "checkmark")
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(BojiStyle.signal)
+                                        Text("采纳本次调整")
+                                    }
+                                }
+                                .accessibilityIdentifier("acceptScheduledProposal")
+                                .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
+                                .disabled(stale)
+
+                                Button("忽略") {
+                                    BojiHaptics.tap()
+                                    resolve(current, false)
+                                }
+                                .buttonStyle(BojiSecondaryButtonStyle())
+                                .frame(width: 82)
+                            }
+                        }
+                    } else if current.status == "in_progress" {
+                        NavigationLink { WorkoutEditor(record: record) } label: {
+                            Label("回到训练中核对", systemImage: "arrow.right")
+                        }
+                        .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
+                    } else {
+                        Button("关闭过期提案") { resolve(current, false) }
+                            .buttonStyle(BojiSecondaryButtonStyle())
+                            .disabled(busy)
                     }
-                    if !next.notes.isEmpty { Text(next.notes).font(.caption) }
+                    ErrorNotice(message: message)
                 }
-                if record.serverVersion != proposal.baseVersion {
-                    Text("训练已更新，请让 Agent 重新提议。").font(.caption)
-                }
-                if current.status == "planned" {
-                    HStack {
-                        Button("采纳本次调整") { resolve(current, true) }
-                            .accessibilityIdentifier("acceptScheduledProposal")
-                            .buttonStyle(.borderedProminent)
-                            .disabled(record.serverVersion != proposal.baseVersion)
-                        Button("忽略") { resolve(current, false) }.buttonStyle(.bordered)
-                    }.disabled(busy)
-                } else if current.status == "in_progress" {
-                    NavigationLink("回到训练中核对") { WorkoutEditor(record: record) }
-                } else {
-                    Button("关闭过期提案") { resolve(current, false) }.disabled(busy)
-                }
-                ErrorNotice(message: message)
-            }.padding(14).background(BojiStyle.sunk, in: RoundedRectangle(cornerRadius: 16))
+            }
         }
     }
 
@@ -270,9 +285,9 @@ struct AgentHome: View {
                 PersonalAgentConnectionContent().padding(18)
             }
         }.agentCanvas().navigationTitle("Personal Agent").navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 if store.inbox.ready {
-                    CollaborationComposer().id(store.credentials?.id).agentDock().background(BojiStyle.paper)
+                    CollaborationComposer().id(store.credentials?.id).agentDock()
                 }
             }
             .toolbar {

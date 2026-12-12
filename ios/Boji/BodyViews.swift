@@ -127,27 +127,88 @@ struct BodyHistoryView: View {
             .sorted { dateFromISO($0.1.occurredAt) > dateFromISO($1.1.occurredAt) }
     }
     var body: some View {
-        List {
-            ErrorNotice(message: error)
-            if rows.isEmpty { Text("还没有体重记录。").foregroundStyle(.secondary) }
-            ForEach(rows, id: \.0.id) { record, m in
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text([m.weightKg.map { $0.formatted(.number.precision(.fractionLength(1))) + " kg" }, m.bodyFatPercent.map { "体脂 " + $0.short + "%" }]
-                            .compactMap { $0 }.joined(separator: " · ")).font(.body.weight(.semibold))
-                        Text(dateFromISO(m.occurredAt).formatted(date: .abbreviated, time: .shortened) + " · " + Self.sourceName(m.source))
-                            .font(.caption).foregroundStyle(.secondary)
-                        if !m.notes.isEmpty { Text(m.notes).font(.caption).foregroundStyle(.secondary) }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ErrorNotice(message: error)
+                if rows.isEmpty {
+                    EmptyCard(icon: "scalemass", title: "还没有体重记录", detail: "手动记录或开启 Apple 健康导入后，历史变化会清晰呈现在这里。")
+                }
+                ForEach(Array(rows.enumerated()), id: \.element.0.id) { index, pair in
+                    let record = pair.0
+                    let m = pair.1
+                    let prevWeight = rows.indices.contains(index + 1) ? rows[index + 1].1.weightKg : nil
+                    let delta = (m.weightKg != nil && prevWeight != nil) ? (m.weightKg! - prevWeight!) : nil
+
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .lastTextBaseline, spacing: 6) {
+                                if let w = m.weightKg {
+                                    Text(w.formatted(.number.precision(.fractionLength(1))))
+                                        .font(.numeral(26, weight: .bold))
+                                        .foregroundStyle(BojiStyle.ink)
+                                    Text("kg")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(BojiStyle.graphite)
+                                }
+                                if let delta, abs(delta) >= 0.05 {
+                                    Text((delta > 0 ? "+" : "") + delta.formatted(.number.precision(.fractionLength(1))))
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(delta > 0 ? BojiStyle.warn : BojiStyle.ink)
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .background((delta > 0 ? BojiStyle.warn.opacity(0.14) : BojiStyle.signal.opacity(0.45)), in: Capsule())
+                                }
+                                if let fat = m.bodyFatPercent {
+                                    Text("体脂 \(fat.short)%")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(BojiStyle.ink)
+                                        .padding(.horizontal, 7).padding(.vertical, 2)
+                                        .background(BojiStyle.sunk, in: Capsule())
+                                }
+                            }
+                            HStack(spacing: 6) {
+                                Text(dateFromISO(m.occurredAt).formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption)
+                                    .foregroundStyle(BojiStyle.graphite)
+                                Text("·").foregroundStyle(BojiStyle.graphite)
+                                Text(Self.sourceName(m.source))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.graphite)
+                            }
+                            if !m.notes.isEmpty {
+                                Text(m.notes).font(.caption).foregroundStyle(BojiStyle.graphite).lineLimit(2)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        if store.isPending(record.id) {
+                            Image(systemName: "icloud.and.arrow.up").font(.caption).foregroundStyle(BojiStyle.graphite)
+                        }
+                        Menu {
+                            Button("归档这条记录", systemImage: "archivebox", role: .destructive) {
+                                do { try store.archive(record) } catch { self.error = error.localizedDescription }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(BojiStyle.graphite)
+                                .frame(width: 32, height: 32)
+                                .contentShape(Rectangle())
+                        }
                     }
-                    Spacer()
-                    if store.isPending(record.id) { Image(systemName: "icloud.and.arrow.up").foregroundStyle(.secondary) }
-                }.accessibilityElement(children: .combine).accessibilityIdentifier("bodyRow_" + record.id)
-                    .swipeActions {
-                        Button("归档", role: .destructive) {
+                    .bojiCard(radius: 18, inset: 13)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("bodyRow_" + record.id)
+                    .contextMenu {
+                        Button("归档", systemImage: "archivebox", role: .destructive) {
                             do { try store.archive(record) } catch { self.error = error.localizedDescription }
                         }
                     }
+                }
             }
-        }.scrollContentBackground(.hidden).pageCanvas().navigationTitle("体重记录").navigationBarTitleDisplayMode(.inline)
+            .padding(18)
+        }
+        .pageCanvas(.profile)
+        .navigationTitle("体重记录")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

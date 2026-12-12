@@ -205,26 +205,55 @@ struct TaskConversation: View {
             }.padding(20)
         }.pageCanvas().navigationTitle("Agent 对话").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !latest.running {
-                    HStack(alignment: .bottom, spacing: 12) {
-                        TextField("继续追问或补充信息", text: $reply, axis: .vertical).lineLimit(1...5).padding(12)
-                            .background(BojiStyle.canvas, in: RoundedRectangle(cornerRadius: 14)).accessibilityIdentifier("followupPrompt")
-                        Button {
-                            sending = true
-                            Task {
-                                do { _ = try await store.followup(latest, prompt: reply, requestID: replyRequestID, modelChoice: modelChoice); reply = ""; replyRequestID = newID() }
-                                catch { self.error = error.localizedDescription }
-                                sending = false
+                    let canSend = !sending && !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    BojiGlassContainer(spacing: 10) {
+                        HStack(alignment: .bottom, spacing: 8) {
+                            Menu {
+                                Picker("下次回复的模型", selection: $modelChoice) { ForEach(AgentModelChoice.allCases) { choice in Text(choice.title).tag(choice) } }
+                            } label: {
+                                Image(systemName: "slider.horizontal.3")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.ink)
+                                    .frame(width: 44, height: 44)
+                                    .bojiLiquidGlass(.frost(interactive: true), in: Circle())
                             }
-                        } label: {
-                            if sending { ProgressView() }
-                            else { Image(systemName: "arrow.up").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(BojiStyle.green, in: Circle()) }
-                        }.disabled(sending || reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityIdentifier("sendFollowup")
-                        Menu {
-                            Picker("下次回复的模型", selection: $modelChoice) { ForEach(AgentModelChoice.allCases) { choice in Text(choice.title).tag(choice) } }
-                        } label: { Image(systemName: "slider.horizontal.3").foregroundStyle(BojiStyle.green) }.accessibilityIdentifier("followupModelPicker")
-                    }.padding(14).background(.white)
+                            .accessibilityIdentifier("followupModelPicker")
+
+                            TextField("继续追问或补充信息…", text: $reply, axis: .vertical)
+                                .font(BojiType.body)
+                                .lineLimit(1...4)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 11)
+                                .frame(minHeight: 44)
+                                .bojiLiquidGlass(.frost(tint: BojiStyle.card.opacity(0.72), interactive: false), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                .accessibilityIdentifier("followupPrompt")
+
+                            Button {
+                                BojiHaptics.pop()
+                                sending = true
+                                Task {
+                                    do { _ = try await store.followup(latest, prompt: reply, requestID: replyRequestID, modelChoice: modelChoice); reply = ""; replyRequestID = newID() }
+                                    catch { self.error = error.localizedDescription }
+                                    sending = false
+                                }
+                            } label: {
+                                Group {
+                                    if sending { ProgressView().tint(BojiStyle.iron) }
+                                    else { Image(systemName: "arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(canSend ? BojiStyle.iron : BojiStyle.graphite.opacity(0.5)) }
+                                }
+                                .frame(width: 44, height: 44)
+                                .bojiLiquidGlass(canSend ? .signalTint(interactive: true) : .frost(interactive: false), in: Circle())
+                            }
+                            .buttonStyle(BojiPressStyle(haptic: false))
+                            .disabled(!canSend)
+                            .accessibilityIdentifier("sendFollowup")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
                 }
             }
             .confirmationDialog("撤销这次任务保存的修改？如果资料已有后续修改，系统会保留后续内容并提示你。", isPresented: $confirmUndo) {

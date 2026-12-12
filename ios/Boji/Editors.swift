@@ -38,20 +38,32 @@ struct PreferenceTagEditor: View {
             TagFlowLayout {
                 ForEach(choices, id: \.self) { tag in
                     Button {
+                        BojiHaptics.tick()
                         var next = selected
                         if next.contains(tag) { next.removeAll { $0 == tag } } else { next.append(tag) }
                         value = next.joined(separator: "、")
                     } label: {
                         HStack(spacing: 5) {
-                            if selected.contains(tag) { Image(systemName: "checkmark").font(.caption) }
-                            Text(tag).font(.subheadline.weight(.medium))
-                        }.padding(.horizontal, 12).padding(.vertical, 10)
-                            .background(selected.contains(tag) ? BojiStyle.signal.opacity(0.35) : BojiStyle.sunk.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
-                    }.buttonStyle(.plain).accessibilityIdentifier("tag_" + title + "_" + tag)
+                            if selected.contains(tag) { Image(systemName: "checkmark").font(.caption2.bold()) }
+                            Text(tag).font(.caption.weight(.semibold))
+                        }.padding(.horizontal, 12).padding(.vertical, 8)
+                            .foregroundStyle(selected.contains(tag) ? BojiStyle.iron : BojiStyle.ink)
+                            .background(selected.contains(tag) ? BojiStyle.signal.opacity(0.65) : BojiStyle.sunk.opacity(0.55), in: Capsule())
+                    }.buttonStyle(BojiPressStyle(haptic: false)).accessibilityIdentifier("tag_" + title + "_" + tag)
                         .accessibilityAddTraits(selected.contains(tag) ? .isSelected : [])
                 }
-                Button { adding.toggle() } label: { Label("自定义", systemImage: "plus").font(.subheadline).padding(10) }
-                    .buttonStyle(.plain).accessibilityIdentifier("addTag_" + title)
+                Button {
+                    BojiHaptics.tap()
+                    adding.toggle()
+                } label: {
+                    Label("自定义", systemImage: "plus")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BojiStyle.graphite)
+                        .padding(.horizontal, 11).padding(.vertical, 8)
+                        .background(BojiStyle.paper, in: Capsule())
+                        .overlay { Capsule().strokeBorder(BojiStyle.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
+                }
+                    .buttonStyle(BojiPressStyle(haptic: false)).accessibilityIdentifier("addTag_" + title)
             }
             if adding {
                 HStack {
@@ -139,11 +151,43 @@ struct ProfileEditor: View {
                     Text("时间与训练量").font(.headline)
                     ForEach(["每周训练", "单次时长", "组间休息", "训练容量"], id: \.self) { label in
                         DisclosureGroup {
-                            preferenceField(label, value: binding($training, label), hint: hint(label))
+                            VStack(alignment: .leading, spacing: 8) {
+                                let presets = quickPresets(for: label)
+                                if !presets.isEmpty {
+                                    TagFlowLayout(spacing: 6) {
+                                        ForEach(presets, id: \.self) { preset in
+                                            let active = training.fields[label] == preset
+                                            Button {
+                                                BojiHaptics.tick()
+                                                training.fields[label] = preset
+                                            } label: {
+                                                Text(preset)
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(active ? BojiStyle.iron : BojiStyle.ink)
+                                                    .padding(.horizontal, 10).padding(.vertical, 6)
+                                                    .background(active ? BojiStyle.signal.opacity(0.75) : BojiStyle.sunk.opacity(0.6), in: Capsule())
+                                            }
+                                            .buttonStyle(BojiPressStyle(haptic: false))
+                                        }
+                                    }
+                                    .padding(.top, 4)
+                                }
+                                preferenceField(label, value: binding($training, label), hint: hint(label))
+                            }
                         } label: {
-                            HStack { Text(label); Spacer(); Text(training.fields[label, default: "未设置"]).foregroundStyle(BojiStyle.graphite).lineLimit(1) }
+                            HStack {
+                                Text(label).font(.subheadline.weight(.medium)).foregroundStyle(BojiStyle.ink)
+                                Spacer()
+                                let val = training.fields[label, default: ""]
+                                Text(val.isEmpty ? "未设置" : val)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(val.isEmpty ? BojiStyle.graphite : BojiStyle.ink)
+                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                    .background(val.isEmpty ? Color.clear : BojiStyle.sunk.opacity(0.65), in: Capsule())
+                                    .lineLimit(1)
+                            }
                         }
-                        Divider()
+                        if label != "训练容量" { Divider() }
                     }
                 }.bojiCard()
                 VStack(alignment: .leading, spacing: 14) {
@@ -174,6 +218,14 @@ struct ProfileEditor: View {
     }
     private func hint(_ label: String) -> String {
         ["每周训练": "例如每周 3 天", "单次时长": "例如 45–60 分钟", "组间休息": "例如 90–120 秒", "训练容量": "例如每次工作组数；不确定可以留空"][label] ?? "未设置"
+    }
+    private func quickPresets(for label: String) -> [String] {
+        switch label {
+        case "每周训练": ["每周 3 天", "每周 4 天", "每周 5 天", "每周 6 天"]
+        case "单次时长": ["45 分钟", "60 分钟", "75 分钟", "90 分钟"]
+        case "组间休息": ["60–90 秒", "90–120 秒", "2–3 分钟"]
+        default: []
+        }
     }
     func save() {
         do {

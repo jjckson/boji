@@ -16,26 +16,87 @@ struct RememberWorkoutChanges: View {
         }
     }
     var body: some View {
-        List {
-            Section {
-                Text("将这些替换保存到来源计划，之后从计划开始训练会使用新动作。")
-                Text("保留原计划组数与其他动作；新器械的重量留空。已完成训练记录不变。").font(.caption).foregroundStyle(.secondary)
-            }
-            ForEach(changes) { exercise in
-                if let index = exercise.sourceExerciseIndex, let template, template.exercises.indices.contains(index) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(template.exercises[index].name).foregroundStyle(.secondary)
-                        Label(exercise.name, systemImage: "arrow.down.right").font(.headline)
-                        Text("\(template.exercises[index].setCount) 组 · 重量重新设置").font(.caption)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label("同步至来源计划", systemImage: "calendar.badge.checkmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(BojiStyle.graphite)
+                    Text("以后也这样练").font(BojiType.pageTitle)
+                    Text("保留原计划组数与其他动作，新器械的重量留空；已完成训练记录不变。")
+                        .font(.subheadline)
+                        .foregroundStyle(BojiStyle.graphite)
+                }
+
+                if changes.isEmpty {
+                    EmptyCard(icon: "arrow.left.arrow.right", title: "暂无可同步的替换", detail: "本次训练中的动作替换已经同步或暂不可用。")
+                }
+
+                ForEach(changes) { exercise in
+                    if let index = exercise.sourceExerciseIndex, let template, template.exercises.indices.contains(index) {
+                        let old = template.exercises[index]
+                        HStack(spacing: 9) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("原动作").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+                                Text(old.name)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(BojiStyle.graphite)
+                                    .strikethrough()
+                                Text("\(old.setCount) 组").font(.caption2).foregroundStyle(BojiStyle.graphite)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(11)
+                            .background(BojiStyle.sunk.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                            Image(systemName: "arrow.right")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(BojiStyle.graphite)
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("新动作").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+                                Text(exercise.name)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(BojiStyle.ink)
+                                Text("\(old.setCount) 组 · 重量重设").font(.caption2).foregroundStyle(BojiStyle.graphite)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 14).padding(.trailing, 11).padding(.vertical, 11)
+                            .background(BojiStyle.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(BojiStyle.signal).frame(width: 3.5).padding(.vertical, 7).padding(.leading, 4)
+                            }
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BojiStyle.line, lineWidth: 0.9)
+                            }
+                        }
+                        .bojiFocusGlassCard(radius: 18, inset: 12, dark: false)
                     }
                 }
+                ErrorNotice(message: error)
             }
-            Section {
-                Button("保存到来源计划") { apply() }.disabled(changes.isEmpty).accessibilityIdentifier("applyPermanentReplacement")
+            .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 32)
+        }
+        .pageCanvas(.trainingReady)
+        .navigationTitle("以后也这样练")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button {
+                BojiHaptics.pop()
+                apply()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(BojiStyle.signal)
+                    Text("保存到来源计划")
+                }
             }
-            ErrorNotice(message: error)
-        }.navigationTitle("以后也这样练").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
+            .disabled(changes.isEmpty)
+            .accessibilityIdentifier("applyPermanentReplacement")
+            .bojiStickyDock()
+        }
     }
     private func apply() {
         do {

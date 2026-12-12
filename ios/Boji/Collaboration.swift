@@ -245,6 +245,34 @@ private struct InboxDisk: Codable {
     }
 }
 
+// MARK: - 协作名称与语义辅助
+
+private func collaborationRecipientName(_ recipient: CollaborationRecipient, among all: [CollaborationRecipient]) -> String {
+    let duplicates = all.filter { $0.name == recipient.name }.count
+    return duplicates > 1 ? "\(recipient.name) (\(recipient.id.prefix(4)))" : recipient.name
+}
+
+private func collaborationRecordIcon(_ kind: String) -> String {
+    switch kind {
+    case "workout": "dumbbell.fill"
+    case "meal": "fork.knife"
+    case "body": "scalemass.fill"
+    case "page": "calendar"
+    case "profile": "person.crop.circle"
+    default: "doc.text"
+    }
+}
+
+private func bojiBodyPartLabel(_ raw: String?) -> String? {
+    guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+    let map = [
+        "chest": "胸部", "back": "背部", "legs": "腿部", "shoulders": "肩部",
+        "arms": "手臂", "core": "核心", "cardio": "有氧", "full_body": "全身",
+        "glutes": "臀部", "biceps": "二头", "triceps": "三头", "calves": "小腿"
+    ]
+    return map[raw.lowercased()] ?? raw
+}
+
 struct CollaborationEntry: View {
     @Environment(AppStore.self) private var store
     let source: String
@@ -257,9 +285,14 @@ struct CollaborationEntry: View {
     var body: some View {
         if store.inbox.ready {
             Button { open = true } label: {
-                Label(title, systemImage: "bubble.left.and.text.bubble.right")
-                    .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                Label(title, systemImage: "sparkles")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(BojiStyle.ink)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 42)
+                    .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
             }
+            .buttonStyle(BojiPressStyle())
             .accessibilityIdentifier("collaborate_" + source)
             .sheet(isPresented: $open) {
                 CollaborationSheet(source: source, context: context, suggestion: suggestion, proposal: proposal)
@@ -277,22 +310,41 @@ struct CollaborationSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                CollaborationComposer(source: source, initial: context, suggestion: suggestion, proposal: proposal, close: { dismiss() })
-                    .padding(16)
-            }.agentCanvas().navigationTitle("发起协作").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
-        }.paperSheet().presentationDetents([.medium, .large])
+            CollaborationComposer(
+                source: source,
+                initial: context,
+                suggestion: suggestion,
+                proposal: proposal,
+                presentationMode: .sheet,
+                close: { dismiss() }
+            )
+            .navigationTitle("发起协作")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+        .paperSheet()
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground { BojiAmbientCanvas(mood: .agent) }
     }
 }
 
 struct CollaborationComposer: View {
+    enum PresentationMode { case inlineDock, sheet }
+
     @Environment(AppStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var source = "agent"
     var initial = CollaborationContext()
     var suggestion = ""
     var proposal = false
+    var presentationMode: PresentationMode = .inlineDock
     var close: (() -> Void)?
+
     @State private var error: String?
     @State private var adding = false
     @State private var expanded = false
@@ -300,132 +352,456 @@ struct CollaborationComposer: View {
     @State private var submitted = false
     @State private var account = ""
     @State private var draft = CollaborationDraft(assignedActorID: "", prompt: "", mode: "advice", source: "agent", context: .init())
+
     private var box: CollaborationInbox { store.inbox }
     private var receiver: CollaborationRecipient? { box.recipient(draft.assignedActorID) }
-    private var key: String { [source,initial.workoutID ?? "",initial.exerciseID ?? "",initial.setID ?? ""].joined(separator: "-") }
+    private var key: String { [source, initial.workoutID ?? "", initial.exerciseID ?? "", initial.setID ?? ""].joined(separator: "-") }
     private var contextWorkout: Workout? { store.record(draft.context.workoutID ?? "")?.decoded(Workout.self) }
     private var focused: Exercise? { contextWorkout?.exercises.first { $0.id == draft.context.exerciseID } }
-    private var compact: Bool { source == "agent" && !expanded }
+    private var compact: Bool { presentationMode == .inlineDock && source == "agent" && !expanded }
+    private var canSend: Bool {
+        receiver != nil && !box.caps.paused
+            && !draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && draft.prompt.count <= 12000
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if compact && draft.prompt.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        shortcut("调整训练", "请帮我调整本次训练，", true)
-                        shortcut("训练复盘", "请复盘最近一次训练并给出下次建议。")
-                        shortcut("安排下次", "请帮我安排下一次训练，", true)
-                        shortcut("分析饮食", "请分析今天已经吃过的食物和营养。")
-                    }
-                }
-            }
-            HStack {
-                Menu {
-                    ForEach(box.recipients) { item in
-                        Button(item.label) {
-                            draft.assignedActorID = item.id
-                            if !item.canPropose { draft.mode = "advice" }
-                        }
-                    }
-                } label: {
-                    Label(receiver?.label ?? "选择接收者", systemImage: "person.crop.circle")
-                        .lineLimit(1).font(.subheadline.weight(.medium))
-                }
-                Spacer()
-                Menu {
-                    Button("只给建议") { draft.mode = "advice" }
-                    if receiver?.canPropose == true && source != "meal" {
-                        Button("提案需我确认") { draft.mode = "proposal" }
-                    }
-                } label: {
-                    Label(draft.mode == "proposal" ? "提案需我确认" : "只给建议", systemImage: "chevron.down")
-                        .font(.caption.weight(.medium))
-                }.accessibilityIdentifier("collaborationMode")
-            }
-            if let receiver, !compact || source == "workout_editor" {
-                Text(receiver.role == "worker" ? "由指定 Mac 接手。可以继续训练。" :
-                     "接收偏好 · " + box.schedule(receiver.id) + "。可以继续训练，也可以手动提醒。")
-                    .font(.caption).foregroundStyle(BojiStyle.graphite)
-            }
-            if !compact {
+        Group {
+            if presentationMode == .sheet {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                    ForEach(draft.context.keys, id: \.self) { id in
-                        Button { draft.context.remove(id) } label: {
-                            Label(store.record(id)?.title ?? "关联记录不可用", systemImage: "xmark.circle")
-                        }.font(.subheadline)
+                    VStack(alignment: .leading, spacing: 14) {
+                        recipientAndModeHeader
+                        contextFocusCard
+                        if draft.prompt.isEmpty { quickPromptsStrip }
+                        ErrorNotice(message: error)
                     }
-                    if let workout = contextWorkout {
-                        Text("已完成 \(workout.completedSets)/\(workout.totalSets) 组 · 发送后读取最新进度").font(.caption)
-                        Picker("关联动作", selection: Binding(get: { draft.context.exerciseID ?? "" }, set: {
-                            draft.context.exerciseID = $0.isEmpty ? nil : $0; draft.context.setID = nil
-                        })) {
-                            Text("整次训练").tag("")
-                            ForEach(workout.exercises) { Text($0.name).tag($0.id) }
-                        }
-                        if let focused {
-                            Picker("关联组", selection: Binding(get: { draft.context.setID ?? "" }, set: { draft.context.setID = $0.isEmpty ? nil : $0 })) {
-                                Text("全部组").tag("")
-                                ForEach(Array(focused.sets.enumerated()), id: \.element.id) { i, set in Text("第 \(i+1) 组").tag(set.id) }
-                            }
-                        }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 10)
+                    .padding(.bottom, 24)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .bojiSoftScrollEdges()
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    floatingInputBar
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                        .padding(.bottom, 10)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    if compact && draft.prompt.isEmpty {
+                        quickPromptsStrip
                     }
-                    if let from = draft.context.from, let to = draft.context.to {
-                        Text(dateFromISO(from).formatted(date: .abbreviated, time: .omitted) + " – " + dateFromISO(to).formatted(date: .abbreviated, time: .omitted)).font(.caption)
+                    recipientAndModeHeader
+                    if !compact {
+                        contextFocusCard
+                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     }
-                    Text("移除关联不会更改已有资料权限。").font(.caption).foregroundStyle(BojiStyle.graphite)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(height: source == "agent" ? 145 : (contextWorkout == nil && draft.context.keys.count <= 1 ? 82 : 180))
+                    floatingInputBar
+                    ErrorNotice(message: error)
+                }
+                .animation(reduceMotion ? nil : BojiMotion.accordion, value: expanded)
             }
-            HStack(alignment: .bottom, spacing: 9) {
-                Menu {
-                    Button("添加记录") { adding = true }
-                    if source == "agent" { Button(expanded ? "收起关联" : "查看关联") { expanded.toggle() } }
-                } label: {
-                    Image(systemName: draft.context.keys.isEmpty ? "plus.circle" : "paperclip.circle.fill")
-                        .font(.title2).frame(width: 36, height: 44)
-                }.accessibilityLabel("管理关联资料，共 \(draft.context.keys.count) 条")
-                TextField("告诉你的 Agent…", text: $draft.prompt, axis: .vertical)
-                    .lineLimit(1...4).padding(11).background(BojiStyle.sunk, in: RoundedRectangle(cornerRadius: 14))
-                    .focused($enteringPrompt).accessibilityIdentifier("collaborationPrompt")
-                Button { submit() } label: {
-                    Image(systemName: "arrow.up").font(.headline).frame(width: 44, height: 44)
-                        .background(BojiStyle.signal, in: Circle())
-                }.accessibilityLabel("发送请求").accessibilityIdentifier("sendCollaboration")
-                    .disabled(receiver == nil || box.caps.paused || draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.prompt.count > 12000)
-            }
-            ErrorNotice(message: error)
-        }.foregroundStyle(BojiStyle.ink)
+        }
+        .foregroundStyle(BojiStyle.ink)
         .onChange(of: store.credentials?.id, initial: true) { _, id in
             account = id ?? ""
             draft = box.draft(key) ?? fresh(suggestion, proposal)
         }
         .onChange(of: draft) { _, value in
-            if !submitted && store.credentials?.id == account { box.saveDraft(key, value.prompt.isEmpty && value.context.keys.isEmpty ? nil : value) }
+            if !submitted && store.credentials?.id == account {
+                box.saveDraft(key, value.prompt.isEmpty && value.context.keys.isEmpty ? nil : value)
+            }
         }
         .sheet(isPresented: $adding) {
             NavigationStack {
-                List(store.records.filter { !$0.archived && !draft.context.keys.contains($0.id) &&
-                    receiver?.kinds?.contains($0.kind) != false }, id: \.id) { record in
-                    Button {
-                        if record.kind == "workout" && draft.context.workoutID == nil { draft.context.workoutID = record.id }
-                        else { draft.context.recordIDs.append(record.id) }
-                        expanded = true; adding = false
-                    } label: {
-                        VStack(alignment: .leading) {
-                            Text(record.title)
-                            Text(dateFromISO(record.updatedAt).formatted()).font(.caption).foregroundStyle(.secondary)
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        let available = store.records.filter {
+                            !$0.archived && !draft.context.keys.contains($0.id) && receiver?.kinds?.contains($0.kind) != false
+                        }
+                        if available.isEmpty {
+                            EmptyCard(icon: "doc.text.magnifyingglass", title: "没有可添加的资料", detail: "当前可开放给该 Agent 的记录都已关联。")
+                        }
+                        ForEach(available, id: \.id) { record in
+                            Button {
+                                BojiHaptics.tap()
+                                if record.kind == "workout" && draft.context.workoutID == nil {
+                                    draft.context.workoutID = record.id
+                                } else {
+                                    draft.context.recordIDs.append(record.id)
+                                }
+                                expanded = true
+                                adding = false
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: collaborationRecordIcon(record.kind))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(BojiStyle.ink)
+                                        .frame(width: 36, height: 36)
+                                        .background(BojiStyle.sunk, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(record.title).font(.subheadline.weight(.semibold)).foregroundStyle(BojiStyle.ink).lineLimit(1)
+                                        Text(dateFromISO(record.updatedAt).formatted(date: .abbreviated, time: .shortened))
+                                            .font(.caption).foregroundStyle(BojiStyle.graphite)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(BojiStyle.ink)
+                                }
+                                .bojiCard(radius: 16, inset: 12)
+                            }
+                            .buttonStyle(BojiPressStyle())
                         }
                     }
-                }.navigationTitle("关联资料").toolbar { Button("完成") { adding = false } }
-            }.paperSheet()
+                    .padding(16)
+                }
+                .pageCanvas(.agent)
+                .navigationTitle("关联资料")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("完成") { adding = false } }
+                }
+            }
+            .paperSheet()
         }
     }
+
+    private var recipientAndModeHeader: some View {
+        BojiGlassContainer(spacing: 10) {
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(box.recipients) { item in
+                        Button {
+                            BojiHaptics.tick()
+                            draft.assignedActorID = item.id
+                            if !item.canPropose { draft.mode = "advice" }
+                        } label: {
+                            let label = collaborationRecipientName(item, among: box.recipients)
+                            if item.id == draft.assignedActorID {
+                                Label(label, systemImage: "checkmark")
+                            } else {
+                                Text(label)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if let receiver {
+                            AgentBrandGlyph(name: receiver.name, size: 26, circular: true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(collaborationRecipientName(receiver, among: box.recipients))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.ink)
+                                    .lineLimit(1)
+                                Text(receiver.role == "worker" ? "Mac 自动接手" : box.schedule(receiver.id))
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(BojiStyle.graphite)
+                                    .lineLimit(1)
+                            }
+                        } else {
+                            Image(systemName: "sparkles").font(.caption.bold()).foregroundStyle(BojiStyle.ink)
+                            Text("选择 Agent").font(.subheadline.weight(.semibold)).foregroundStyle(BojiStyle.ink)
+                        }
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(BojiStyle.graphite)
+                    }
+                    .padding(.leading, 6)
+                    .padding(.trailing, 11)
+                    .frame(minHeight: 38)
+                    .bojiLiquidGlass(.frost(tint: BojiStyle.card.opacity(0.62), interactive: true), in: Capsule())
+                }
+
+                Spacer(minLength: 4)
+
+                Menu {
+                    Button {
+                        BojiHaptics.tick()
+                        draft.mode = "advice"
+                    } label: {
+                        Label("只给建议", systemImage: draft.mode == "advice" ? "checkmark" : "text.bubble")
+                    }
+                    if receiver?.canPropose == true && source != "meal" {
+                        Button {
+                            BojiHaptics.tick()
+                            draft.mode = "proposal"
+                        } label: {
+                            Label("提案需我确认", systemImage: draft.mode == "proposal" ? "checkmark" : "slider.horizontal.3")
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(draft.mode == "proposal" ? BojiStyle.signal : BojiStyle.graphite.opacity(0.45))
+                            .frame(width: 6, height: 6)
+                        Text(draft.mode == "proposal" ? "提案需我确认" : "只给建议")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BojiStyle.ink)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(BojiStyle.graphite)
+                    }
+                    .padding(.horizontal, 11)
+                    .frame(minHeight: 36)
+                    .bojiLiquidGlass(
+                        draft.mode == "proposal"
+                            ? .frost(tint: BojiStyle.signal.opacity(0.20), interactive: true)
+                            : .frost(tint: BojiStyle.card.opacity(0.58), interactive: true),
+                        in: Capsule()
+                    )
+                }
+                .accessibilityIdentifier("collaborationMode")
+            }
+        }
+    }
+
+    private var contextFocusCard: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 6) {
+                Label("已关联资料", systemImage: "paperclip")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BojiStyle.graphite)
+                if !draft.context.keys.isEmpty {
+                    Text("\(draft.context.keys.count)")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(BojiStyle.ink)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(BojiStyle.sunk, in: Capsule())
+                }
+                Spacer()
+                Button {
+                    BojiHaptics.tap()
+                    adding = true
+                } label: {
+                    Label("添加", systemImage: "plus")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(BojiStyle.ink)
+                        .padding(.horizontal, 9)
+                        .frame(minHeight: 26)
+                        .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                }
+                .buttonStyle(BojiPressStyle())
+            }
+
+            if draft.context.keys.isEmpty {
+                Text("未关联特定记录，Agent 将基于你的全局档案回复。")
+                    .font(.caption)
+                    .foregroundStyle(BojiStyle.graphite)
+            } else {
+                TagFlowLayout(spacing: 7) {
+                    ForEach(draft.context.keys, id: \.self) { id in
+                        let record = store.record(id)
+                        Button {
+                            BojiHaptics.tap()
+                            withAnimation(reduceMotion ? nil : BojiMotion.press) {
+                                draft.context.remove(id)
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: collaborationRecordIcon(record?.kind ?? ""))
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(BojiStyle.graphite)
+                                Text(record?.title ?? "关联记录不可用")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.ink)
+                                    .lineLimit(1)
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(BojiStyle.graphite)
+                                    .frame(width: 16, height: 16)
+                                    .background(BojiStyle.sunk, in: Circle())
+                            }
+                            .padding(.leading, 10)
+                            .padding(.trailing, 6)
+                            .padding(.vertical, 6)
+                            .background(BojiStyle.card.opacity(0.86), in: Capsule())
+                            .overlay { Capsule().strokeBorder(BojiStyle.line.opacity(0.9), lineWidth: 0.9) }
+                        }
+                        .buttonStyle(BojiPressStyle())
+                    }
+                }
+            }
+
+            if let workout = contextWorkout {
+                Divider().opacity(0.55)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text("已完成 \(workout.completedSets)/\(workout.totalSets) 组")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BojiStyle.ink)
+                            .monospacedDigit()
+                        Text("· 发送后读取最新进度")
+                            .font(.caption2)
+                            .foregroundStyle(BojiStyle.graphite)
+                        Spacer()
+                    }
+                    SetTicks(completed: workout.completedSets, total: max(1, workout.totalSets))
+
+                    HStack(spacing: 8) {
+                        Text("调整范围")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BojiStyle.graphite)
+                        Spacer(minLength: 6)
+                        Menu {
+                            Button("整次训练") {
+                                draft.context.exerciseID = nil
+                                draft.context.setID = nil
+                            }
+                            ForEach(workout.exercises) { ex in
+                                Button(ex.name) {
+                                    draft.context.exerciseID = ex.id
+                                    draft.context.setID = nil
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(focused?.name ?? "整次训练")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.ink)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(BojiStyle.graphite)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(BojiStyle.card.opacity(0.9), in: Capsule())
+                            .overlay { Capsule().strokeBorder(BojiStyle.line, lineWidth: 0.9) }
+                        }
+
+                        if let focused {
+                            Menu {
+                                Button("全部组") { draft.context.setID = nil }
+                                ForEach(Array(focused.sets.enumerated()), id: \.element.id) { i, set in
+                                    Button("第 \(i + 1) 组") { draft.context.setID = set.id }
+                                }
+                            } label: {
+                                let selectedLabel: String = {
+                                    guard let setID = draft.context.setID,
+                                          let idx = focused.sets.firstIndex(where: { $0.id == setID }) else { return "全部组" }
+                                    return "第 \(idx + 1) 组"
+                                }()
+                                HStack(spacing: 4) {
+                                    Text(selectedLabel)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(BojiStyle.ink)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(BojiStyle.graphite)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(BojiStyle.card.opacity(0.9), in: Capsule())
+                                .overlay { Capsule().strokeBorder(BojiStyle.line, lineWidth: 0.9) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if let from = draft.context.from, let to = draft.context.to {
+                HStack(spacing: 5) {
+                    Image(systemName: "calendar").font(.caption2).foregroundStyle(BojiStyle.graphite)
+                    Text(dateFromISO(from).formatted(date: .abbreviated, time: .omitted) + " – " + dateFromISO(to).formatted(date: .abbreviated, time: .omitted))
+                        .font(.caption).foregroundStyle(BojiStyle.graphite)
+                }
+            }
+
+            HStack(spacing: 5) {
+                Image(systemName: "checkmark.shield").font(.caption2).foregroundStyle(BojiStyle.graphite)
+                Text("移除关联不会更改已有资料权限")
+                    .font(.caption2)
+                    .foregroundStyle(BojiStyle.graphite)
+            }
+        }
+        .bojiFocusGlassCard(radius: 18, inset: 13, dark: false)
+    }
+
+    private var quickPromptsStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            BojiGlassContainer(spacing: 8) {
+                HStack(spacing: 7) {
+                    shortcut("调整训练", icon: "slider.horizontal.3", "请帮我调整本次训练，", true)
+                    shortcut("训练复盘", icon: "chart.line.uptrend.xyaxis", "请复盘最近一次训练并给出下次建议。")
+                    shortcut("安排下次", icon: "calendar.badge.plus", "请帮我安排下一次训练，", true)
+                    shortcut("分析饮食", icon: "fork.knife", "请分析今天已经吃过的食物和营养。")
+                }
+            }
+        }
+    }
+
+    private var floatingInputBar: some View {
+        BojiGlassContainer(spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
+                Menu {
+                    Button { adding = true } label: { Label("添加记录", systemImage: "plus.circle") }
+                    if presentationMode == .inlineDock && source == "agent" {
+                        Button {
+                            withAnimation(reduceMotion ? nil : BojiMotion.accordion) { expanded.toggle() }
+                        } label: {
+                            Label(expanded ? "收起关联" : "查看关联", systemImage: expanded ? "chevron.down" : "paperclip")
+                        }
+                    }
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: draft.context.keys.isEmpty ? "plus" : "paperclip")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(BojiStyle.ink)
+                            .frame(width: 44, height: 44)
+                            .bojiLiquidGlass(.frost(interactive: true), in: Circle())
+                        if !draft.context.keys.isEmpty {
+                            Text("\(draft.context.keys.count)")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(BojiStyle.chalk)
+                                .frame(minWidth: 16, minHeight: 16)
+                                .background(BojiStyle.ink, in: Circle())
+                                .offset(x: 2, y: -2)
+                        }
+                    }
+                }
+                .accessibilityLabel("管理关联资料，共 \(draft.context.keys.count) 条")
+
+                TextField("告诉你的 Agent…", text: $draft.prompt, axis: .vertical)
+                    .font(BojiType.body)
+                    .lineLimit(1...4)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .frame(minHeight: 44)
+                    .bojiLiquidGlass(.frost(tint: BojiStyle.card.opacity(0.68), interactive: false), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .focused($enteringPrompt)
+                    .accessibilityIdentifier("collaborationPrompt")
+
+                Button {
+                    BojiHaptics.pop()
+                    submit()
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(canSend ? BojiStyle.iron : BojiStyle.graphite.opacity(0.5))
+                        .frame(width: 44, height: 44)
+                        .bojiLiquidGlass(
+                            canSend ? .signalTint(interactive: true) : .frost(interactive: false),
+                            in: Circle()
+                        )
+                }
+                .buttonStyle(BojiPressStyle(haptic: false))
+                .accessibilityLabel("发送请求")
+                .accessibilityIdentifier("sendCollaboration")
+                .disabled(!canSend)
+            }
+        }
+    }
+
     private func fresh(_ text: String, _ wantsProposal: Bool) -> CollaborationDraft {
         .init(assignedActorID: box.selected, prompt: text, mode: wantsProposal && box.recipient(box.selected)?.canPropose == true ? "proposal" : "advice", source: source, context: initial)
     }
-    private func shortcut(_ title: String, _ text: String, _ wantsProposal: Bool = false) -> some View {
-        Button(title) {
+
+    private func shortcut(_ title: String, icon: String, _ text: String, _ wantsProposal: Bool = false) -> some View {
+        Button {
+            BojiHaptics.tap()
             draft = fresh(text, wantsProposal)
             if title == "分析饮食" { draft.context.recordIDs = store.today("meal").map(\.id) }
             if title == "训练复盘" {
@@ -435,14 +811,25 @@ struct CollaborationComposer: View {
                 draft.context.workoutID = store.openWorkoutSessions.first?.id ?? ScheduledWorkout.on(Date(), calendar: .current, workouts: trainingHomeWorkouts(store)).first?.id
             }
             expanded = !draft.context.keys.isEmpty
-        }.font(.caption.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8).background(BojiStyle.sunk, in: Capsule())
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(BojiStyle.ink)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .bojiLiquidGlass(.frost(tint: BojiStyle.card.opacity(0.6), interactive: true), in: Capsule())
+        }
+        .buttonStyle(BojiPressStyle(haptic: false))
     }
+
     private func submit() {
         do {
             try box.enqueue(draft, key: key, store: store)
             enteringPrompt = false
             submitted = close != nil
-            draft = fresh("", false); expanded = false; error = nil
+            draft = fresh("", false)
+            expanded = false
+            error = nil
             close?()
         } catch { self.error = error.localizedDescription }
     }
@@ -452,63 +839,145 @@ struct CollaborationList: View {
     @Environment(AppStore.self) private var store
     @State private var all = false
     private var box: CollaborationInbox { store.inbox }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let selected = box.recipient(box.selected) {
-                HStack {
-                    Text(selected.label).font(.headline)
+                HStack(spacing: 10) {
+                    AgentBrandGlyph(name: selected.name, size: 32, circular: true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(collaborationRecipientName(selected, among: box.recipients))
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(BojiStyle.ink)
+                        Text(selected.lastCheck.map { "上次检查 " + dateFromISO($0).formatted(.relative(presentation: .named)) } ?? "等待首次检查")
+                            .font(.caption2)
+                            .foregroundStyle(BojiStyle.graphite)
+                    }
                     Spacer()
                     NavigationLink { DeliveryPreferences() } label: {
-                        Text(selected.role == "worker" ? "Mac 接手" : box.schedule(selected.id)).font(.caption)
+                        HStack(spacing: 4) {
+                            Image(systemName: selected.role == "worker" ? "desktopcomputer" : "clock")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(selected.role == "worker" ? "Mac 接手" : box.schedule(selected.id))
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .foregroundStyle(BojiStyle.ink)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 30)
+                        .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
                     }
+                    .buttonStyle(BojiPressStyle())
                 }
-                Text(selected.lastCheck.map { "上次检查 " + dateFromISO($0).formatted() } ?? "等待首次检查")
-                    .font(.caption).foregroundStyle(BojiStyle.graphite)
+                .bojiFocusGlassCard(radius: 18, inset: 12, dark: false)
             }
-            if box.caps.paused { Text("协作已暂停，待发送请求保留在本机。").font(.subheadline) }
+            if box.caps.paused {
+                Label("协作已暂停，待发送请求保留在本机。", systemImage: "pause.circle.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(BojiStyle.warn)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .bojiLiquidGlass(.frost(tint: BojiStyle.warn.opacity(0.14), interactive: false), in: Capsule())
+            }
             ErrorNotice(message: box.warning)
             ForEach(box.pending) { draft in
-                HStack {
-                    Text(draft.prompt).lineLimit(2)
-                    Spacer()
-                    Text("等待同步").font(.caption).accessibilityIdentifier("collaborationPending")
+                HStack(spacing: 10) {
+                    Image(systemName: "icloud.and.arrow.up")
+                        .font(.caption.bold())
+                        .foregroundStyle(BojiStyle.graphite)
+                    Text(draft.prompt)
+                        .font(.subheadline)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("等待同步")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(BojiStyle.graphite)
+                        .accessibilityIdentifier("collaborationPending")
                     Button("取消") { box.removePending(draft.id) }
-                }.agentCard()
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BojiStyle.ink)
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                }
+                .agentCard(16, inset: 12)
             }
             let waiting = box.items.filter(\.waiting)
-            if !waiting.isEmpty { Text("等待你处理 · \(waiting.count)").font(.headline) }
+            if !waiting.isEmpty {
+                HStack(spacing: 6) {
+                    Text("等待你处理").font(BojiType.sectionTitle)
+                    Text("\(waiting.count)")
+                        .font(.caption2.bold())
+                        .monospacedDigit()
+                        .foregroundStyle(BojiStyle.iron)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(BojiStyle.signal, in: Capsule())
+                }
+            }
             ForEach(waiting) { row in link(row) }
             let rest = box.items.filter { !$0.waiting }
-            if !rest.isEmpty { Text("最近协作").font(.headline) }
+            if !rest.isEmpty { Text("最近协作").font(BojiType.sectionTitle).padding(.top, 2) }
             ForEach(Array(rest.prefix(all ? rest.count : 5))) { row in link(row) }
-            if rest.count > 5 { Button(all ? "收起" : "查看全部协作") { all.toggle() } }
-            if box.ready && box.items.isEmpty && box.pending.isEmpty {
-                Text("从下方发起第一项协作，或在训练中选择「与 Agent 协作」。").font(.subheadline)
+            if rest.count > 5 {
+                Button(all ? "收起" : "查看全部协作（\(rest.count)）") {
+                    withAnimation(BojiMotion.accordion) { all.toggle() }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(BojiStyle.ink)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                .buttonStyle(BojiPressStyle())
             }
-        }.padding(.horizontal, 18).padding(.vertical, 10)
+            if box.ready && box.items.isEmpty && box.pending.isEmpty {
+                Text("从下方发起第一项协作，或在训练中选择「与 Agent 协作」。")
+                    .font(.caption)
+                    .foregroundStyle(BojiStyle.graphite)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
     }
+
     private func link(_ row: CollaborationItem) -> some View {
-        NavigationLink { CollaborationDetail(item: row) } label: {
+        let recipient = box.recipient(row.assignedActorID)
+        let actorName = recipient?.name ?? "连接已失效"
+        return NavigationLink { CollaborationDetail(item: row) } label: {
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(row.title).font(.subheadline.bold()).lineLimit(2)
-                    Spacer()
-                    Text(row.state).font(.caption.weight(.semibold)).foregroundStyle(row.waiting ? BojiStyle.green : BojiStyle.graphite)
-                    Image(systemName:"chevron.right").font(.caption)
+                HStack(spacing: 8) {
+                    AgentBrandGlyph(name: actorName, size: 24, circular: true)
+                    Text(row.title)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(BojiStyle.ink)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(row.state)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(row.waiting ? BojiStyle.iron : BojiStyle.graphite)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(row.waiting ? BojiStyle.signal : BojiStyle.sunk, in: Capsule())
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(BojiStyle.graphite)
                 }
                 if let item = box.details[row.id], row.waiting && item.cursor == row.cursor {
-                    if let p = item.proposal { Text(p.summary).font(.subheadline) }
-                    else if let body = item.messages?.last?.body { Text(body).lineLimit(3).font(.subheadline) }
+                    if let p = item.proposal {
+                        Text(p.summary).font(.subheadline).foregroundStyle(BojiStyle.ink).lineLimit(2)
+                    } else if let body = item.messages?.last?.body {
+                        Text(body).font(.subheadline).foregroundStyle(BojiStyle.ink).lineLimit(2)
+                    }
                 }
-                Text((box.recipient(row.assignedActorID)?.name ?? "连接已失效") + " · " + dateFromISO(row.updatedAt).formatted())
-                    .font(.caption).foregroundStyle(BojiStyle.graphite)
-            }.frame(maxWidth: .infinity, alignment: .leading).agentCard(18, inset: 14)
-        }.buttonStyle(.plain).accessibilityIdentifier("collaborationRow_" + row.status)
+                Text(actorName + " · " + dateFromISO(row.updatedAt).formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption2)
+                    .foregroundStyle(BojiStyle.graphite)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .bojiFocusGlassCard(radius: 18, inset: 13, dark: false, tint: row.waiting ? BojiStyle.signal.opacity(0.08) : nil)
+        }
+        .buttonStyle(BojiPressStyle())
+        .accessibilityIdentifier("collaborationRow_" + row.status)
     }
 }
 
 struct CollaborationDetail: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let item: CollaborationItem
     @State private var busy = false
     @State private var error: String?
@@ -518,140 +987,394 @@ struct CollaborationDetail: View {
     @State private var copied = false
     @State private var undoing = false
     @FocusState private var composing: Bool
+
     private var box: CollaborationInbox { store.inbox }
     private var row: CollaborationItem { box.details[item.id] ?? item }
     private var canReply: Bool { !["cancelled", "expired"].contains(row.status) }
     private var latest: Bool { row.cursor == box.items.first(where: { $0.id == row.id })?.cursor }
     private var reply: Binding<String> { Binding(get: { box.reply(item.id) }, set: { box.saveReply(item.id, $0) }) }
+    private var actorName: String {
+        if let rec = box.recipient(row.assignedActorID) {
+            return collaborationRecipientName(rec, among: box.recipients)
+        }
+        return "连接已失效"
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text(box.recipient(row.assignedActorID)?.label ?? "连接已失效").font(.headline)
-                    Spacer()
-                    Text(row.state).font(.subheadline.bold())
-                }
-                Text(row.mode == "advice" ? "只给建议" : "仅本次训练 · 需你确认").font(.caption)
-                if let context = row.context {
-                    ForEach(context.keys, id: \.self) { id in
-                        if let record = store.record(id) {
-                            Label(record.title, systemImage: "paperclip").font(.subheadline)
-                        }
-                    }
-                }
+                headerCard
+
                 if row.status == "queued" {
-                    Button(copied ? "已复制领取指令" : "立即交给对方 · 复制指令") {
-                        UIPasteboard.general.setItems([["public.utf8-plain-text":"请通过 Boji MCP 调用 get_request 读取事项 \(item.id)，核对权限和版本，再用 claim_request 领取。使用返回的 task.id 处理并交回结果。"]],
-                            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
-                        copied = true
-                    }.buttonStyle(.bordered)
-                    if copied {
-                        HStack {
-                            Link("打开 ChatGPT", destination: URL(string:"https://chatgpt.com/")!)
-                            Link("打开 Claude", destination: URL(string:"https://claude.ai/")!)
-                        }
-                        Text("粘贴到指定连接所在的客户端。复制不代表对方已接手。").font(.caption)
-                    }
+                    queuedHandoffCard
                 }
+
                 ForEach(row.messages ?? []) { message in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(author(message) + " · " + dateFromISO(message.createdAt).formatted())
-                            .font(.caption).foregroundStyle(BojiStyle.graphite)
-                        Text(message.body).font(.body).textSelection(.enabled)
-                    }.agentCard(16, inset: 13)
+                    messageBubble(message)
                 }
+
                 if let p = row.proposal, let next = p.decodedWorkout {
-                    VStack(alignment: .leading, spacing: 11) {
-                        Text(p.baseVersion == 0 ? "新建单次训练" : "仅调整本次训练").font(.headline)
-                        Text(p.summary)
-                        ProposalDiff(previous: store.record(p.recordID)?.decoded(Workout.self), next: next)
-                        Text("保留已记录的组，长期计划不变。").font(.caption)
-                        Button("采纳调整") { composing = false; run { try await box.decide(p, accept: true, store: store) } }
-                            .buttonStyle(BojiPrimaryButtonStyle(tone: .signal)).accessibilityIdentifier("collaborationAccept")
-                        HStack {
-                            Button("继续讨论") { composing = true }
-                            Spacer()
-                            Button("忽略") { run { try await box.decide(p, accept: false, store: store) } }
-                        }.frame(minHeight: 44)
-                    }.agentCard().disabled(!latest || busy)
-                }
-                if let saved = row.accepted {
-                    if let w = store.record(saved.recordID)?.decoded(Workout.self) {
-                        Text("\(w.title) · 已完成 \(w.completedSets)/\(w.totalSets) 组").font(.subheadline)
-                    }
-                    let canUndo = store.record(saved.recordID)?.serverVersion == saved.version
-                    if !canUndo { Text("训练已有后续修改或尚未同步。请在训练详情核对修改历史。").font(.caption) }
-                    Button("撤销本次调整") { undoing = true }.disabled(busy || !canUndo)
-                        .confirmationDialog("仅在训练尚无后续修改时撤销。", isPresented: $undoing) {
-                            Button("确认撤销", role: .destructive) {
-                                run {
-                                    guard let api = store.api, !store.pending.contains(where: { $0.recordID == saved.recordID }),
-                                          store.record(saved.recordID)?.conflict == nil else { throw APIError(message:"请先同步本机训练。") }
-                                    _ = try await api.send("/v1/tasks/" + saved.taskID + "/undo", body: TaskUndoBody(), as: EmptyResponse.self)
-                                    await store.sync()
+                    BojiWorkoutProposalCard(
+                        actorName: actorName,
+                        badge: p.baseVersion == 0 ? "新建单次训练" : "仅调整本次训练",
+                        summary: p.summary,
+                        previous: store.record(p.recordID)?.decoded(Workout.self),
+                        next: next,
+                        footerHint: "保留已记录的组，长期计划不变",
+                        disabled: !latest || busy
+                    ) {
+                        BojiGlassContainer(spacing: 10) {
+                            VStack(spacing: 8) {
+                                Button {
+                                    composing = false
+                                    run { try await box.decide(p, accept: true, store: store) }
+                                } label: {
+                                    HStack(spacing: 7) {
+                                        Image(systemName: "checkmark")
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(BojiStyle.signal)
+                                        Text("采纳调整")
+                                    }
+                                }
+                                .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
+                                .accessibilityIdentifier("collaborationAccept")
+
+                                HStack(spacing: 8) {
+                                    Button("继续讨论") { composing = true }
+                                        .buttonStyle(BojiSecondaryButtonStyle())
+                                    Button("忽略") {
+                                        run { try await box.decide(p, accept: false, store: store) }
+                                    }
+                                    .buttonStyle(BojiSecondaryButtonStyle())
                                 }
                             }
                         }
+                    }
                 }
-                if row.status == "failed" { Button("重试") { run { try await box.act(row,"retry",store: store) } } }
-                if box.recipients.contains(where: { $0.id != row.assignedActorID }) {
-                    Button("转交其他 Agent") { transferring.toggle() }
+
+                if let saved = row.accepted {
+                    acceptedReceiptCard(saved)
                 }
+
                 if transferring { transferView }
-                if canReply && row.status != "completed" {
-                    Button("取消本事项", role: .destructive) { run { try await box.act(row,"cancel",store: store) } }
-                }
-            }.padding(18)
-        }.scrollDismissesKeyboard(.interactively).agentCanvas().navigationTitle("协作详情").navigationBarTitleDisplayMode(.inline)
-            .refreshable { await store.sync() }
-            .task(id: item.id) {
-                guard let api = store.api else { return }
-                do { try await box.load(item.id, api: api) } catch { self.error = error.localizedDescription }
+
+                secondaryManagementRow
             }
-            .safeAreaInset(edge: .bottom) {
-                VStack {
-                    ErrorNotice(message: error)
-                    if canReply && !transferring {
-                        HStack {
-                            TextField("追问或补充信息", text: reply, axis: .vertical).lineLimit(1...5).agentInput().focused($composing)
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .agentCanvas()
+        .navigationTitle("协作详情")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await store.sync() }
+        .task(id: item.id) {
+            guard let api = store.api else { return }
+            do { try await box.load(item.id, api: api) } catch { self.error = error.localizedDescription }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 6) {
+                ErrorNotice(message: error)
+                if canReply && !transferring {
+                    let replyTrimmed = reply.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let sendEnabled = !busy && latest && !replyTrimmed.isEmpty
+                    BojiGlassContainer(spacing: 10) {
+                        HStack(alignment: .bottom, spacing: 8) {
+                            TextField("追问或补充信息…", text: reply, axis: .vertical)
+                                .font(BojiType.body)
+                                .lineLimit(1...4)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 11)
+                                .frame(minHeight: 44)
+                                .bojiLiquidGlass(.frost(tint: BojiStyle.card.opacity(0.72), interactive: false), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                .focused($composing)
                                 .accessibilityIdentifier("collaborationReply")
-                            Button("发送") {
+
+                            Button {
+                                BojiHaptics.pop()
                                 composing = false
                                 let value = reply.wrappedValue
-                                run { try await box.act(row,"messages",store: store,prompt: value) }
-                            }.disabled(busy || !latest || reply.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                                .accessibilityIdentifier("collaborationSendReply")
+                                run { try await box.act(row, "messages", store: store, prompt: value) }
+                            } label: {
+                                Image(systemName: "arrow.up")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(sendEnabled ? BojiStyle.iron : BojiStyle.graphite.opacity(0.5))
+                                    .frame(width: 44, height: 44)
+                                    .bojiLiquidGlass(sendEnabled ? .signalTint(interactive: true) : .frost(interactive: false), in: Circle())
+                            }
+                            .buttonStyle(BojiPressStyle(haptic: false))
+                            .disabled(!sendEnabled)
+                            .accessibilityLabel("发送")
+                            .accessibilityIdentifier("collaborationSendReply")
                         }
                     }
-                }.agentDock().background(BojiStyle.paper)
+                }
             }
+            .agentDock()
+        }
     }
-    private var transferView: some View {
+
+    private var headerCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker("接收者", selection: $target) {
-                Text("请选择").tag("")
-                ForEach(box.recipients.filter { $0.id != row.assignedActorID }) { Text($0.label).tag($0.id) }
+            HStack(spacing: 10) {
+                AgentBrandGlyph(name: box.recipient(row.assignedActorID)?.name ?? "Agent", size: 32, circular: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(actorName).font(.subheadline.weight(.bold)).foregroundStyle(BojiStyle.ink)
+                    Text(row.mode == "advice" ? "只给建议" : "仅本次训练 · 需你确认")
+                        .font(.caption2)
+                        .foregroundStyle(BojiStyle.graphite)
+                }
+                Spacer()
+                Text(row.state)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(row.waiting ? BojiStyle.iron : BojiStyle.ink)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(row.waiting ? BojiStyle.signal : BojiStyle.sunk, in: Capsule())
             }
-            Text("只共享下面的摘要、关联记录和已确认调整的编号与版本。原始对话不转交，待确认提案将失效。").font(.caption)
-            if let saved = row.accepted { Text("已采纳 · " + (store.record(saved.recordID)?.title ?? "单次训练") + " v" + String(saved.version)) }
-            ForEach(row.context?.keys ?? [], id: \.self) { id in
-                Text(store.record(id)?.title ?? "记录已不可用").font(.subheadline)
+            if let context = row.context, !context.keys.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(context.keys, id: \.self) { id in
+                            if let record = store.record(id) {
+                                Label(record.title, systemImage: collaborationRecordIcon(record.kind))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(BojiStyle.ink)
+                                    .padding(.horizontal, 9).padding(.vertical, 5)
+                                    .background(BojiStyle.card.opacity(0.85), in: Capsule())
+                                    .overlay { Capsule().strokeBorder(BojiStyle.line, lineWidth: 0.8) }
+                            }
+                        }
+                    }
+                }
             }
-            TextField("写下允许共享的摘要", text: $summary, axis: .vertical).lineLimit(2...6).agentInput()
+        }
+        .bojiFocusGlassCard(radius: 18, inset: 13, dark: false)
+    }
+
+    private var queuedHandoffCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "paperplane.fill").font(.caption).foregroundStyle(BojiStyle.ink)
+                Text("等待对方领取").font(.subheadline.weight(.semibold))
+            }
+            Button {
+                BojiHaptics.tap()
+                UIPasteboard.general.setItems([["public.utf8-plain-text": "请通过 Boji MCP 调用 get_request 读取事项 \(item.id)，核对权限和版本，再用 claim_request 领取。使用返回的 task.id 处理并交回结果。"]],
+                    options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+                copied = true
+            } label: {
+                Label(copied ? "已复制领取指令" : "立即交给对方 · 复制指令", systemImage: copied ? "checkmark" : "doc.on.doc")
+            }
+            .buttonStyle(BojiSecondaryButtonStyle())
+
+            if copied {
+                BojiGlassContainer(spacing: 10) {
+                    HStack(spacing: 8) {
+                        Link(destination: URL(string: "https://chatgpt.com/")!) {
+                            Label("打开 ChatGPT", systemImage: "arrow.up.right")
+                                .font(.caption.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                        }
+                        Link(destination: URL(string: "https://claude.ai/")!) {
+                            Label("打开 Claude", systemImage: "arrow.up.right")
+                                .font(.caption.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                        }
+                    }
+                    .foregroundStyle(BojiStyle.ink)
+                }
+                Text("粘贴到指定连接所在的客户端，复制不代表对方已接手。")
+                    .font(.caption2)
+                    .foregroundStyle(BojiStyle.graphite)
+            }
+        }
+        .bojiFocusGlassCard(radius: 18, inset: 14, dark: false)
+    }
+
+    @ViewBuilder
+    private func messageBubble(_ message: CollaborationItem.Message) -> some View {
+        let isUser = message.author == "user"
+        let isSystem = message.author == "system"
+        if isSystem {
+            Text(message.body)
+                .font(.caption)
+                .foregroundStyle(BojiStyle.graphite)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(BojiStyle.sunk.opacity(0.65), in: Capsule())
+                .frame(maxWidth: .infinity, alignment: .center)
+        } else {
+            HStack(alignment: .top, spacing: 8) {
+                if isUser { Spacer(minLength: 36) }
+                else {
+                    AgentBrandGlyph(name: author(message), size: 26, circular: true)
+                        .padding(.top, 2)
+                }
+                VStack(alignment: isUser ? .trailing : .leading, spacing: 5) {
+                    Text(author(message) + " · " + dateFromISO(message.createdAt).formatted(date: .omitted, time: .shortened))
+                        .font(.caption2)
+                        .foregroundStyle(BojiStyle.graphite)
+                    Text(message.body)
+                        .font(BojiType.subbody)
+                        .foregroundStyle(isUser ? BojiStyle.chalk : BojiStyle.ink)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 10)
+                        .background {
+                            if isUser {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BojiStyle.ink)
+                            } else {
+                                Color.clear.bojiLiquidGlass(
+                                    .frost(tint: BojiStyle.card.opacity(0.76), interactive: false),
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                )
+                            }
+                        }
+                }
+                if !isUser { Spacer(minLength: 24) }
+            }
+        }
+    }
+
+    private func acceptedReceiptCard(_ saved: CollaborationItem.Accepted) -> some View {
+        let canUndo = store.record(saved.recordID)?.serverVersion == saved.version
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(BojiStyle.ink)
+                Text("已采纳本次调整").font(.subheadline.weight(.bold))
+                Spacer()
+                Text("v\(saved.version)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(BojiStyle.graphite)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(BojiStyle.sunk, in: Capsule())
+            }
+            if let w = store.record(saved.recordID)?.decoded(Workout.self) {
+                Text("\(w.title) · 已完成 \(w.completedSets)/\(w.totalSets) 组")
+                    .font(.caption)
+                    .foregroundStyle(BojiStyle.graphite)
+            }
+            if !canUndo {
+                Text("训练已有后续修改或尚未同步，请在训练详情核对修改历史。")
+                    .font(.caption2)
+                    .foregroundStyle(BojiStyle.graphite)
+            }
+            Button {
+                undoing = true
+            } label: {
+                Label("撤销本次调整", systemImage: "arrow.uturn.backward")
+            }
+            .buttonStyle(BojiSecondaryButtonStyle())
+            .disabled(busy || !canUndo)
+            .confirmationDialog("仅在训练尚无后续修改时撤销。", isPresented: $undoing) {
+                Button("确认撤销", role: .destructive) {
+                    run {
+                        guard let api = store.api, !store.pending.contains(where: { $0.recordID == saved.recordID }),
+                              store.record(saved.recordID)?.conflict == nil else {
+                            throw APIError(message: "请先同步本机训练。")
+                        }
+                        _ = try await api.send("/v1/tasks/" + saved.taskID + "/undo", body: TaskUndoBody(), as: EmptyResponse.self)
+                        await store.sync()
+                    }
+                }
+            }
+        }
+        .bojiFocusGlassCard(radius: 18, inset: 14, dark: false, tint: BojiStyle.signal.opacity(0.10))
+    }
+
+    @ViewBuilder
+    private var secondaryManagementRow: some View {
+        let hasTransfer = box.recipients.contains(where: { $0.id != row.assignedActorID })
+        let hasCancel = canReply && row.status != "completed"
+        let hasRetry = row.status == "failed"
+        if hasTransfer || hasCancel || hasRetry {
+            BojiGlassContainer(spacing: 10) {
+                HStack(spacing: 8) {
+                    if hasRetry {
+                        Button("重试") { run { try await box.act(row, "retry", store: store) } }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BojiStyle.ink)
+                            .padding(.horizontal, 12).frame(minHeight: 36)
+                            .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                            .buttonStyle(BojiPressStyle())
+                    }
+                    if hasTransfer {
+                        Button {
+                            withAnimation(reduceMotion ? nil : BojiMotion.accordion) { transferring.toggle() }
+                        } label: {
+                            Label(transferring ? "取消转交" : "转交其他 Agent", systemImage: "arrow.triangle.swap")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(BojiStyle.ink)
+                                .padding(.horizontal, 12).frame(minHeight: 36)
+                                .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                        }
+                        .buttonStyle(BojiPressStyle())
+                    }
+                    Spacer()
+                    if hasCancel {
+                        Button("取消事项") { run { try await box.act(row, "cancel", store: store) } }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BojiStyle.danger)
+                            .padding(.horizontal, 12).frame(minHeight: 36)
+                            .bojiLiquidGlass(.frost(tint: BojiStyle.danger.opacity(0.08), interactive: true), in: Capsule())
+                            .buttonStyle(BojiPressStyle())
+                    }
+                }
+            }
+        }
+    }
+
+    private var transferView: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Text("转交给其他 Agent").font(.subheadline.weight(.bold))
+            Menu {
+                ForEach(box.recipients.filter { $0.id != row.assignedActorID }) { rec in
+                    Button(collaborationRecipientName(rec, among: box.recipients)) { target = rec.id }
+                }
+            } label: {
+                HStack {
+                    if let selected = box.recipient(target) {
+                        AgentBrandGlyph(name: selected.name, size: 22, circular: true)
+                        Text(collaborationRecipientName(selected, among: box.recipients)).font(.subheadline.weight(.semibold))
+                    } else {
+                        Text("选择接收者").font(.subheadline).foregroundStyle(BojiStyle.graphite)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(BojiStyle.graphite)
+                }
+                .padding(.horizontal, 12).frame(minHeight: 42)
+                .background(BojiStyle.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BojiStyle.line, lineWidth: 1) }
+            }
+            Text("只共享下面的摘要、关联记录和已确认调整的版本。原始对话不转交，待确认提案将失效。")
+                .font(.caption2).foregroundStyle(BojiStyle.graphite)
+            if let saved = row.accepted {
+                Label("已采纳 · " + (store.record(saved.recordID)?.title ?? "单次训练") + " v\(saved.version)", systemImage: "checkmark.seal")
+                    .font(.caption.weight(.medium))
+            }
+            TextField("写下允许共享的摘要", text: $summary, axis: .vertical).lineLimit(2...5).agentInput()
             Button("确认转交") {
                 run {
-                    try await box.act(row,"transfer",store: store,prompt: summary,target: target)
+                    try await box.act(row, "transfer", store: store, prompt: summary, target: target)
                     transferring = false; summary = ""; target = ""
                 }
-            }.disabled(busy || !latest || target.isEmpty || summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }.agentCard()
+            }
+            .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
+            .disabled(busy || !latest || target.isEmpty || summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .bojiFocusGlassCard(radius: 18, inset: 14, dark: false)
     }
+
     private func author(_ message: CollaborationItem.Message) -> String {
         if message.author == "user" { return "我" }
         if message.author == "system" { return "波吉" }
         return box.recipient(message.author)?.name ?? "原接收者"
     }
+
     private func run(_ work: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         busy = true; error = nil
@@ -662,38 +1385,614 @@ struct CollaborationDetail: View {
     }
 }
 
-private struct ProposalDiff: View {
+// MARK: - 方案 C × 方案 A：半屏紧凑苹果极简 × iOS 26 液态玻璃训练提案对比卡
+
+struct BojiWorkoutProposalCard<Actions: View>: View {
+    let actorName: String
+    let badge: String
+    let summary: String
     let previous: Workout?
     let next: Workout
-    private func outline(_ w: Workout) -> [String] {
-        var lines = [w.title + " · " + dateFromISO(w.occurredAt).formatted()]
-        for (i, ex) in w.exercises.enumerated() {
-            let count = ex.sets.filter { $0.skipped != true }.count
-            let target = ex.targets.map { targetsSummary($0,kind: ex.kind,load: ex.loadMode) } ?? "目标未设"
-            lines.append("\(i+1). \(ex.name) · \(count) 组 · " + target)
-            let attributes = [ex.kind == "cardio" ? "有氧" : "力量", ex.equipment, ex.bodyPart, ex.catalogID].compactMap { $0 }
-            lines.append(attributes.joined(separator: " · "))
-            if let note = ex.replacementNote { lines.append(note) }
-            for (n,set) in ex.sets.enumerated() {
-                let state = set.skipped == true ? "跳过" : set.completed ? "完成" : "待练"
-                let values = [set.weightKg.map { "\($0) kg" }, set.reps.map { "\($0) 次" }, set.durationSeconds.map { "\($0) 秒" },
-                              set.distanceKm.map { "\($0) km" }, set.exertion.map { "RPE \($0)" }, set.notes].compactMap { $0 }
-                let targetFlag = set.useTargetValues == true ? ["使用目标值"] : []
-                lines.append("第 \(n+1) 组 · " + ([state]+values+targetFlag).joined(separator:" · "))
+    var footerHint: String? = "保留已记录的组，长期计划不变"
+    var warning: String? = nil
+    var disabled: Bool = false
+    @ViewBuilder var actions: () -> Actions
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var expandedExerciseIDs: Set<String> = []
+    @State private var showUnchanged = false
+    @State private var showPreviousSheet = false
+
+    private enum ChangeTag {
+        case added, removed, modified(String), unchanged
+        var text: String? {
+            switch self {
+            case .added: "新增"
+            case .removed: "移除"
+            case .modified(let label): label
+            case .unchanged: nil
             }
         }
-        if !w.notes.isEmpty { lines.append(w.notes) }
-        return lines
+        var isChanged: Bool {
+            if case .unchanged = self { return false }
+            return true
+        }
     }
-    var body: some View {
-        if let previous {
-            ForEach(Array(summarizeAgentWorkoutDiff(local: previous,remote: next).enumerated()),id:\.offset) { _,line in
-                Text(line).font(.subheadline.bold())
-            }
-            DisclosureGroup("查看原安排") { Text(outline(previous).joined(separator:"\n")).font(.subheadline) }
+
+    private struct ExerciseDiffItem: Identifiable {
+        let id: String
+        let exercise: Exercise
+        let previous: Exercise?
+        let tag: ChangeTag
+        var activeSets: [TrainingSet] { exercise.sets.filter { $0.skipped != true } }
+        var previousActiveSets: [TrainingSet] { previous?.sets.filter { $0.skipped != true } ?? [] }
+    }
+
+    private var diffItems: [ExerciseDiffItem] {
+        guard let previous else {
+            return next.exercises.map { ExerciseDiffItem(id: $0.id, exercise: $0, previous: nil, tag: .added) }
         }
-        Text("调整后").font(.subheadline.bold())
-        Text(outline(next).joined(separator:"\n")).font(.subheadline)
+        var items: [ExerciseDiffItem] = []
+        let prevByID = Dictionary(uniqueKeysWithValues: previous.exercises.map { ($0.id, $0) })
+        let nextIDs = Set(next.exercises.map(\.id))
+
+        for ex in next.exercises {
+            if let prev = prevByID[ex.id] {
+                let prevCount = prev.sets.filter { $0.skipped != true }.count
+                let nextCount = ex.sets.filter { $0.skipped != true }.count
+                let delta = nextCount - prevCount
+                let tag: ChangeTag
+                if delta != 0 {
+                    tag = .modified(delta > 0 ? "+\(delta) 组" : "\(delta) 组")
+                } else if prev.name != ex.name {
+                    tag = .modified("已替换")
+                } else if prev.targets != ex.targets || prev.sets != ex.sets {
+                    tag = .modified("调参数")
+                } else {
+                    tag = .unchanged
+                }
+                items.append(ExerciseDiffItem(id: ex.id, exercise: ex, previous: prev, tag: tag))
+            } else {
+                items.append(ExerciseDiffItem(id: ex.id, exercise: ex, previous: nil, tag: .added))
+            }
+        }
+        for prev in previous.exercises where !nextIDs.contains(prev.id) {
+            items.append(ExerciseDiffItem(id: "removed-" + prev.id, exercise: prev, previous: prev, tag: .removed))
+        }
+        return items
+    }
+
+    private var changedItems: [ExerciseDiffItem] { diffItems.filter { $0.tag.isChanged } }
+    private var unchangedItems: [ExerciseDiffItem] { diffItems.filter { !$0.tag.isChanged } }
+
+    private var previousTotalSets: Int {
+        previous?.exercises.reduce(0) { $0 + $1.sets.filter { $0.skipped != true }.count } ?? 0
+    }
+    private var nextTotalSets: Int {
+        next.exercises.reduce(0) { $0 + $1.sets.filter { $0.skipped != true }.count }
+    }
+
+    /// 聚焦单一变化动作时直接展示该动作的组数对比；多动作变化时展示整次训练组数对比。
+    private var heroComparison: (prevCount: Int, nextCount: Int, prevDetail: String, nextDetail: String, deltaText: String?) {
+        if changedItems.count == 1, let single = changedItems.first, let prev = single.previous {
+            let pCount = single.previousActiveSets.count
+            let nCount = single.tag.text == "移除" ? 0 : single.activeSets.count
+            let pDetail = exerciseTargetShort(prev)
+            let nDetail = single.tag.text == "移除" ? "已移除动作" : exerciseTargetShort(single.exercise)
+            let delta = nCount - pCount
+            let deltaText = delta == 0 ? single.tag.text : (delta > 0 ? "+\(delta) 组" : "\(delta) 组")
+            return (pCount, nCount, pDetail, nDetail, deltaText)
+        }
+        let delta = nextTotalSets - previousTotalSets
+        let prevExCount = previous?.exercises.count ?? 0
+        let deltaText = delta == 0 ? (changedItems.isEmpty ? nil : "\(changedItems.count) 处微调") : (delta > 0 ? "+\(delta) 组" : "\(delta) 组")
+        return (
+            previousTotalSets,
+            nextTotalSets,
+            "\(prevExCount) 个动作",
+            "\(next.exercises.count) 个动作",
+            deltaText
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // 顶部官方 Agent 头像 + 轻量徽标
+            HStack(spacing: 8) {
+                AgentBrandGlyph(name: actorName, size: 24, circular: true)
+                Text("\(actorName) 建议")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BojiStyle.graphite)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(badge)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(BojiStyle.ink)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(BojiStyle.sunk.opacity(0.85), in: Capsule())
+            }
+
+            // 人话摘要标题
+            VStack(alignment: .leading, spacing: 3) {
+                Text(next.title)
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(BojiStyle.ink)
+                if !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(BojiStyle.graphite)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            // 方案 C 核心：左右并排「原安排 vs 调整后」极简对比双栏微卡
+            if previous != nil {
+                comparisonBento
+            } else {
+                newWorkoutOverview
+            }
+
+            // 紧凑结构化动作列表（彻底告别 \n 纯文本与 lat-pulldown 英文 ID）
+            VStack(spacing: 7) {
+                let primaryList = changedItems.isEmpty ? Array(diffItems.prefix(3)) : changedItems
+                ForEach(primaryList) { item in
+                    exerciseCompactRow(item)
+                }
+                if !unchangedItems.isEmpty && !changedItems.isEmpty {
+                    Button {
+                        BojiHaptics.tap()
+                        withAnimation(reduceMotion ? nil : BojiMotion.accordion) { showUnchanged.toggle() }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(showUnchanged ? "收起未变动作" : "其余 \(unchangedItems.count) 个未变动作")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(BojiStyle.graphite)
+                            Spacer()
+                            Image(systemName: showUnchanged ? "chevron.up" : "chevron.down")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(BojiStyle.graphite)
+                        }
+                        .padding(.horizontal, 11).padding(.vertical, 7)
+                        .background(BojiStyle.paper.opacity(0.6), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+                    if showUnchanged {
+                        ForEach(unchangedItems) { item in
+                            exerciseCompactRow(item)
+                        }
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                    }
+                }
+            }
+
+            // 保护声明 + 轻巧「原安排」入口
+            HStack(spacing: 6) {
+                if let footerHint {
+                    Image(systemName: "checkmark.shield")
+                        .font(.caption2)
+                        .foregroundStyle(BojiStyle.graphite)
+                    Text(footerHint)
+                        .font(.caption2)
+                        .foregroundStyle(BojiStyle.graphite)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if previous != nil {
+                    Button {
+                        BojiHaptics.tap()
+                        showPreviousSheet = true
+                    } label: {
+                        HStack(spacing: 2) {
+                            Text("原安排")
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(BojiStyle.graphite)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if let warning {
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(BojiStyle.warn)
+            }
+
+            actions()
+        }
+        .bojiFocusGlassCard(radius: 22, inset: 15, dark: false)
+        .disabled(disabled)
+        .sheet(isPresented: $showPreviousSheet) {
+            if let previous {
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(previous.exercises) { ex in
+                                structuredExerciseDetailCard(ex, badge: nil)
+                            }
+                            if !previous.notes.isEmpty {
+                                Text(previous.notes).font(.subheadline).foregroundStyle(BojiStyle.graphite).bojiCard()
+                            }
+                        }
+                        .padding(18)
+                    }
+                    .pageCanvas(.agent)
+                    .navigationTitle("原训练安排")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("完成") { showPreviousSheet = false } }
+                    }
+                }
+                .paperSheet()
+                .presentationDetents([.medium, .large])
+            }
+        }
+    }
+
+    private var comparisonBento: some View {
+        let cmp = heroComparison
+        return HStack(spacing: 9) {
+            // 左栏：原安排
+            VStack(alignment: .leading, spacing: 5) {
+                Text("原安排")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(BojiStyle.graphite)
+                HStack(alignment: .lastTextBaseline, spacing: 3) {
+                    Text("\(cmp.prevCount)")
+                        .font(.numeral(26, weight: .bold))
+                        .foregroundStyle(BojiStyle.ink.opacity(0.72))
+                    Text("组")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BojiStyle.graphite)
+                }
+                Text(cmp.prevDetail)
+                    .font(.caption2)
+                    .foregroundStyle(BojiStyle.graphite)
+                    .lineLimit(1)
+                setDotsRow(active: cmp.prevCount, removed: 0, added: 0, muted: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(11)
+            .background(BojiStyle.sunk.opacity(0.55), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .strokeBorder(BojiStyle.line.opacity(0.7), lineWidth: 0.8)
+            }
+
+            // 右栏：调整后（方案 C 标志荧光绿左竖条）
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 4) {
+                    Text("调整后")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(BojiStyle.graphite)
+                    Spacer(minLength: 2)
+                    if let deltaText = cmp.deltaText {
+                        Text(deltaText)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(BojiStyle.iron)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(BojiStyle.signal, in: Capsule())
+                    }
+                }
+                HStack(alignment: .lastTextBaseline, spacing: 3) {
+                    Text("\(cmp.nextCount)")
+                        .font(.numeral(26, weight: .bold))
+                        .foregroundStyle(BojiStyle.ink)
+                    Text("组")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BojiStyle.ink)
+                }
+                Text(cmp.nextDetail)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(BojiStyle.graphite)
+                    .lineLimit(1)
+                let removed = max(0, cmp.prevCount - cmp.nextCount)
+                let added = max(0, cmp.nextCount - cmp.prevCount)
+                let kept = min(cmp.prevCount, cmp.nextCount)
+                setDotsRow(active: kept, removed: removed, added: added, muted: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 14)
+            .padding(.trailing, 11)
+            .padding(.vertical, 11)
+            .background(BojiStyle.card.opacity(0.92), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(BojiStyle.signal)
+                    .frame(width: 3.5)
+                    .padding(.vertical, 8)
+                    .padding(.leading, 4)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .strokeBorder(BojiStyle.line.opacity(0.9), lineWidth: 0.9)
+            }
+        }
+    }
+
+    private var newWorkoutOverview: some View {
+        HStack(spacing: 9) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("动作数量").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+                HStack(alignment: .lastTextBaseline, spacing: 3) {
+                    Text("\(next.exercises.count)").font(.numeral(26, weight: .bold)).foregroundStyle(BojiStyle.ink)
+                    Text("个").font(.caption.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(11)
+            .background(BojiStyle.sunk.opacity(0.5), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("总训练组").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+                HStack(alignment: .lastTextBaseline, spacing: 3) {
+                    Text("\(nextTotalSets)").font(.numeral(26, weight: .bold)).foregroundStyle(BojiStyle.ink)
+                    Text("组").font(.caption.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 14).padding(.trailing, 11).padding(.vertical, 11)
+            .background(BojiStyle.card.opacity(0.92), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .overlay(alignment: .leading) {
+                Capsule().fill(BojiStyle.signal).frame(width: 3.5).padding(.vertical, 8).padding(.leading, 4)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func setDotsRow(active: Int, removed: Int, added: Int, muted: Bool) -> some View {
+        let total = active + removed + added
+        if total > 0 && total <= 10 {
+            HStack(spacing: 4) {
+                ForEach(0..<active, id: \.self) { _ in
+                    Circle()
+                        .fill(muted ? BojiStyle.graphite.opacity(0.45) : BojiStyle.ink)
+                        .frame(width: 7, height: 7)
+                }
+                ForEach(0..<added, id: \.self) { _ in
+                    Circle()
+                        .fill(BojiStyle.signal)
+                        .overlay { Circle().strokeBorder(BojiStyle.ink.opacity(0.35), lineWidth: 0.6) }
+                        .frame(width: 7.5, height: 7.5)
+                }
+                ForEach(0..<removed, id: \.self) { _ in
+                    ZStack {
+                        Circle().strokeBorder(BojiStyle.graphite.opacity(0.45), lineWidth: 1)
+                        Rectangle()
+                            .fill(BojiStyle.graphite.opacity(0.5))
+                            .frame(width: 9, height: 1)
+                            .rotationEffect(.degrees(-45))
+                    }
+                    .frame(width: 7.5, height: 7.5)
+                }
+            }
+            .padding(.top, 2)
+        } else if total > 10 {
+            SetTicks(completed: active + added, total: total, done: muted ? BojiStyle.graphite.opacity(0.45) : BojiStyle.ink, empty: BojiStyle.line)
+                .padding(.top, 3)
+        }
+    }
+
+    private func exerciseCompactRow(_ item: ExerciseDiffItem) -> some View {
+        let expanded = expandedExerciseIDs.contains(item.id)
+        let ex = item.exercise
+        let isRemoved: Bool = if case .removed = item.tag { true } else { false }
+        let part = bojiBodyPartLabel(ex.bodyPart ?? ex.catalogEntry?.bodyParts.first)
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                BojiHaptics.tap()
+                withAnimation(reduceMotion ? nil : BojiMotion.accordion) {
+                    if expanded { expandedExerciseIDs.remove(item.id) }
+                    else { expandedExerciseIDs.insert(item.id) }
+                }
+            } label: {
+                HStack(spacing: 9) {
+                    Circle()
+                        .fill(isRemoved ? BojiStyle.graphite.opacity(0.35) : (ex.kind == "cardio" ? Color(hex: 0x2F9B6E) : BojiStyle.muscle))
+                        .frame(width: 7, height: 7)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(ex.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(isRemoved ? BojiStyle.graphite : BojiStyle.ink)
+                                .strikethrough(isRemoved)
+                                .lineLimit(1)
+                            if let tagText = item.tag.text {
+                                Text(tagText)
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(isRemoved ? BojiStyle.danger : BojiStyle.ink)
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(
+                                        (isRemoved ? BojiStyle.danger.opacity(0.12) : BojiStyle.signal.opacity(0.42)),
+                                        in: Capsule()
+                                    )
+                            }
+                        }
+                        HStack(spacing: 5) {
+                            tagBadge(ex.kind == "cardio" ? "有氧" : "力量")
+                            if let part { tagBadge(part) }
+                            if let equip = ex.equipment, !equip.isEmpty, equip != "无器械" {
+                                tagBadge(equip)
+                            }
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    Text(isRemoved ? "已移除" : "\(item.activeSets.count) 组" + shortLoadSuffix(ex))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BojiStyle.graphite)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(BojiStyle.graphite)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                exerciseExpandedSetsStrip(item)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(BojiStyle.card.opacity(0.86), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(BojiStyle.line.opacity(0.85), lineWidth: 0.85)
+        }
+    }
+
+    /// 展开后的横向视觉组卡片（彻底替代「第 1 组 · 待练 / 第 2 组 · 待练」TXT 竖排文字）。
+    private func exerciseExpandedSetsStrip(_ item: ExerciseDiffItem) -> some View {
+        let active = item.activeSets
+        let prevCount = item.previousActiveSets.count
+        let removedCount = max(0, prevCount - active.count)
+        let isRemoved: Bool = if case .removed = item.tag { true } else { false }
+        let targetLine = exerciseTargetShort(item.exercise)
+
+        return VStack(alignment: .leading, spacing: 6) {
+            if let note = item.exercise.replacementNote, !note.isEmpty {
+                Text(note).font(.caption2).foregroundStyle(BojiStyle.graphite)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if !isRemoved {
+                        ForEach(Array(active.enumerated()), id: \.element.id) { idx, set in
+                            let isAdded = item.previous != nil && idx >= prevCount
+                            setMiniTile(
+                                index: idx + 1,
+                                state: set.completed ? "已完成" : "待练",
+                                metric: setMetricLine(set, fallback: targetLine),
+                                accent: set.completed ? .completed : (isAdded ? .added : .normal)
+                            )
+                        }
+                        ForEach(0..<removedCount, id: \.self) { offset in
+                            setMiniTile(
+                                index: active.count + offset + 1,
+                                state: "移除",
+                                metric: "已削减",
+                                accent: .removed
+                            )
+                        }
+                    } else {
+                        ForEach(Array(item.previousActiveSets.enumerated()), id: \.element.id) { idx, _ in
+                            setMiniTile(index: idx + 1, state: "移除", metric: "原安排", accent: .removed)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private enum SetTileAccent { case normal, completed, added, removed }
+
+    private func setMiniTile(index: Int, state: String, metric: String, accent: SetTileAccent) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text(String(format: "%02d", index))
+                    .font(.numeral(14, weight: .bold))
+                    .foregroundStyle(accent == .removed ? BojiStyle.graphite.opacity(0.6) : BojiStyle.ink)
+                Spacer(minLength: 2)
+                if accent == .completed {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(BojiStyle.ink)
+                }
+            }
+            Text(state)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(accent == .removed ? BojiStyle.danger : BojiStyle.graphite)
+            Text(metric)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(accent == .removed ? BojiStyle.graphite.opacity(0.6) : BojiStyle.ink)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .frame(minWidth: 74, alignment: .leading)
+        .background(
+            accent == .completed ? BojiStyle.signal.opacity(0.22)
+                : accent == .added ? BojiStyle.signal.opacity(0.14)
+                : accent == .removed ? BojiStyle.paper.opacity(0.45)
+                : BojiStyle.paper,
+            in: shape
+        )
+        .overlay {
+            if accent == .removed {
+                shape.strokeBorder(BojiStyle.danger.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            } else {
+                shape.strokeBorder(accent == .normal ? BojiStyle.line : BojiStyle.ink.opacity(0.18), lineWidth: 0.85)
+            }
+        }
+    }
+
+    private func structuredExerciseDetailCard(_ ex: Exercise, badge: String?) -> some View {
+        let active = ex.sets.filter { $0.skipped != true }
+        let targetLine = exerciseTargetShort(ex)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(ex.name).font(.subheadline.weight(.bold)).foregroundStyle(BojiStyle.ink)
+                Spacer()
+                Text("\(active.count) 组 · \(targetLine)").font(.caption.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(active.enumerated()), id: \.element.id) { idx, set in
+                        setMiniTile(
+                            index: idx + 1,
+                            state: set.completed ? "已完成" : "待练",
+                            metric: setMetricLine(set, fallback: targetLine),
+                            accent: set.completed ? .completed : .normal
+                        )
+                    }
+                }
+            }
+        }
+        .bojiCard(radius: 16, inset: 12)
+    }
+
+    private func tagBadge(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(BojiStyle.graphite)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(BojiStyle.sunk.opacity(0.72), in: Capsule())
+    }
+
+    private func exerciseTargetShort(_ ex: Exercise) -> String {
+        if let t = ex.targets {
+            return targetsSummary(t, kind: ex.kind, load: ex.loadMode)
+        }
+        if let first = ex.sets.first(where: { $0.skipped != true }) {
+            let line = setMetricLine(first, fallback: "")
+            if !line.isEmpty { return line }
+        }
+        return "按体感执行"
+    }
+
+    private func shortLoadSuffix(_ ex: Exercise) -> String {
+        if let w = ex.targets?.weightKg ?? ex.sets.first(where: { $0.skipped != true })?.weightKg {
+            return " · \(w.short) kg"
+        }
+        if let r = ex.targets?.reps ?? ex.sets.first(where: { $0.skipped != true })?.reps {
+            return " · \(r) 次"
+        }
+        return ""
+    }
+
+    private func setMetricLine(_ set: TrainingSet, fallback: String) -> String {
+        if let w = set.weightKg, let r = set.reps { return "\(w.short)kg×\(r)" }
+        if let w = set.weightKg { return "\(w.short) kg" }
+        if let r = set.reps { return "\(r) 次" }
+        if let s = set.durationSeconds { return "\(s.short) 秒" }
+        if let d = set.distanceKm { return "\(d.short) km" }
+        return fallback.isEmpty ? "目标值" : fallback
     }
 }
 
@@ -704,57 +2003,154 @@ struct DeliveryPreferences: View {
     @State private var time = Date()
     @State private var copied = false
     private var box: CollaborationInbox { store.inbox }
-    private let modes = ["手动检查","实时通知","每 15 分钟","每 30 分钟","每小时","每天指定时间","自定义周期"]
+    private let modes = ["手动检查", "实时通知", "每 15 分钟", "每 30 分钟", "每小时", "每天指定时间", "自定义周期"]
     @State private var choice = "每 30 分钟"
+
     var body: some View {
-        Form {
-            Picker("默认接收者",selection: Binding(get:{box.selected},set:{box.select($0)})) {
-                ForEach(box.recipients) { Text($0.label).tag($0.id) }
-            }
-            if let actor = box.recipient(box.selected) {
-                if actor.role == "worker" { Text("指定的 Mac 执行端在线时会领取。") }
-                else {
-                    Picker("接收方式", selection: $choice) {
-                        ForEach(modes,id:\.self) { Text($0).tag($0) }
-                    }
-                    if choice == "实时通知" {
-                        Text("选择属于这个接收者的推送地址。协作通知只包含编号、版本和时间，原有记录推送设置仍然有效。")
-                        ForEach(box.caps.hooks) { hook in
-                            Button(hook.name + (actor.hookID == hook.id ? " ✓" : "")) { bind(actor.id,hook.id) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                BojiSectionCard(title: "默认接收者") {
+                    VStack(spacing: 0) {
+                        ForEach(Array(box.recipients.enumerated()), id: \.element.id) { idx, actor in
+                            if idx > 0 { Divider() }
+                            let isSelected = actor.id == box.selected
+                            Button {
+                                BojiHaptics.tick()
+                                box.select(actor.id)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    AgentBrandGlyph(name: actor.name, size: 30, circular: true)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(collaborationRecipientName(actor, among: box.recipients))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(BojiStyle.ink)
+                                        Text(actor.lastCheck.map { "上次检查 " + dateFromISO($0).formatted(.relative(presentation: .named)) } ?? "等待首次检查")
+                                            .font(.caption2)
+                                            .foregroundStyle(BojiStyle.graphite)
+                                    }
+                                    Spacer()
+                                    if isSelected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(BojiStyle.ink)
+                                    }
+                                }
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
-                        if box.caps.hooks.isEmpty { Text("请先在管理页配置推送。") }
-                    } else {
-                        if choice == "每天指定时间" { DatePicker("检查时间",selection:$time,displayedComponents:.hourAndMinute) }
-                        if choice == "自定义周期" { TextField("例如工作日 18 点",text:$custom) }
-                        if choice != "手动检查" {
-                            Text("请在外部 Agent 配置并启用定时任务。仅在此复制指令不会自动启动。平台可能对每次检查计费。")
-                        }
-                        Button(copied ? "已复制，等待外部配置" : "复制配置指令") {
-                            let period = choice == "自定义周期" ? custom : choice == "每天指定时间" ? "每天 " + time.formatted(date:.omitted,time:.shortened) : choice
-                            UIPasteboard.general.string = "\(period)检查 Boji 的 list_requests，无待办立即结束。用 get_request 核对 revision、授权及关联记录，用 claim_request 领取，直接用 task.id。按最新进度处理，只建议或提交单次提案，保护已完成组，不修改长期计划。问题放在 questions，用 finish_external_task 返回结论、证据或失败原因。"
-                            copied = true
-                            if actor.hookID != nil { bind(actor.id,nil,period) } else { box.setSchedule(actor.id,period) }
-                        }.disabled(choice == "自定义周期" && custom.isEmpty)
                     }
                 }
-                Text(actor.lastCheck.map { "上次检查 " + dateFromISO($0).formatted() } ?? "等待首次检查")
+
+                if let actor = box.recipient(box.selected) {
+                    if actor.role == "worker" {
+                        BojiSectionCard(title: "接收方式") {
+                            Label("指定的 Mac 执行端在线时会自动领取协作请求。", systemImage: "desktopcomputer")
+                                .font(.subheadline)
+                                .foregroundStyle(BojiStyle.ink)
+                        }
+                    } else {
+                        BojiSectionCard(
+                            title: "接收方式",
+                            footer: choice == "实时通知"
+                                ? "协作通知只包含编号、版本和时间，原有记录推送设置仍然有效。"
+                                : choice == "手动检查"
+                                ? "发起协作后，可在详情页手动复制领取指令交给对方。"
+                                : "请在外部 Agent 配置并启用定时任务。仅在此复制指令不会自动启动，平台可能对每次检查计费。"
+                        ) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                TagFlowLayout(spacing: 7) {
+                                    ForEach(modes, id: \.self) { mode in
+                                        let active = choice == mode
+                                        Button {
+                                            BojiHaptics.tick()
+                                            choice = mode
+                                        } label: {
+                                            Text(mode)
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(active ? BojiStyle.chalk : BojiStyle.ink)
+                                                .padding(.horizontal, 11).padding(.vertical, 7)
+                                                .background(active ? BojiStyle.ink : BojiStyle.sunk.opacity(0.65), in: Capsule())
+                                        }
+                                        .buttonStyle(BojiPressStyle(haptic: false))
+                                    }
+                                }
+
+                                if choice == "实时通知" {
+                                    Divider()
+                                    if box.caps.hooks.isEmpty {
+                                        Text("请先在「管理」页配置推送地址。")
+                                            .font(.caption).foregroundStyle(BojiStyle.graphite)
+                                    } else {
+                                        ForEach(box.caps.hooks) { hook in
+                                            let bound = actor.hookID == hook.id
+                                            Button {
+                                                BojiHaptics.tap()
+                                                bind(actor.id, hook.id)
+                                            } label: {
+                                                HStack {
+                                                    Label(hook.name, systemImage: "bell.badge")
+                                                        .font(.subheadline.weight(.medium))
+                                                        .foregroundStyle(BojiStyle.ink)
+                                                    Spacer()
+                                                    if bound {
+                                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(BojiStyle.ink)
+                                                    }
+                                                }
+                                                .padding(.vertical, 6)
+                                                .contentShape(Rectangle())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                } else {
+                                    if choice == "每天指定时间" {
+                                        Divider()
+                                        DatePicker("检查时间", selection: $time, displayedComponents: .hourAndMinute)
+                                            .font(.subheadline)
+                                    }
+                                    if choice == "自定义周期" {
+                                        TextField("例如：工作日 18 点", text: $custom).agentInput()
+                                    }
+                                    Button {
+                                        BojiHaptics.success()
+                                        let period = choice == "自定义周期" ? custom : choice == "每天指定时间" ? "每天 " + time.formatted(date: .omitted, time: .shortened) : choice
+                                        UIPasteboard.general.string = "\(period)检查 Boji 的 list_requests，无待办立即结束。用 get_request 核对 revision、授权及关联记录，用 claim_request 领取，直接用 task.id。按最新进度处理，只建议或提交单次提案，保护已完成组，不修改长期计划。问题放在 questions，用 finish_external_task 返回结论、证据或失败原因。"
+                                        copied = true
+                                        if actor.hookID != nil { bind(actor.id, nil, period) } else { box.setSchedule(actor.id, period) }
+                                    } label: {
+                                        Label(copied ? "已复制，等待外部配置" : "复制定时配置指令", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                    }
+                                    .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
+                                    .disabled(choice == "自定义周期" && custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                }
+                            }
+                        }
+                    }
+                }
+                ErrorNotice(message: error)
             }
-            ErrorNotice(message:error)
-        }.navigationTitle("接收协作请求").navigationBarTitleDisplayMode(.inline)
-            .onChange(of: box.selected, initial:true) { _, id in
-                let preference = box.configuredSchedule(id) ?? "每 30 分钟"
-                choice = box.recipient(id)?.hookID != nil ? "实时通知" : (modes.contains(preference) ? preference : "自定义周期")
-                if choice == "自定义周期" { custom = box.schedule(id) }
-                copied = false
-            }.onChange(of: choice) { _,_ in copied = false }
+            .padding(18)
+        }
+        .agentCanvas()
+        .navigationTitle("接收协作请求")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: box.selected, initial: true) { _, id in
+            let preference = box.configuredSchedule(id) ?? "每 30 分钟"
+            choice = box.recipient(id)?.hookID != nil ? "实时通知" : (modes.contains(preference) ? preference : "自定义周期")
+            if choice == "自定义周期" { custom = box.schedule(id) }
+            copied = false
+        }
+        .onChange(of: choice) { _, _ in copied = false }
     }
-    private func bind(_ id:String,_ hook:String?,_ period:String = "实时通知") {
+
+    private func bind(_ id: String, _ hook: String?, _ period: String = "实时通知") {
         guard let api = store.api else { return }
         Task {
             do {
-                _ = try await api.send("/v1/collaboration/delivery",body:["actorID":id,"hookID":hook],as:OKResponse.self)
+                _ = try await api.send("/v1/collaboration/delivery", body: ["actorID": id, "hookID": hook], as: OKResponse.self)
                 guard api.credentials.id == store.credentials?.id else { return }
-                box.setSchedule(id,period); await store.sync()
+                box.setSchedule(id, period); await store.sync()
             } catch { self.error = error.localizedDescription }
         }
     }
