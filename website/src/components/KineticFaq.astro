@@ -1,6 +1,13 @@
 ---
-import { locale, repo, waitlist } from '../lib/i18n';
+import FilmSignoff from './FilmSignoff.astro';
+import { locale, repo } from '../lib/i18n';
 const { t, url } = locale(Astro.url.pathname);
+const ecoLinks = [
+  [t('Agent skills', '教练技能'), 'SKILL.md · P6 Inbox', url('skills')],
+  [t('Community clients', '社区客户端'), 'Android · Web · ./boji CLI', repo + '/discussions'],
+  [t('Data importers', '数据导入器'), 'Strong · Hevy · Garmin', repo + '/issues'],
+  [t('Always-on routines', '常驻自动化'), 'Webhook · OpenClaw · n8n', url('docs') + '#webhooks'],
+];
 const faq = [
   [
     t('Do I need a cloud server?', '需要租云服务器吗？'),
@@ -19,8 +26,8 @@ const faq = [
   [
     t('What if my phone edits the same set?', '手机和助手同时修改同一组怎么办？'),
     t(
-      'A stale expectedVersion is rejected with 409 Conflict—and for in-progress workouts, agents use propose_workout_change so you review and merge cleanly.',
-      '过期版本会被 409 冲突保护拒绝；训练进行中时，助手通过 propose_workout_change 发起提案卡，由你核对后安全合并。',
+      'Boji checks the workout version before saving. When the same set has changed, review a fresh proposal before you apply it.',
+      '波吉会在保存前核对训练版本。如果同一组已有新记录，需要重新核对方案。你可以继续记组。',
     ),
   ],
   [
@@ -73,39 +80,16 @@ const faq = [
       </div>
     </div>
   ))}
-  <div class="cta dark" data-choreo="rise" data-spotlight>
-    <div class="cta-copy">
-      <span class="eyebrow">{t('Ready when you are', '随时开始')}</span>
-      <h2>{t('Make Boji your own.', '用自己的方式开始。')}</h2>
-      <p>
-        {t(
-          'Clone the open-source stack, connect Claude or Codex in 30 seconds, and keep every rep on your own terms.',
-          '克隆开源底座，30 秒接通 Claude 或 Codex，让每一次训练与复盘都由你做主。',
-        )}
-      </p>
-      <div class="actions">
-        <a class="btn signal" href={url('docs') + '#demo'}>
-          {t('Try 30s Demo MCP', '30 秒试玩沙盒')} →
-        </a>
-        <a class="btn light" href={repo}>
-          GitHub ↗
-        </a>
-        <a class="btn outline" href={waitlist}>
-          {t('Request TestFlight', '预约 TestFlight')} →
-        </a>
-      </div>
-    </div>
-    <figure class="cta-art">
-      <img
-        src="/assets/illustrations/welcome.jpg"
-        alt={t('Wool-felt Boji mascot waving hello', '挥手致意的羊毛毡波吉吉祥物')}
-        width="960"
-        height="644"
-        data-parallax="12"
-        loading="lazy"
-      />
-    </figure>
+  <div class="eco-strip" data-stagger>
+    {ecoLinks.map(([title, sub, href]) => (
+      <a class="eco-pill" href={href}>
+        <strong>{title} ↗</strong>
+        <small>{sub}</small>
+      </a>
+    ))}
   </div>
+
+  <FilmSignoff />
 </section>
 
 <script>
@@ -163,54 +147,37 @@ const faq = [
   .faq:has([aria-expanded='true']) .answer {
     grid-template-rows: 1fr;
   }
-  .cta {
-    margin-top: 64px;
-    padding: clamp(24px, 3.8vw, 52px);
-    border-radius: 34px;
-    border: 1px solid var(--iron-line);
+  .eco-strip {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-    align-items: center;
-    gap: clamp(20px, 3.5vw, 44px);
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--chalk) 10%, transparent);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 40px;
   }
-  .cta-copy p {
-    margin: 14px 0 24px;
-    max-width: 48ch;
+  .eco-pill {
+    padding: 16px 18px;
+    border-radius: 20px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    display: grid;
+    gap: 4px;
+    transition:
+      transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.2s;
   }
-  .cta-art {
-    margin: 0;
-    border-radius: 24px;
-    overflow: hidden;
-    border: 1px solid var(--iron-line);
-    background: var(--paper);
+  .eco-pill:hover {
+    transform: translateY(-2px);
+    border-color: var(--ink);
   }
-  .cta-art img {
-    width: 100%;
-    height: auto;
-    display: block;
+  .eco-pill strong {
+    font-size: 0.9rem;
+    color: var(--ink);
+  }
+  .eco-pill small {
+    font-size: 0.74rem;
+    color: var(--graphite);
   }
   @media (max-width: 859px) {
-    .cta {
-      grid-template-columns: 1fr;
-    }
-    .cta-art {
-      order: -1;
-      max-width: 420px;
-    }
-  }
-  @media (max-width: 640px) {
-    .cta {
-      border-radius: 26px;
-      padding: 20px;
-    }
-    .cta .actions {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 10px;
-    }
-    .cta .actions .btn {
-      width: 100%;
-    }
+    .eco-strip { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .eco-pill { padding:16px 12px; overflow-wrap:anywhere }
   }
 </style>

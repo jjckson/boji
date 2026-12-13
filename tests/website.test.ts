@@ -6,7 +6,7 @@ import { test } from 'node:test';
 const dist = 'website/dist';
 const origin = 'https://getboji.com';
 const routes = ['', 'zh/'].flatMap((lang) =>
-  ['', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
+  ['', 'story/', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
 );
 const read = (name: string) => readFileSync(join(dist, name), 'utf8');
 
@@ -35,9 +35,33 @@ test('bilingual pages, metadata, static assets and local anchors', () => {
       if (target.origin !== origin || target.pathname.startsWith('/boji/')) continue;
       const file = target.pathname.endsWith('/') ? target.pathname + 'index.html' : target.pathname;
       assert.ok(existsSync(join(dist, file)), route + ' → ' + ref);
-      if (target.hash)
+      if (target.hash && file.endsWith('.mp4')) {
+        assert.match(target.hash, /^#t=\d+(?:\.\d+)?$/);
+        assert.ok(Number(target.hash.slice(3)) < 22);
+      } else if (target.hash)
         assert.ok(read(file).includes('id="' + decodeURIComponent(target.hash.slice(1)) + '"'), ref);
     }
+  }
+});
+
+test('home, film and brand story share the same localized message', () => {
+  for (const [lang, prefix, headline, hook, signature, question] of [
+    ['en', '/', 'Logging your workouts was the first step.', 'No copying plans. No sharing screenshots.', 'Built for you and your AI.', 'what should a fitness app look like?'],
+    ['zh', '/zh/', '记录训练，是第一步。', '聊完不用抄，练完不用截图。', '为你，也为你的 AI 而生。', '健身软件应该长什么样？'],
+  ]) {
+    const home = read(prefix + 'index.html');
+    const story = read(prefix + 'story/index.html');
+    assert.ok(home.includes(headline));
+    assert.ok(home.includes(hook) && home.includes(signature));
+    assert.ok(story.includes(question));
+    assert.ok(home.includes('href="' + prefix + 'story/"'));
+    assert.ok(home.indexOf('id="film"') < home.indexOf('id="playground"'));
+    const card = home.match(/property="og:image" content="([^"]+)"/)?.[1];
+    assert.ok(card && card.includes('/assets/boji-' + lang + '.'));
+    assert.ok(existsSync(join(dist, new URL(card).pathname)));
+    assert.ok(home.includes('/assets/workout-help-' + lang + '.'));
+    assert.equal(home.includes('/assets/workout-help-' + (lang === 'zh' ? 'en' : 'zh') + '.'), false);
+    assert.deepEqual([...home.matchAll(/data-start="([^"]+)"/g)].map(m => +m[1]), [0, 6.13, 10.42, 13.34]);
   }
 });
 

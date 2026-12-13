@@ -1,0 +1,10 @@
+---
+import Layout from '../../layouts/InstrumentLayout.astro';
+import Story from '../../views/Story.astro';
+import { brand } from '../../lib/brand';
+const copy = brand(false);
+---
+
+<Layout title="Our story · Boji" description={copy.question}>
+  <Story />
+</Layout>

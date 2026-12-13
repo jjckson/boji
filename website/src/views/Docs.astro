@@ -8,6 +8,8 @@ import {
   desktop,
   demoMcpBridge,
   demoMcpUrl,
+  demoPromptEn,
+  demoPromptZh,
   remoteBridge,
   webhook,
 } from '../data/connections';
@@ -16,7 +18,8 @@ import { tools } from '../data/mcp-tools';
 import CodePanel from '../components/CodePanel.astro';
 import McpToolInspector from '../components/McpToolInspector.astro';
 import SetTicks from '../components/SetTicks.astro';
-const { t } = locale(Astro.url.pathname);
+const { t, zh } = locale(Astro.url.pathname);
+const demoPrompt = zh ? demoPromptZh : demoPromptEn;
 const sections = [
   ['demo', t('30s Demo MCP', '30 秒公开试玩')],
   ['cli', t('./boji CLI & Inbox', './boji CLI 与协作收件箱')],
@@ -94,14 +97,21 @@ const contextViews = [
             '无需安装 iOS App、无需部署服务器或注册账号，30 秒内直接用自己的 Agent 体验波吉 MCP。公开只读沙盒内置 4 周真实感合成档案：深蹲冲 PR 曲线、卧推疲劳护肩备注、练中临时换器械记录、受治理修改证据链、28 天体重与多来源饮食记录。',
           )}
         </p>
+        <CodePanel
+          title={t('One-Click Trial Prompt · Paste directly into Claude / ChatGPT / Cursor', '一键复制 · 直接发给 Claude / ChatGPT / Cursor 的 30 秒体验 Prompt（含介绍与 MCP 地址）')}
+          code={demoPrompt}
+        />
         <CodePanel title={t('Public Read-Only Endpoint · No Auth', '公开只读入口 · 无需认证')} code={demoMcpUrl} />
         <CodePanel title={t('Local IDE / CLI · Demo Sandbox', '本地 IDE / CLI · 连接试玩沙盒')} code={demoMcpBridge} />
-        <h3>{t('Prompts to try right away', '推荐试玩提问')}</h3>
-        <ul class="prompts">
+        <h3>{t('Or tap any prompt below to copy', '也可以点击单独复制任意试玩提问')}</h3>
+        <div class="prompts">
           {demoPrompts.map((prompt) => (
-            <li>{prompt}</li>
+            <button type="button" class="prompt-btn" data-copy-prompt={prompt}>
+              <span>{prompt}</span>
+              <small data-copy-state>{t('Copy', '复制')}</small>
+            </button>
           ))}
-        </ul>
+        </div>
         <p class="meta">
           {t(
             'Strictly read-only (zero write tools registered, ephemeral temp SQLite, 60 req/min per IP). Run your own local copy anytime with pnpm server:demo.',
@@ -218,6 +228,19 @@ const contextViews = [
   }
   update();
   addEventListener('scroll', update, { passive: true });
+  document.querySelectorAll<HTMLButtonElement>('[data-copy-prompt]').forEach((btn) =>
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copyPrompt || '');
+        const tag = btn.querySelector('[data-copy-state]')!;
+        const prev = tag.textContent;
+        tag.textContent = '✓';
+        setTimeout(() => {
+          tag.textContent = prev;
+        }, 1600);
+      } catch {}
+    }),
+  );
 </script>
 
 <style>
@@ -263,18 +286,35 @@ const contextViews = [
   }
   .prompts {
     margin: 12px 0 18px;
-    padding: 0;
-    list-style: none;
     display: grid;
     gap: 8px;
   }
-  .prompts li {
+  .prompt-btn {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
     padding: 13px 16px;
     border-radius: 18px;
     background: var(--card);
     border: 1px solid var(--line);
     color: var(--ink);
     font-size: 0.9rem;
+    line-height: 1.5;
+  }
+  .prompt-btn:hover {
+    border-color: var(--ink);
+  }
+  .prompt-btn small {
+    flex: none;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--sunk);
+    color: var(--ink);
+    font-size: 0.72rem;
+    font-weight: 640;
   }
   .view-table {
     margin: 14px 0 8px;

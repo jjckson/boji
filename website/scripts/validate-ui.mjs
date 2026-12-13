@@ -8,7 +8,7 @@ import { join, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
-const output = fileURLToPath(new URL('../../validation/website-redesign/', import.meta.url));
+const output = process.env.BOJI_SITE_VALIDATION_DIR || fileURLToPath(new URL('../../validation/website-redesign/', import.meta.url));
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css',
@@ -17,6 +17,8 @@ const mime = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
   '.svg': 'image/svg+xml',
   '.md': 'text/markdown; charset=utf-8',
 };
@@ -26,7 +28,27 @@ const server = createServer(async (req, res) => {
     const file = resolve(dist, '.' + path + (path.endsWith('/') ? 'index.html' : ''));
     if (!file.startsWith(resolve(dist) + sep)) throw Error('Invalid path');
     const bytes = await readFile(file);
-    res.writeHead(200, { 'Content-Type': mime[extname(file)] ?? 'text/plain' }).end(bytes);
+    res.setHeader('Content-Type', mime[extname(file)] ?? 'text/plain');
+    // Exercise the same seek behavior as a static server with byte ranges.
+    if (file.endsWith('.mp4')) {
+      res.setHeader('Accept-Ranges', 'bytes');
+      const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+      if (range) {
+        const start = Number(range[1]);
+        const end = range[2] ? Math.min(Number(range[2]), bytes.length - 1) : bytes.length - 1;
+        if (start > end) {
+          res.writeHead(416, { 'Content-Range': 'bytes */' + bytes.length }).end();
+          return;
+        }
+        res.writeHead(206, {
+          'Content-Length': end - start + 1,
+          'Content-Range': 'bytes ' + start + '-' + end + '/' + bytes.length,
+        }).end(bytes.subarray(start, end + 1));
+        return;
+      }
+    }
+    res.setHeader('Content-Length', bytes.length);
+    res.end(bytes);
   } catch {
     res.writeHead(404).end();
   }
@@ -36,17 +58,66 @@ server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = 'http://127.0.0.1:' + server.address().port;
 const viewports = [
+  [320, 568],
   [1440, 900],
   [1024, 768],
   [390, 844],
-  [320, 568],
 ];
 const routes = ['', 'zh/'].flatMap((lang) =>
-  ['', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
+  ['', 'story/', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
 );
 const problems = [];
 let browser,
   visited = 0;
+
+async function checkFilm(page, lang, reduced, width) {
+  const player = page.locator('[data-film]');
+  await expect(player.locator('img')).toHaveJSProperty('naturalWidth', 960);
+  await expect(player.locator('img')).toHaveAttribute('src', new RegExp('/workout-help-' + lang + '[.].*webp$'));
+  await expect(player.locator('.watch')).toHaveAttribute('href', new RegExp('/workout-help-' + lang + '[.].*mp4$'));
+  assert.ok(await player.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  assert.ok(await page.locator('#playground').evaluate(el => el.getBoundingClientRect().top >= innerHeight * 0.8));
+  if (reduced || width < 960) {
+    await expect(player.locator('video[src]')).toHaveCount(0);
+    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('.mp4'))), false);
+  }
+  const full = player.locator('.full');
+  await player.locator('.watch').click();
+  await expect(player.locator('dialog')).toBeVisible();
+  await expect(full).toHaveJSProperty('muted', false);
+  await expect(full).toHaveJSProperty('paused', false);
+  await expect.poll(() => full.evaluate(el => el.currentTime)).toBeGreaterThan(0);
+  await expect(full).toHaveJSProperty('duration', 22);
+  if (width < 960) await player.locator('.close').tap();
+  else await page.keyboard.press('Escape');
+  await expect(player.locator('dialog')).toBeHidden();
+  await expect(full).toHaveJSProperty('paused', true);
+  const chapters = page.locator('#film [data-start]');
+  await expect(chapters).toHaveCount(4);
+  await chapters.nth(2).click();
+  await expect.poll(() => full.evaluate(el => el.currentTime)).toBeGreaterThan(10.42);
+  await expect(player.locator('.preview')).toHaveJSProperty('paused', true);
+  await player.locator('.close').click();
+  await expect(full).toHaveJSProperty('paused', true);
+  const sample = page.locator('[data-training-demo]');
+  await page.locator('.film-link').click();
+  await expect(sample).toBeInViewport();
+  await expect(sample.locator('[data-value]')).toHaveText('55');
+  const loads = sample.locator('[data-load]');
+  await sample.locator('[data-next]').click();
+  await expect(loads).toHaveText(['60 kg', '60 kg', '55 kg', '55 kg']);
+  await sample.locator('[data-next]').click();
+  await expect(sample.locator('li.done')).toHaveCount(3);
+  await sample.locator('[data-next]').click();
+  await expect(sample.locator('[data-value]')).toHaveText('2,300');
+  await sample.locator('[data-next]').click();
+  await sample.locator('[data-keep]').click();
+  await expect(loads).toHaveText(['60 kg', '60 kg', '60 kg', '60 kg']);
+  await sample.locator('[data-next]').click();
+  await sample.locator('[data-next]').click();
+  await expect(sample.locator('[data-value]')).toHaveText('2,400');
+  await sample.locator('[data-next]').click();
+}
 
 async function checkHome(page, reduced, width) {
   const demo = page.locator('[data-demo]');
@@ -133,18 +204,6 @@ async function checkHome(page, reduced, width) {
   await page.locator('[data-rec-btn="2"]').click();
   await expect(page.locator('[data-rec-pct]')).toHaveText('75%');
   await page.locator('[data-rec-btn="0"]').click();
-  const parts = page.locator('[data-muscle]');
-  await parts.nth(1).click();
-  await expect(parts.nth(1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-vector-name]')).toContainText('bench');
-  const scrub = page.locator('[data-vector-scrub]');
-  await scrub.fill('100');
-  await scrub.dispatchEvent('input');
-  await expect(page.locator('[data-vector-pct]')).toHaveText('100%');
-  await page.locator('[data-vector-jump="0"]').click();
-  await expect(page.locator('[data-vector-pct]')).toHaveText('0%');
-  await page.locator('[data-vector-jump="100"]').click();
-  await expect(page.locator('[data-vector-pct]')).toHaveText('100%');
   const islandBtns = page.locator('[data-island]');
   await islandBtns.nth(2).click();
   await expect(page.locator('.island-card')).toHaveAttribute('data-island-tone', 'warn');
@@ -154,9 +213,6 @@ async function checkHome(page, reduced, width) {
     .locator('#instruments')
     .screenshot({ path: join(output, 'bento-' + width + '.png'), animations: 'disabled' });
   if (!reduced && width === 1440) {
-    await page
-      .locator('.vector-studio')
-      .screenshot({ path: join(output, 'vector-studio-1440.png'), animations: 'disabled' });
     await page
       .locator('.rack-two')
       .screenshot({ path: join(output, 'bento-row2-1440.png'), animations: 'disabled' });
@@ -260,6 +316,7 @@ try {
               ),
             });
           }
+          if (path === '/' || path === '/zh/') await checkFilm(page, path === '/' ? 'en' : 'zh', reduced, width);
           if (path === '/') await checkHome(page, reduced, width);
           if (path === '/docs/') {
             if (!reduced && width === 1440) {
@@ -296,7 +353,7 @@ try {
           assert.deepEqual(problems, []);
         }
         console.log(
-          'PASS ' + width + '×' + height + ' ' + (reduced ? 'reduce' : 'normal') + ' · 10 routes',
+          'PASS ' + width + '×' + height + ' ' + (reduced ? 'reduce' : 'normal') + ' · ' + routes.length + ' routes',
         );
       } finally {
         await context.close();

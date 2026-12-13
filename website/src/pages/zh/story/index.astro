@@ -1,0 +1,10 @@
+---
+import Layout from '../../../layouts/InstrumentLayout.astro';
+import Story from '../../../views/Story.astro';
+import { brand } from '../../../lib/brand';
+const copy = brand(true);
+---
+
+<Layout title="波吉的故事 · 为你，也为你的 AI 而生。" description={copy.question}>
+  <Story />
+</Layout>

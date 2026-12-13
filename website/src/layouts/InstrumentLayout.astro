@@ -1,11 +1,16 @@
 ---
 import '../styles/global.css';
+import { brand } from '../lib/brand';
+import enCard from '../media/boji-en.jpg?url';
+import zhCard from '../media/boji-zh.jpg?url';
 import { locale, repo } from '../lib/i18n';
 const path = Astro.url.pathname;
 const { zh, t, url } = locale(path);
 const { title, description } = Astro.props;
 const enPath = path.replace(/^\/zh\//, '/');
+const copy = brand(zh);
 const links = [
+  [t('Our story', '品牌故事'), url('story')],
   [t('Docs', '文档'), url('docs')],
   [t('Skills', '技能'), url('skills')],
   [t('Security', '安全'), url('security')],
@@ -37,7 +42,10 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={absolute(path)} />
-    <meta property="og:image" content={absolute('/assets/og-card.svg')} />
+    <meta property="og:image" content={absolute(t(enCard, zhCard))} />
+    <meta property="og:image:alt" content={copy.signature} />
+    <meta property="og:image:width" content="1920" />
+    <meta property="og:image:height" content="1080" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/assets/logo.png" />
   </head>
@@ -83,7 +91,7 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
           </div>
         </div>
       </div>
-      <nav id="drawer" class="dark" aria-label={t('Mobile navigation', '移动导航')} inert>
+      <nav id="drawer" class="dark" data-lenis-prevent aria-label={t('Mobile navigation', '移动导航')} inert>
         <div class="drawer-links">
           {links.map(([l, p]) => (
             <a href={p} aria-current={path === p ? 'page' : undefined}>
@@ -116,12 +124,7 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
             <img src="/assets/logo.png" width="36" height="36" alt="" />
             <span>{t('Boji', '波吉 Boji')}</span>
           </a>
-          <p>
-            {t(
-              'Local-first iPhone fitness workspace with governed MCP & CLI collaboration for your own AI agent.',
-              '本地优先的原生 iPhone 健身工作台，为你的 Personal Agent 提供受治理的 MCP 与 CLI 协作层。',
-            )}
-          </p>
+          <p>{copy.signature}</p>
         </div>
         <div class="actions footlinks">
           {[
@@ -183,7 +186,6 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
       background-color 0.24s;
   }
   header.compact {
-    padding-top: 4px;
     background: color-mix(in srgb, var(--paper) 84%, transparent);
     border-color: var(--line);
   }
@@ -193,10 +195,6 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
     justify-content: space-between;
     gap: 16px;
     height: 66px;
-    transition: height 0.24s;
-  }
-  .compact .navrow {
-    height: 58px;
   }
   .brand,
   .primary,
@@ -214,23 +212,17 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
     border-radius: 10px;
     box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--ink) 35%, transparent);
   }
-  .primary {
-    gap: 4px;
-    padding: 4px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--card) 72%, transparent);
-    border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--card) 92%, transparent);
-  }
+  .primary { gap: clamp(4px,.95vw,18px); }
   .primary a {
     font-weight: 580;
     font-size: 0.86rem;
-    padding: 7px 14px;
+    padding: 9px 7px;
     border-radius: 999px;
     transition: background-color 0.2s;
   }
   .primary a:hover {
-    background: color-mix(in srgb, var(--sunk) 75%, transparent);
+    text-decoration: underline;
+    text-underline-offset: 6px;
   }
   .primary [aria-current='page'] {
     background: var(--ink);
@@ -253,7 +245,7 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
     padding: 6px 10px;
   }
   .quick {
-    min-height: 38px;
+    min-height: 42px;
     padding: 8px 16px;
     font-size: 0.84rem;
   }
@@ -273,6 +265,8 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
   #drawer {
     position: absolute;
     top: calc(100% + 8px);
+    max-height: calc(100dvh - 94px);
+    overflow-y: auto;
     left: 12px;
     right: 12px;
     padding: 16px;
@@ -371,6 +365,13 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
   .footlinks a:hover {
     color: var(--ink);
   }
+  @media (min-width: 860px) and (max-width: 1040px) {
+    .primary { gap: 3px }
+    .primary a { font-size: .8rem; padding-inline: 6px }
+    .navtools { gap: 6px }
+    .navrow { gap: 8px }
+    .quick { padding-inline: 12px }
+  }
   @media (max-width: 859px) {
     .primary,
     .langs {
@@ -382,8 +383,17 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
     .navrow {
       height: 58px;
     }
-    .compact .navrow {
-      height: 54px;
+  }
+  @media (max-width: 370px) {
+    .navrow, .navtools, .navrow .brand {
+      gap: 6px;
+    }
+    .navrow .brand {
+      font-size: 1.1rem;
+    }
+    .quick {
+      padding-inline: 10px;
+      white-space: nowrap;
     }
   }
 </style>

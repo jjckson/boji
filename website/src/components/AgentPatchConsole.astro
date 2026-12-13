@@ -1,9 +1,19 @@
 ---
 import { locale } from '../lib/i18n';
-import { cliDemo, desktop, demoMcpBridge, demoMcpUrl, remoteBridge, webhook } from '../data/connections';
+import {
+  cliDemo,
+  desktop,
+  demoMcpBridge,
+  demoMcpUrl,
+  demoPromptEn,
+  demoPromptZh,
+  remoteBridge,
+  webhook,
+} from '../data/connections';
 import { agentBrands } from '../data/brands';
 import CodePanel from './CodePanel.astro';
-const { t, url } = locale(Astro.url.pathname);
+const { t, zh, url } = locale(Astro.url.pathname);
+const demoPrompt = zh ? demoPromptZh : demoPromptEn;
 const platforms = [
   [
     'IDE / Local Agent',
@@ -66,8 +76,8 @@ const platforms = [
   <div class="panel dark" data-choreo="rise" data-spotlight>
     <div class="console-head">
       <div class="head">
-        <span class="eyebrow">{t('Connect your agent', '接入你的助手')}</span>
-        <h2>{t('Bring the agent you use.', '接入你已经在用的 Agent。')}</h2>
+        <span class="eyebrow">{t('MCP · CLI · Webhook', 'MCP · CLI · Webhook')}</span>
+        <h2>{t('Connect your AI.', '连接你常用的 AI。')}</h2>
       </div>
       <div class="logo-dock" aria-label={t('Supported AI platforms', '支持的 AI 平台')}>
         {agentBrands.map((b) => (
@@ -96,11 +106,27 @@ const platforms = [
       <div class="platform columns" id={'platform-' + i} hidden={i !== 0}>
         <CodePanel title={name} code={code} />
         <div class="verify">
+          <figure class="verify-art">
+            <img
+              src="/assets/illustrations/agent-bridge.jpg"
+              alt={t('Wool-felt Boji plugging a volt-lime cable into a frosted glass dock', '将荧光柠黄织物线轻轻接入磨砂玻璃底座的手工羊毛毡波吉')}
+              width="1080"
+              height="608"
+              loading="lazy"
+            />
+          </figure>
           <h3>{title}</h3>
           <p>{body}</p>
-          <a class="btn light" href={url('docs') + '#' + anchor}>
-            {t('Open setup guide', '查看接入文档')} →
-          </a>
+          <div class="verify-actions">
+            {anchor === 'demo' && (
+              <button type="button" class="btn signal" data-copy-demo-prompt={demoPrompt}>
+                {t('Copy full trial prompt', '一键复制完整试玩 Prompt')}
+              </button>
+            )}
+            <a class="btn light" href={url('docs') + '#' + anchor}>
+              {t('Open setup guide', '查看接入文档')} →
+            </a>
+          </div>
         </div>
       </div>
     ))}
@@ -129,6 +155,18 @@ const platforms = [
         document.getElementById(b.getAttribute('aria-controls')!)!.hidden = b !== button;
       });
       position();
+    }),
+  );
+  document.querySelectorAll<HTMLButtonElement>('[data-copy-demo-prompt]').forEach((btn) =>
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copyDemoPrompt || '');
+        const prev = btn.textContent;
+        btn.textContent = '✓ ' + (location.pathname.startsWith('/zh') ? '已复制完整 Prompt' : 'Prompt copied');
+        setTimeout(() => {
+          btn.textContent = prev;
+        }, 1800);
+      } catch {}
     }),
   );
 </script>
@@ -201,7 +239,7 @@ const platforms = [
     align-items: stretch;
   }
   .verify {
-    padding: 24px;
+    padding: 20px 24px 24px;
     background: var(--plate);
     border: 1px solid var(--iron-line);
     border-radius: 22px;
@@ -209,14 +247,34 @@ const platforms = [
     flex-direction: column;
     align-items: flex-start;
   }
+  .verify-art {
+    margin: 0 0 16px;
+    width: 100%;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--iron-line);
+    background: var(--paper);
+    aspect-ratio: 16 / 8.2;
+  }
+  .verify-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
   .verify p {
     margin: 10px 0 22px;
   }
-  .verify .btn {
+  .verify-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-top: auto;
+  }
+  .verify-actions .btn {
     min-height: 40px;
-    padding: 9px 18px;
-    font-size: 0.83rem;
+    padding: 9px 16px;
+    font-size: 0.82rem;
   }
   @media (max-width: 650px) {
     .logo-dock {

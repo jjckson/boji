@@ -1,11 +1,13 @@
 ---
 import Layout from '../../layouts/InstrumentLayout.astro';
 import Page from '../../views/Home.astro';
+import { brand } from '../../lib/brand';
+const copy = brand(true);
 ---
 
 <Layout
-  title="你的健身记录，你自己的 Agent。 · Boji"
-  description="本地优先的 iPhone 健身记录与受治理的 MCP 写入。"
+  title={`波吉 Boji · ${copy.signature}`}
+  description={`${copy.first}${copy.next}${copy.into}${copy.emphasis}${copy.period}${copy.intro}`}
 >
   <Page />
 </Layout>

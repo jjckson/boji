@@ -5,7 +5,7 @@ const root = new URL('../../', import.meta.url);
 const publicDir = new URL('website/public/', root);
 const data = new URL('website/src/data/', root);
 const routes = ['', 'zh/'].flatMap((lang) =>
-  ['', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
+  ['', 'story/', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
 );
 const domain = 'https://getboji.com';
 
@@ -35,8 +35,17 @@ for (const [slug, imageset] of brands) {
   );
 }
 
-// Sync 5 pre-optimized handcrafted wool-felt Boji mascot illustrations.
-const illustrations = ['companion', 'invitation', 'coach', 'handshake', 'welcome'];
+// Sync 8 pre-optimized handcrafted wool-felt Boji mascot illustrations.
+const illustrations = [
+  'companion',
+  'invitation',
+  'coach',
+  'handshake',
+  'welcome',
+  'open-source',
+  'agent-bridge',
+  'trophy-pr',
+];
 for (const name of illustrations) {
   await copyFile(
     new URL(`illustrations/${name}.jpg`, import.meta.url),
