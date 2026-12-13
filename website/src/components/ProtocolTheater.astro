@@ -7,29 +7,29 @@ const steps = [
   [
     t('Pair & scope', '配对与授权'),
     t(
-      'Zero pairing codes. Verify your account card on iPhone and choose exact read/write scopes.',
-      '无需配对码。在手机端核对账户卡，按资料类型细粒度批准只读或读写权限。',
+      'Check the account on your iPhone and choose which records your agent can read or edit.',
+      '在 iPhone 上核对账户，选择允许读取的资料，决定是否开放写入。',
     ),
   ],
   [
-    t('Context views & inbox', '精简视图与协作收件箱'),
+    t('Your inbox', '接手你的提问'),
     t(
-      'Read focused views (training, next, review, nutrition) or claim assigned inbox requests atomically.',
-      '按需读取精简视图（training / next / review / nutrition），或原子领取收件箱协作事项。',
+      'Your chosen AI can pick up the question and check your latest sets before it replies.',
+      '你指定的 AI 从收件箱接手问题，回复前可以核对最新的训练进度。',
     ),
   ],
   [
-    t('Optimistic locking', '乐观锁与提案合并'),
+    t('Review the proposal', '确认本次调整'),
     t(
-      'Every edit checks expectedVersion—newer phone sets stay safe, and live workouts merge via propose_workout_change.',
-      '每次写入核对读取版本，手机最新实绩绝不被覆盖；训练中或计划微调均可通过提案安全合并。',
+      'Keep training while you wait. Boji checks the version again when you approve a change.',
+      '等回复时可以接着练。你点采纳时，波吉会再次核对训练版本，保护新记录。',
     ),
   ],
   [
-    t('Audit & undo', '审计与一键撤销'),
+    t('History and undo', '回看与撤销'),
     t(
-      'Inspect exact before/after diffs grouped by task, then roll back the whole batch in one tap.',
-      '按任务查看完整前后差异，一键安全恢复整批记录。',
+      'Inspect what changed. You can undo an edit if it won’t overwrite newer records.',
+      '按任务查看修改前后的内容。若撤销会覆盖后续记录，波吉会保留最新进度。',
     ),
   ],
 ];
@@ -39,7 +39,7 @@ const steps = [
   <div class="wrap">
     <div class="head" data-choreo="rise">
       <span class="eyebrow">{t(`The open protocol · ${tools.length} MCP tools`, `开放协议 · ${tools.length} 个 MCP 工具`)}</span>
-      <h2>{t('How a safe edit travels.', '一次安全协作的旅程。')}</h2>
+      <h2>{t('You decide what changes.', '改什么，由你决定。')}</h2>
     </div>
     <div class="story">
       <div class="frame">
@@ -124,7 +124,7 @@ const steps = [
             ))}
             <div class="proposal-hint">
               <code>propose_workout_change</code>
-              <span>{t('In-progress workouts prompt a diff card on iPhone instead of colliding.', '训练进行中自动推送提案卡，核对即合并，不产生冲突。')}</span>
+              <span>{t('Review changes on your iPhone. A conflict may require a new proposal.', '在 iPhone 上核对方案。遇到冲突时需要重新提案。')}</span>
             </div>
           </div>
 
@@ -462,7 +462,7 @@ const steps = [
   }
   .story.pinned {
     display: block;
-    min-height: 250vh;
+    min-height: 175vh;
     position: relative;
   }
   .pinned .frame {

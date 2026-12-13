@@ -1,12 +1,7 @@
 ---
 import { locale } from '../lib/i18n';
 import { feelings } from '../data/rpe-copy';
-import { exerciseCount } from '../data/generated.json';
-import demos from '../data/exercise-demos.json';
-import type { ExerciseDemoData } from '../lib/exercise-player';
 const { t, zh } = locale(Astro.url.pathname);
-const demoList = demos as ExerciseDemoData[];
-const initialDemo = demoList[0];
 
 const dialTicks = Array.from({ length: 11 }, (_, i) => {
   const rad = (Math.PI * i) / 10;
@@ -112,117 +107,20 @@ const recoveryMuscles = [
 ];
 ---
 
-<section class="wrap section" id="instruments">
+<section class="wrap section bento-sec" id="instruments">
   <div class="head" data-choreo="rise">
-    <span class="eyebrow">{t('Inside the iPhone app', '体验原生 iPhone App')}</span>
+    <span class="eyebrow">{t('Inside the iPhone app', '在 iPhone 上记录训练')}</span>
     <h2>{t('A feel for your training.', '找到每一组的手感。')}</h2>
     <p>
       {t(
-        'Native iOS 26 Liquid Glass & 120fps kinetic haptics: interactive 60fps 3/4 IK exercise vectors, tactile RPE dial, live weight receipt, pre-flight recovery brief, and full-cycle Dynamic Island.',
-        '原生 iOS 26 液态玻璃与 120fps 物理动效：实装 60fps 3/4 解剖矢量示范引擎、手转 RPE 力竭表盘、可交互重量票根、战前恢复简报与灵动岛全周期控制。',
+        'Drag the dial to log effort. Tap a set to inspect the weight, or try the rest timer between sets.',
+        '拖动表盘记录发力感受，点一下柱条看每组的重量，或试试组间休息倒计时。',
       )}
     </p>
   </div>
 
-  <!-- Hero Showcase Card: Authentic 60fps 3/4 IK Exercise Vector Studio -->
-  <article class="tile dark vector-studio" data-vector-studio data-choreo="rise" data-spotlight>
-    <div class="vs-top">
-      <div>
-        <div class="vs-kicker">
-          <span class="pill signal-pill">60fps 3/4 IK</span>
-          <span class="meta">{exerciseCount} {t('built-in offline vector exercises', '个内置离线矢量动作')}</span>
-        </div>
-        <h3>{t('Live biomechanical vector engine.', '实时 60fps 解剖矢量引擎。')}</h3>
-      </div>
-      <div class="seg vs-tabs" role="group" aria-label={t('Choose exercise demo', '选择示范动作')}>
-        {demoList.map((d, i) => (
-          <button type="button" data-muscle={d.id} aria-pressed={i === 0 ? 'true' : 'false'}>
-            {zh ? d.tabZh : d.tabEn}
-          </button>
-        ))}
-      </div>
-    </div>
-
-    <div class="vs-grid">
-      <div class="vs-stage">
-        <canvas
-          class="vs-canvas"
-          data-vector-canvas
-          aria-label={t('Interactive 60fps exercise vector player', '可交互 60fps 矢量动作播放器')}
-        ></canvas>
-        <div class="vs-hud-top">
-          <span class="vs-phase" data-vector-phase>{t('Concentric · Pull', '向心发力')}</span>
-          <span class="vs-pct number" data-vector-pct>72%</span>
-        </div>
-        <div class="vs-controls">
-          <button
-            type="button"
-            class="vs-btn"
-            data-vector-play
-            aria-pressed="true"
-            aria-label={t('Pause or play animation', '播放或暂停示范')}
-          >
-            {t('❚❚ Pause', '❚❚ 暂停')}
-          </button>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value="72"
-            data-vector-scrub
-            aria-label={t('Scrub exercise trajectory', '拖动查看动作轨迹进度')}
-          />
-          <div class="vs-jumps">
-            <button type="button" data-vector-jump="0">{t('Start', '起始')}</button>
-            <button type="button" data-vector-jump="100">{t('Peak', '顶峰')}</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="vs-meta">
-        <div class="vs-title-row">
-          <strong data-vector-name>{zh ? initialDemo.zh : initialDemo.en}</strong>
-          <span class="vs-equip" data-vector-equip>{zh ? initialDemo.equipZh : initialDemo.equipEn}</span>
-        </div>
-
-        <div class="vs-muscles">
-          <div class="vs-mcard">
-            <span class="vs-dot primary-dot"></span>
-            <div>
-              <small>{t('Primary muscle', '主要发力肌群')}</small>
-              <b data-vector-primary>{zh ? initialDemo.primaryZh : initialDemo.primaryEn}</b>
-            </div>
-          </div>
-          <div class="vs-mcard">
-            <span class="vs-dot sec-dot"></span>
-            <div>
-              <small>{t('Secondary synergy', '协同辅助肌群')}</small>
-              <b data-vector-secondary>{zh ? initialDemo.secondaryZh : initialDemo.secondaryEn}</b>
-            </div>
-          </div>
-          <div class="vs-mcard">
-            <span class="vs-dot load-dot"></span>
-            <div>
-              <small>{t('Load & path', '负重轨迹')}</small>
-              <b>{t('Analytical 2-bone IK · 25-frame cycle', '两骨解析 IK · 25 帧往返连续插值')}</b>
-            </div>
-          </div>
-        </div>
-
-        <div class="vs-honesty">
-          <span class="meta">{t('Data honesty · Targets ≠ Actuals', '数据真实性 · 目标与实际分离')}</span>
-          <div class="actual">
-            <span data-vector-plan>{t('Plan', '目标')} · {initialDemo.plan}</span>
-            <span class="actual-hi" data-vector-actual>{t('Actual', '实际')} · {initialDemo.actual}</span>
-          </div>
-          <small>{t('Set 4: null · Unlogged sets never inflate tonnage', '第 4 组：null · 未完成或跳过组绝不计入容量')}</small>
-        </div>
-      </div>
-    </div>
-  </article>
-
-  <!-- Row 2: Tactile RPE Dial + Interactive Weight & Set Receipt -->
-  <div class="rack-two" data-stagger>
+  <!-- Row 1: Tactile RPE Dial + Interactive Weight & Set Receipt -->
+  <div class="rack-two">
     <article class="tile dark dial" data-dial-card data-spotlight>
       <div class="dial-ambient" aria-hidden="true"></div>
       <header>
@@ -324,7 +222,7 @@ const recoveryMuscles = [
       <div class="tonnage">
         <span class="meta">{t('Total training volume', '本次训练总容量')}</span>
         <strong class="number">
-          <span data-count="4120" data-tonnage>4,120</span> <small>kg</small>
+          <span data-tonnage>4,120</span> <small>kg</small>
         </strong>
       </div>
       <div class="tear"></div>
@@ -452,8 +350,8 @@ const recoveryMuscles = [
       </div>
       <div class="studio-chips">
         <span>{t('Liquid Glass surfaces', 'iOS 26 液态玻璃浮层')}</span>
-        <span>{t('120fps kinetic haptics', '120fps 物理触感')}</span>
-        <span>{t('Vertical scrub ±2.5 kg', '零延迟上下滑调数')}</span>
+        <span>{t('Haptic feedback', '触觉反馈')}</span>
+        <span>{t('Vertical scrub ±2.5 kg', '上下滑动调重量')}</span>
         <span>{t('One-tap meal check', '饮食一键确认已吃')}</span>
         <span>{t('Apple Watch HR mirror', 'Watch 实时心率镜像')}</span>
       </div>
@@ -473,120 +371,11 @@ const recoveryMuscles = [
 
 <script>
   import { feelings } from '../data/rpe-copy';
-  import demos from '../data/exercise-demos.json';
-  import { renderExerciseFrame, strengthTempo, type ExerciseDemoData } from '../lib/exercise-player';
   import { gsap, reduce, dialSpring, stamp, registerMotionContext } from '../lib/motion';
   import { locale } from '../lib/i18n';
   const { zh, t } = locale(location.pathname);
 
-  // 1. Authentic 60fps 3/4 IK Exercise Vector Studio Player
-  const studio = document.querySelector<HTMLElement>('[data-vector-studio]');
-  if (studio) {
-    const list = demos as ExerciseDemoData[];
-    const canvas = studio.querySelector<HTMLCanvasElement>('[data-vector-canvas]')!;
-    const tabs = Array.from(studio.querySelectorAll<HTMLButtonElement>('[data-muscle]'));
-    const scrub = studio.querySelector<HTMLInputElement>('[data-vector-scrub]')!;
-    const playBtn = studio.querySelector<HTMLButtonElement>('[data-vector-play]')!;
-    const jumps = Array.from(studio.querySelectorAll<HTMLButtonElement>('[data-vector-jump]'));
-    const phaseEl = studio.querySelector<HTMLElement>('[data-vector-phase]')!;
-    const pctEl = studio.querySelector<HTMLElement>('[data-vector-pct]')!;
-    const nameEl = studio.querySelector<HTMLElement>('[data-vector-name]')!;
-    const equipEl = studio.querySelector<HTMLElement>('[data-vector-equip]')!;
-    const primaryEl = studio.querySelector<HTMLElement>('[data-vector-primary]')!;
-    const secondaryEl = studio.querySelector<HTMLElement>('[data-vector-secondary]')!;
-    const planEl = studio.querySelector<HTMLElement>('[data-vector-plan]')!;
-    const actualEl = studio.querySelector<HTMLElement>('[data-vector-actual]')!;
-
-    let current = list[0];
-    let playing = !reduce.matches;
-    let progress = 0.72;
-    let startAt = performance.now();
-    let raf = 0;
-
-    const phaseText = (phase: string) => {
-      if (phase === 'concentric') return t('Concentric · Drive', '向心发力');
-      if (phase === 'peak') return t('Peak contraction', '顶峰收缩');
-      if (phase === 'eccentric') return t('Eccentric · Control', '离心控制');
-      return t('Start position', '起始位');
-    };
-
-    function syncPlayButton() {
-      playBtn.setAttribute('aria-pressed', String(playing));
-      playBtn.textContent = playing ? t('❚❚ Pause', '❚❚ 暂停') : t('▶ Play', '▶ 播放');
-    }
-
-    function drawCurrent(p: number, phase = p > 0.85 ? 'peak' : p < 0.15 ? 'rest' : 'concentric') {
-      progress = Math.max(0, Math.min(1, p));
-      renderExerciseFrame(canvas, current, progress, { showsRange: true });
-      const pct = Math.round(progress * 100);
-      scrub.value = String(pct);
-      pctEl.textContent = pct + '%';
-      phaseEl.textContent = phaseText(phase);
-    }
-
-    function selectDemo(idx: number) {
-      current = list[idx] ?? list[0];
-      tabs.forEach((b, j) => b.setAttribute('aria-pressed', String(j === idx)));
-      nameEl.textContent = zh ? current.zh : current.en;
-      equipEl.textContent = zh ? current.equipZh : current.equipEn;
-      primaryEl.textContent = zh ? current.primaryZh : current.primaryEn;
-      secondaryEl.textContent = zh ? current.secondaryZh : current.secondaryEn;
-      planEl.textContent = t('Plan', '目标') + ' · ' + current.plan;
-      actualEl.textContent = t('Actual', '实际') + ' · ' + current.actual;
-      startAt = performance.now();
-      drawCurrent(playing ? 0 : 0.72);
-      if (!reduce.matches) {
-        gsap.fromTo(
-          studio!.querySelector('.vs-meta'),
-          { y: 8, opacity: 0.7 },
-          { y: 0, opacity: 1, duration: 0.3, ease: 'power2.out', overwrite: true },
-        );
-      }
-    }
-
-    function loop(now: number) {
-      if (!playing || reduce.matches) return;
-      const elapsed = (now - startAt) / 1000;
-      const { progress: p, phase } = strengthTempo(elapsed / current.period, current.evenTempo);
-      drawCurrent(p, phase);
-      raf = requestAnimationFrame(loop);
-    }
-
-    function setPlaying(next: boolean) {
-      playing = next && !reduce.matches;
-      syncPlayButton();
-      cancelAnimationFrame(raf);
-      if (playing) {
-        startAt = performance.now();
-        raf = requestAnimationFrame(loop);
-      } else {
-        drawCurrent(progress);
-      }
-    }
-
-    tabs.forEach((b, idx) => b.addEventListener('click', () => selectDemo(idx)));
-    playBtn.addEventListener('click', () => setPlaying(!playing));
-    scrub.addEventListener('input', () => {
-      const target = Number(scrub.value) / 100;
-      setPlaying(false);
-      drawCurrent(target);
-    });
-    jumps.forEach((btn) =>
-      btn.addEventListener('click', () => {
-        setPlaying(false);
-        drawCurrent(Number(btn.dataset.vectorJump) / 100);
-      }),
-    );
-
-    new ResizeObserver(() => drawCurrent(progress)).observe(canvas);
-    reduce.addEventListener('change', () => setPlaying(!reduce.matches));
-    addEventListener('pagehide', () => cancelAnimationFrame(raf));
-    syncPlayButton();
-    if (playing) raf = requestAnimationFrame(loop);
-    else drawCurrent(0.72, 'peak');
-  }
-
-  // 2. Supercharged Interactive Tactile RPE Dial
+  // 1. Supercharged Interactive Tactile RPE Dial
   const dialCard = document.querySelector<HTMLElement>('[data-dial-card]')!;
   const dial = dialCard.querySelector<HTMLElement>('.gauge')!;
   const svg = dial.querySelector('svg')!;
@@ -1060,11 +849,11 @@ const recoveryMuscles = [
     );
   }
 
-  registerMotionContext(document.querySelector('.receipt')!, () => {
+  registerMotionContext(receiptCard!, () => {
     gsap.fromTo(
       '.stamp',
       { scale: 1.24, rotation: -9 },
-      { scale: 1, rotation: -6, ...stamp, scrollTrigger: { trigger: '.receipt', once: true } },
+      { scale: 1, rotation: -6, ...stamp, scrollTrigger: { trigger: receiptCard!, once: true } },
     );
     gsap.from('.hist .bar-btn i', {
       scaleY: 0,

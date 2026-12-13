@@ -1,42 +1,26 @@
 ---
-import { locale, repo, waitlist } from '../lib/i18n';
+import { locale, waitlist } from '../lib/i18n';
 import { scenarios } from '../data/scenarios';
 import { exerciseCount } from '../data/generated.json';
 import { tools } from '../data/mcp-tools';
 import { agentBrands } from '../data/brands';
 import CodePanel from './CodePanel.astro';
-const { t, url } = locale(Astro.url.pathname);
+import WorkoutPreview from './WorkoutPreview.astro';
+import { brand } from '../lib/brand';
+const { t, url, zh } = locale(Astro.url.pathname);
+const { hook } = brand(zh);
 ---
 
-<section class="wrap hero">
+<section class="wrap playground" id="playground" aria-labelledby="playground-title">
   <div class="intro">
-    <div class="badge glass">
-      <i class="dot"></i>
-      {t('Open source · Local-first · iOS + MCP + CLI', '开源 · 本地优先 · iOS + MCP + CLI')}
-    </div>
-    <h1 data-reveal>
-      {[
-        t('Your fitness records.', '你的健身记录，'),
-        t('Your own AI agent.', '交给你的 Agent，'),
-        t('Always under your control.', '决定权永远在你。'),
-      ].map((s) => (
-        <span>{s}</span>
-      ))}
-    </h1>
-    <p class="lead">
-      {t(
-        'Log sets on iPhone with Liquid Glass, Dynamic Island, and 60fps 3/4 IK demos. Connect any personal agent through MCP or CLI—approve every scope on phone and undo any edit in one tap.',
-        '用原生 iPhone、液态玻璃、灵动岛与 60fps 矢量示范记录每一组。通过 MCP 与 CLI 接入你自己的 AI 助手，在手机确认每项权限，随时一键撤销。',
-      )}
-    </p>
-    <div class="actions">
-      <a class="btn" href={repo}>
-        {t('Star & self-host on GitHub', 'GitHub 开源自部署')} ↗
-      </a>
-      <a class="btn signal" href={url('docs') + '#demo'}>
-        {t('Try 30s Demo MCP', '30 秒试玩 Demo MCP')} →
-      </a>
-    </div>
+    <span class="eyebrow">{t('Try the next set', '试试影片里的下一组')}</span>
+    <h2 id="playground-title"><span>{hook[0]}</span><span>{hook[1]}</span></h2>
+    <p class="lead">{t(
+      'Two sets in, 60 kg feels heavy. Your AI suggests 55 kg. Choose a weight and log the last two sets to see what your AI can review.',
+      '60 公斤练了两组，有点重。AI 建议降到 55 公斤。试着选个重量，记完后两组，看看 AI 能读到什么。'
+    )}</p>
+  </div>
+  <div class="resources">
     <div class="sublinks">
       <a class="wait" href={url('docs') + '#quickstart'}>
         {t('5-min self-host quickstart', '5 分钟快速自部署')} →
@@ -55,7 +39,7 @@ const { t, url } = locale(Astro.url.pathname);
             width="20"
             height="20"
             class:list={[b.darkBg && 'dark-icon']}
-            loading="eager"
+            loading="lazy"
           />
           <span>{b.name}</span>
         </span>
@@ -63,23 +47,28 @@ const { t, url } = locale(Astro.url.pathname);
     </div>
     <CodePanel code="./boji workout next --demo" compact />
     <div class="stats">
-      {[
-        [exerciseCount, '', t('60fps IK exercises', '60fps 矢量动作')],
-        [tools.length, '', t('Typed MCP tools', '强类型 MCP 工具')],
-        [0, '', t('Third-party trackers', '第三方追踪')],
-      ].map(([n, s, label]) => (
-        <div>
-          <strong class="number">
-            <span data-count={n}>{n}</span>
-            {s}
-          </strong>
-          <small>{label}</small>
-        </div>
-      ))}
+      <div>
+        <strong class="number">
+          <span data-count={tools.length}>{tools.length}</span>
+        </strong>
+        <small>{t('Typed MCP tools', '强类型 MCP 工具')}</small>
+      </div>
+      <div>
+        <strong class="number">
+          <span data-count={exerciseCount}>{exerciseCount}</span>
+        </strong>
+        <small>{t('Built-in exercises', '内置离线动作库')}</small>
+      </div>
+      <div>
+        <strong class="number">
+          <span data-count={0}>0</span>
+        </strong>
+        <small>{t('Paywalls & trackers', '付费墙与第三方追踪')}</small>
+      </div>
     </div>
   </div>
 
-  <div class="stage dark" data-demo data-spotlight>
+  <div class="stage dark" id="next-set" data-demo data-spotlight>
     <div class="stagetitle">
       <span class="socket">
         <i></i>
@@ -89,18 +78,26 @@ const { t, url } = locale(Astro.url.pathname);
       <b>{t('Protocol playground', '协议演示台')}</b>
       <span class="local">
         <i class="dot"></i>
-        {t('Live 60fps preview', '60fps 实时演示')}
+        <span data-beat-label>{t('Sample data', '示例数据')}</span>
       </span>
     </div>
     <div class="modes seg">
+      <button data-mode="3" aria-pressed="true">{t('Next set','下一组')}</button>
       {scenarios.map((s, i) => (
-        <button data-mode={i} aria-pressed={i === 0 ? 'true' : 'false'}>
+        <button data-mode={i} aria-pressed="false">
           {t(...(s.name as [string, string]))}
         </button>
       ))}
     </div>
+    <WorkoutPreview />
+    <div data-protocol hidden>
+    <div class="beat-bar" aria-hidden="true">
+      <span class="beat-step" data-beat="0">{t('1. Agent calls MCP', '1. 助手发起调用')}</span>
+      <span class="beat-step" data-beat="1">{t('2. Version check', '2. 权限与版本校验')}</span>
+      <span class="beat-step" data-beat="2">{t('3. iPhone updates', '3. 手机安全落盘')}</span>
+    </div>
     <div class="bay">
-      <div class="agent">
+      <div class="agent" data-agent-box>
         <div class="agent-head">
           <div class="agentmark">
             <img src="/assets/brands/claude.png" alt="Claude" width="24" height="24" />
@@ -110,9 +107,12 @@ const { t, url } = locale(Astro.url.pathname);
             <h3 data-agent>Claude</h3>
           </div>
         </div>
+        <p class="agent-bubble" data-bubble>
+          {t('“Shoulder feels tight—deload Lat pulldown from 4×10 to 3×10.”', '「今天肩膀略紧，把高位下拉从 4×10 减载到 3×10。」')}
+        </p>
         <div class="trace">
           {scenarios[0].trace.map((name, i) => (
-            <div>
+            <div data-trace-row={i}>
               <span class="step">{i + 1}</span>
               <code>{name}</code>
               <small>{scenarios[0].args[i]}</small>
@@ -120,24 +120,36 @@ const { t, url } = locale(Astro.url.pathname);
           ))}
         </div>
       </div>
-      <svg class="wire" viewBox="0 0 56 128" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M1 30 C40 30 15 98 55 98" fill="none" stroke="currentColor" stroke-width="3" />
-        <circle r="4" fill="currentColor" />
-      </svg>
-      <div class="phone">
+      <div class="wire-wrap" aria-hidden="true">
+        <span class="packet-pill" data-packet>v14 →</span>
+        <svg class="wire" viewBox="0 0 56 128" preserveAspectRatio="none">
+          <path d="M1 30 C40 30 15 98 55 98" fill="none" stroke="currentColor" stroke-width="3" />
+          <circle r="5" fill="currentColor" />
+        </svg>
+      </div>
+      <div class="phone" data-phone-box>
         <div class="island">
           <i class="island-dot"></i>
         </div>
         <div class="phone-top">
           <small>{t('Workout plan', '训练计划')}</small>
-          <span class="ik-tag">60fps IK</span>
+          <span class="ik-tag" data-phone-tag>MCP · v15</span>
         </div>
-        <div class="phone-canvas-wrap">
-          <canvas
-            class="hero-ik-canvas"
-            data-hero-ik
-            aria-label={t('Lat pulldown 60fps vector demo', '高位下拉 60fps 矢量示范')}
-          ></canvas>
+        <div class="phone-card">
+          <div class="phone-card-head">
+            <span>{t('Pull Day B', '拉力日 B')}</span>
+            <b data-phone-badge>RPE 8</b>
+          </div>
+          <div class="phone-bars" data-phone-bars aria-hidden="true">
+            <i style="height:56%"></i>
+            <i style="height:74%"></i>
+            <i class="hi" style="height:92%"></i>
+            <i class="set4" style="height:40%"></i>
+          </div>
+          <div class="phone-card-foot">
+            <span>65 kg</span>
+            <span data-phone-note>{t('Completed sets safe', '已完成组受保护')}</span>
+          </div>
         </div>
         <strong>{t('Lat pulldown', '高位下拉')}</strong>
         <div class="phone-readout">
@@ -158,13 +170,12 @@ const { t, url } = locale(Astro.url.pathname);
         {t('Saved · One fewer set in today’s plan', '已保存 · 今日计划减少一组')}
       </span>
     </div>
+    </div>
   </div>
 </section>
 
 <script>
   import { scenarios } from '../data/scenarios';
-  import demos from '../data/exercise-demos.json';
-  import { renderExerciseFrame, strengthTempo, type ExerciseDemoData } from '../lib/exercise-player';
   import { gsap, flowTrace, stamp, reduce } from '../lib/motion';
   import { locale } from '../lib/i18n';
   const { t } = locale(location.pathname);
@@ -173,50 +184,56 @@ const { t, url } = locale(Astro.url.pathname);
   const buttons = Array.from(bay.querySelectorAll<HTMLButtonElement>('[data-mode]'));
   const wire = pick<SVGPathElement>('.wire path'),
     dot = pick<SVGCircleElement>('.wire circle');
+  const beatSteps = Array.from(bay.querySelectorAll<HTMLElement>('[data-beat]'));
+  const traceRows = Array.from(bay.querySelectorAll<HTMLElement>('[data-trace-row]'));
+  const agentBox = pick<HTMLElement>('[data-agent-box]');
+  const phoneBox = pick<HTMLElement>('[data-phone-box]');
+  const packetEl = pick<HTMLElement>('[data-packet]');
+  const beatLabel = pick<HTMLElement>('[data-beat-label]');
+  const bubbleEl = pick<HTMLElement>('[data-bubble]');
+  const set4Bar = pick<HTMLElement>('.set4');
 
-  // Authentic 60fps 3/4 IK vector animation inside Hero iPhone screen
-  const heroCanvas = bay.querySelector<HTMLCanvasElement>('[data-hero-ik]');
-  const latPulldown = (demos as ExerciseDemoData[]).find((d) => d.id === 'lat-pulldown') ?? (demos as ExerciseDemoData[])[0];
-  let rafId = 0;
-  let heroStart = performance.now();
-  function drawHeroStatic() {
-    if (heroCanvas) renderExerciseFrame(heroCanvas, latPulldown, 0.72, { showsRange: false });
-  }
-  function tickHero(now: number) {
-    if (!heroCanvas || reduce.matches) return;
-    const elapsed = (now - heroStart) / 1000;
-    const { progress } = strengthTempo(elapsed / latPulldown.period, latPulldown.evenTempo);
-    renderExerciseFrame(heroCanvas, latPulldown, progress, { showsRange: false });
-    rafId = requestAnimationFrame(tickHero);
-  }
-  function syncHeroCanvas() {
-    cancelAnimationFrame(rafId);
-    if (!heroCanvas) return;
-    if (reduce.matches) drawHeroStatic();
-    else {
-      heroStart = performance.now();
-      rafId = requestAnimationFrame(tickHero);
-    }
-  }
-  if (heroCanvas) {
-    new ResizeObserver(() => {
-      if (reduce.matches) drawHeroStatic();
-    }).observe(heroCanvas);
-    syncHeroCanvas();
-  }
+  const bubbles = [
+    t('“Shoulder feels tight—deload Lat pulldown from 4×10 to 3×10.”', '「今天肩膀略紧，把高位下拉从 4×10 减载到 3×10。」'),
+    t('“Writing with stale v14 while your phone already saved v15…”', '「尝试用旧版本 v14 写入，但手机刚刚已经更新到 v15…」'),
+    t('“Session logged on iPhone—fetching incremental delta from cursor 412.”', '「收到手机打卡通知，正从游标 412 拉取最新增量…」'),
+  ];
 
-  let mode = 0,
+  const training = pick('[data-training-demo]');
+  const protocol = pick('[data-protocol]');
+  let mode = 3,
     undo = false,
     retried = false,
-    timer: number,
-    cycle: number,
-    interacted = false;
-  let pulse: gsap.core.Tween | undefined;
+    timer: number;
+  let storyTl: gsap.core.Timeline | undefined;
+
+  function setBeat(idx: number, label: string) {
+    beatSteps.forEach((el, i) => {
+      el.classList.toggle('active', i === idx);
+      el.classList.toggle('done', i < idx);
+    });
+    beatLabel.textContent = label;
+  }
+
   function paint(animate = true) {
     clearTimeout(timer);
+    storyTl?.kill();
+    buttons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.mode) === mode)));
+    training.hidden = mode !== 3;
+    protocol.hidden = mode === 3;
+    if (mode === 3) {
+      bay.classList.remove('conflict');
+      beatLabel.textContent = t('Sample data', '示例数据');
+      return;
+    }
     const s = scenarios[mode];
-    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === mode)));
     pick('[data-agent]').textContent = s.agent;
+    bubbleEl.textContent =
+      mode === 0 && undo
+        ? t('“Reverting task back to 4×10 cleanly…”', '「正在一键回滚该任务，恢复原计划 4×10…」')
+        : mode === 1 && retried
+          ? t('“Read fresh v15 from phone, re-applied cleanly as v16.”', '「已重新读取手机 v15，核对无冲突后安全保存为 v16。」')
+          : bubbles[mode];
     bay.querySelectorAll('.trace code').forEach((c, i) => {
       c.textContent = mode === 1 && retried ? ['get_record', 'save_workout'][i] : s.trace[i];
     });
@@ -226,6 +243,10 @@ const { t, url } = locale(Astro.url.pathname);
     });
     const conflict = mode === 1 && !retried;
     bay.classList.toggle('conflict', conflict);
+    const deloaded = mode === 0 && !undo;
+    set4Bar.classList.toggle('dropped', deloaded);
+    packetEl.textContent =
+      mode === 2 ? '← 412' : conflict ? '409 !' : undo ? '← undo' : retried ? 'v15 ✓' : 'v14 →';
     pick('[data-before]').textContent =
       mode === 2
         ? ''
@@ -264,38 +285,100 @@ const { t, url } = locale(Astro.url.pathname);
         : conflict
           ? t('Retry with v15', '读取 v15 重试')
           : t('↻ Replay', '↻ 重演');
-    pulse?.kill();
     const reverse = mode === 2 || (mode === 0 && undo);
+    const len = wire.getTotalLength();
     const move = (n: number) => {
-      const p = wire.getPointAtLength(wire.getTotalLength() * n);
+      const p = wire.getPointAtLength(len * n);
       dot.setAttribute('cx', String(p.x));
       dot.setAttribute('cy', String(p.y));
     };
     move(reverse ? 0 : 1);
+    traceRows.forEach((r) => r.classList.remove('lit'));
+    agentBox.classList.remove('glow');
+    phoneBox.classList.remove('glow');
+
     if (animate && !reduce.matches) {
       const point = { n: reverse ? 1 : 0 };
-      pulse = gsap.to(point, { n: reverse ? 0 : 1, ...flowTrace, onUpdate: () => move(point.n) });
-      gsap.fromTo(
+      const tl = gsap.timeline();
+      storyTl = tl;
+
+      // Beat 1: Agent initiates & traces light up sequentially
+      tl.call(() => {
+        setBeat(0, t('Step 1/3 · Agent sends request', '第 1/3 步 · 助手发起 MCP 调用'));
+        agentBox.classList.add('glow');
+        traceRows[0]?.classList.add('lit');
+      });
+      tl.fromTo(bubbleEl, { y: 6, opacity: 0.45 }, { y: 0, opacity: 1, duration: 0.28, ease: 'power2.out' }, 0);
+      tl.call(() => traceRows[1]?.classList.add('lit'), undefined, 0.26);
+
+      // Beat 2: Data packet travels along the curved wire
+      tl.call(() => {
+        setBeat(
+          1,
+          conflict
+            ? t('Step 2/3 · Version mismatch blocked', '第 2/3 步 · 版本不匹配，拦截写入')
+            : t('Step 2/3 · Scope & version verified', '第 2/3 步 · 权限与版本校验中'),
+        );
+        agentBox.classList.remove('glow');
+      }, undefined, 0.42);
+      tl.fromTo(
+        packetEl,
+        { scale: 0.78, opacity: 0 },
+        { scale: 1, opacity: 1, duration: 0.24, ease: 'back.out(1.8)' },
+        0.42,
+      );
+      tl.to(point, { n: reverse ? 0 : 1, ...flowTrace, onUpdate: () => move(point.n) }, 0.42);
+      tl.fromTo(
         wire,
         {
-          strokeDasharray: wire.getTotalLength(),
-          strokeDashoffset: reverse ? -wire.getTotalLength() : wire.getTotalLength(),
+          strokeDasharray: len,
+          strokeDashoffset: reverse ? -len : len,
         },
-        { strokeDashoffset: 0, ...flowTrace, overwrite: true },
+        { strokeDashoffset: 0, ...flowTrace },
+        0.42,
       );
-      if (undo || mode === 2 || conflict)
-        gsap.fromTo(
-          '[data-version]',
-          { scale: 1.24, rotation: -9 },
-          { scale: 1, rotation: -6, ...stamp, overwrite: true },
+
+      // Beat 3: iPhone reacts (set drop / conflict shake / sync highlight)
+      tl.call(() => {
+        setBeat(
+          2,
+          conflict
+            ? t('Step 3/3 · 409 Protected on iPhone', '第 3/3 步 · 手机端已拦下冲突')
+            : t('Step 3/3 · Applied safely on iPhone', '第 3/3 步 · 手机已安全同步'),
         );
-      else gsap.set('[data-version]', { clearProps: 'transform' });
+        phoneBox.classList.add('glow');
+      }, undefined, 0.96);
+      if (conflict) {
+        tl.fromTo(
+          phoneBox,
+          { x: -5 },
+          { x: 0, duration: 0.36, ease: 'elastic.out(1.4, 0.35)' },
+          0.96,
+        );
+      } else {
+        tl.fromTo(
+          '[data-sets]',
+          { scale: 1.18, y: -3 },
+          { scale: 1, y: 0, duration: 0.34, ease: 'back.out(2)' },
+          0.96,
+        );
+      }
+      tl.fromTo(
+        '[data-version]',
+        { scale: 1.24, rotation: -9 },
+        { scale: 1, rotation: -5, ...stamp },
+        1.0,
+      );
+    } else {
+      setBeat(2, t('Step 3/3 · Applied safely on iPhone', '第 3/3 步 · 手机已安全同步'));
+      traceRows.forEach((r) => r.classList.add('lit'));
+      gsap.set([wire, '[data-version]', phoneBox, bubbleEl, packetEl], { clearProps: 'transform,opacity,strokeDasharray,strokeDashoffset' });
     }
     if (conflict && !reduce.matches)
       timer = window.setTimeout(() => {
         retried = true;
         paint();
-      }, 1200);
+      }, 1600);
   }
   function select(i: number) {
     mode = i;
@@ -303,64 +386,62 @@ const { t, url } = locale(Astro.url.pathname);
     retried = false;
     paint();
   }
-  function stop() {
-    interacted = true;
-    clearInterval(cycle);
-  }
-  buttons.forEach((b, i) =>
-    b.addEventListener('click', () => {
-      stop();
-      select(i);
-    }),
-  );
+  // Keep the visitor's example active until they choose a different tab.
+  buttons.forEach(b => b.addEventListener('click', () => select(Number(b.dataset.mode))));
+  document.querySelector('.film-link')?.addEventListener('click', () => {
+    if (mode !== 3) select(3);
+  });
   pick('[data-action]').addEventListener('click', () => {
-    stop();
     if (mode === 0) undo = !undo;
     if (mode === 1) retried = !retried;
     paint();
   });
-  for (const event of ['pointerenter', 'pointerdown', 'focusin']) bay.addEventListener(event, stop);
-  function autoplay() {
-    clearInterval(cycle);
-    if (!interacted && !reduce.matches) cycle = window.setInterval(() => select((mode + 1) % 3), 7000);
-  }
   reduce.addEventListener('change', () => {
+    storyTl?.kill();
     gsap.killTweensOf([wire, pick('[data-version]')]);
     gsap.set([wire, pick('[data-version]')], { clearProps: 'all' });
     paint(false);
-    autoplay();
-    syncHeroCanvas();
   });
   paint(false);
-  autoplay();
   addEventListener('pagehide', () => {
-    cancelAnimationFrame(rafId);
-    clearInterval(cycle);
     clearTimeout(timer);
-    pulse?.kill();
+    storyTl?.kill();
   });
   addEventListener('pageshow', (event) => {
     if (event.persisted) {
       paint(false);
-      autoplay();
-      syncHeroCanvas();
+
     }
   });
 </script>
 
 <style>
-  .hero {
+  .playground {
     display: grid;
-    grid-template-columns: 1.04fr 1fr;
-    align-items: center;
-    gap: clamp(24px, 4vw, 64px);
-    min-height: calc(100svh - 82px);
+    grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr);
+    grid-template-areas:'intro stage' 'resources stage';
+    align-items:center;
+    gap:0 clamp(24px,4vw,64px);
+    border-block: 1px solid var(--line);
     padding-block: clamp(36px, 5vw, 72px);
   }
-  .intro {
-    min-width: 0;
+  .intro {grid-area:intro;align-self:end;min-width:0}
+  .resources {grid-area:resources;align-self:start;min-width:0}
+  .stage {grid-area:stage}
+  @media (max-width: 959px) {
+    .stage {scroll-margin-top:-36px}
   }
-  .badge,
+  @media (max-width: 374px) {
+    .intro h2:lang(en){font-size:8.65vw}
+    .stage .stagetitle{font-size:.78rem;gap:6px}
+    .stage .local{font-size:.65rem;gap:5px}
+    .stage .modes:lang(en){margin:8px 0}
+    .stage .modes:lang(en) button{padding-block:5px;min-height:34px}
+  }
+  h2 span {display:block}
+  h2:lang(en) {font-size:clamp(2rem,3.26vw,3.25rem)}
+  .resources :global(.compact){max-width:100%}
+  .modes button {text-wrap:balance}
   .local,
   .stagetitle,
   .status {
@@ -368,38 +449,13 @@ const { t, url } = locale(Astro.url.pathname);
     align-items: center;
     gap: 9px;
   }
-  .badge {
-    font-size: 0.78rem;
-    font-weight: 640;
-    border-radius: 999px;
-    padding: 6px 13px;
-    width: fit-content;
-  }
-  .badge .dot {
-    border: 1px solid color-mix(in srgb, var(--graphite) 30%, transparent);
-    animation: breathe 3s ease-in-out infinite;
-  }
-  @keyframes breathe {
-    50% {
-      opacity: 0.55;
-    }
-  }
-  h1 {
-    font-size: clamp(2.5rem, 4.1vw, 4.2rem);
-    line-height: 1.06;
-    letter-spacing: -0.05em;
-    word-spacing: 0.025em;
-    margin: 20px 0 16px;
-  }
-  h1 span {
-    display: block;
+  h2 {
+    text-wrap: balance;
+    margin-bottom: 15px;
   }
   .lead {
     font-size: clamp(0.98rem, 1.2vw, 1.12rem);
     max-width: 48ch;
-  }
-  .actions {
-    margin-top: 22px;
   }
   .sublinks {
     display: flex;
@@ -445,9 +501,7 @@ const { t, url } = locale(Astro.url.pathname);
     background: var(--ink);
     padding: 3px;
   }
-  .intro :global(.compact) {
-    max-width: 440px;
-  }
+
   .stats {
     display: flex;
     gap: clamp(16px, 2.5vw, 44px);
@@ -502,7 +556,7 @@ const { t, url } = locale(Astro.url.pathname);
     height: 6px;
   }
   .modes {
-    margin: 20px 0 22px;
+    margin: 16px 0 12px;
     background: var(--plate);
     width: 100%;
     flex-wrap: nowrap;
@@ -512,18 +566,120 @@ const { t, url } = locale(Astro.url.pathname);
     flex: 1;
     padding: 9px 4px;
   }
+  .beat-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+  .beat-step {
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: var(--plate);
+    border: 1px solid var(--iron-line);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--ash);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition:
+      background-color 0.25s,
+      border-color 0.25s,
+      color 0.25s;
+  }
+  .beat-step.done {
+    color: var(--chalk);
+    border-color: color-mix(in srgb, var(--signal) 35%, var(--iron-line));
+  }
+  .beat-step.active {
+    background: color-mix(in srgb, var(--signal) 18%, var(--plate));
+    border-color: var(--signal);
+    color: var(--signal);
+  }
+  .conflict .beat-step.active {
+    background: color-mix(in srgb, var(--warn) 18%, var(--plate));
+    border-color: var(--warn);
+    color: var(--warn);
+  }
   .bay {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 8% minmax(0, 0.88fr);
+    grid-template-columns: minmax(0, 1.04fr) 12% minmax(0, 0.88fr);
     align-items: center;
   }
   .agent {
     border: 1px solid var(--iron-line);
     background: color-mix(in srgb, var(--plate) 88%, var(--iron));
     border-radius: 22px;
-    padding: clamp(13px, 1.4vw, 20px);
+    padding: clamp(13px, 1.4vw, 18px);
     min-width: 0;
     box-shadow: inset 0 1px 0 color-mix(in srgb, var(--chalk) 8%, transparent);
+    transition: border-color 0.28s;
+  }
+  .agent.glow {
+    border-color: color-mix(in srgb, var(--signal) 55%, var(--iron-line));
+  }
+  .agent-bubble {
+    margin: 0 0 12px;
+    padding: 9px 11px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--iron) 75%, var(--plate));
+    border: 1px solid var(--iron-line);
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--chalk);
+  }
+  .trace > div {
+    position: relative;
+    padding: 8px 0 8px 19px;
+    line-height: 1.35;
+    opacity: 0.45;
+    transition: opacity 0.28s;
+  }
+  .trace > div.lit {
+    opacity: 1;
+  }
+  .trace > div.lit .step {
+    color: var(--signal);
+  }
+  .wire-wrap {
+    display: grid;
+    place-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .packet-pill {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--signal);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    font-weight: 760;
+    white-space: nowrap;
+  }
+  .conflict .packet-pill {
+    background: var(--warn);
+  }
+  .phone.glow {
+    border-color: color-mix(in srgb, var(--signal) 55%, var(--iron-line));
+  }
+  .conflict .phone.glow {
+    border-color: var(--warn);
+  }
+  .phone-bars i {
+    flex: 1;
+    border-radius: 6px;
+    background: var(--graphite);
+    transition:
+      opacity 0.35s,
+      transform 0.35s;
+  }
+  .phone-bars i.dropped {
+    opacity: 0.18;
+    transform: scaleY(0.35);
+    transform-origin: bottom;
   }
   .agent-head {
     display: flex;
@@ -634,19 +790,41 @@ const { t, url } = locale(Astro.url.pathname);
     color: var(--signal);
     white-space: nowrap;
   }
-  .phone-canvas-wrap {
-    width: 100%;
-    aspect-ratio: 360 / 235;
+  .phone-card {
     border-radius: 16px;
-    overflow: hidden;
     background: var(--iron);
-    border: 1px solid var(--line);
+    color: var(--chalk);
+    border: 1px solid var(--iron-line);
+    padding: 12px;
     margin-bottom: 10px;
+    display: grid;
+    gap: 10px;
   }
-  .hero-ik-canvas {
-    width: 100%;
-    height: 100%;
-    display: block;
+  .phone-card-head,
+  .phone-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.66rem;
+    color: var(--ash);
+  }
+  .phone-card-head b {
+    color: var(--signal);
+    font-weight: 700;
+  }
+  .phone-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    height: 48px;
+  }
+  .phone-bars i {
+    flex: 1;
+    border-radius: 6px;
+    background: var(--graphite);
+  }
+  .phone-bars i.hi {
+    background: var(--signal);
   }
   .phone strong {
     font-size: 0.88rem;
@@ -689,25 +867,19 @@ const { t, url } = locale(Astro.url.pathname);
   .conflict .status .dot {
     background: var(--warn);
   }
-  @media (min-width: 960px) {
-    h1:lang(en) span:last-child {
-      font-size: 0.76em;
-      line-height: 1.4;
-    }
-  }
   @media (max-width: 959px) {
-    .hero {
-      grid-template-columns: 1fr;
+    .playground {
+      grid-template-columns: minmax(0,1fr);
+      grid-template-areas:'intro' 'stage' 'resources';
+      gap:22px;
       min-height: 0;
     }
     .stage,
-    .intro {
+    .intro,
+    .resources {
       width: 100%;
       max-width: 680px;
       margin: auto;
-    }
-    .intro h1 {
-      font-size: clamp(2.4rem, 7vw, 4rem);
     }
     .stage {
       padding: 22px;
@@ -720,18 +892,9 @@ const { t, url } = locale(Astro.url.pathname);
     }
   }
   @media (max-width: 640px) {
-    .hero {
+    .playground {
       padding-block: 24px 36px;
       gap: 28px;
-    }
-    .actions {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 10px;
-    }
-    .actions .btn {
-      width: 100%;
-      min-height: 48px;
     }
     .brand-strip {
       flex-wrap: nowrap;
@@ -753,24 +916,40 @@ const { t, url } = locale(Astro.url.pathname);
       padding: 18px;
       border-radius: 26px;
     }
+    .modes:lang(en) {display:grid;grid-template-columns:1fr 1fr;border-radius:22px}
+    .modes:lang(zh-CN) button {padding-inline:0;letter-spacing:-.02em}
     .modes {
       margin: 14px 0 16px;
     }
     .modes button {
-      font-size: 0.76rem;
-      min-height: 36px;
+      font-size:clamp(.68rem,3.3vw,.81rem);
+      min-height:40px;
+    }
+    .beat-bar {
+      gap: 4px;
+      margin-bottom: 12px;
+    }
+    .beat-step {
+      font-size: 0.62rem;
+      padding: 4px 6px;
     }
     .bay {
       grid-template-columns: 1fr;
-      gap: 4px;
+      gap: 6px;
     }
     .agent {
       padding: 16px;
     }
+    .wire-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding-block: 4px;
+    }
     .wire {
-      width: 56px;
-      height: 34px;
-      justify-self: center;
+      width: 44px;
+      height: 30px;
       transform: rotate(90deg);
     }
     .phone {
@@ -790,9 +969,6 @@ const { t, url } = locale(Astro.url.pathname);
     }
     .stats strong {
       font-size: 1.35rem;
-    }
-    .hero h1 {
-      font-size: clamp(2.1rem, 9.2vw, 2.85rem);
     }
   }
 </style>

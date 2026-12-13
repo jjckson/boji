@@ -1,187 +1,163 @@
 ---
-import { locale } from '../lib/i18n';
+import { locale, repo, waitlist } from '../lib/i18n';
+import { tools } from '../data/mcp-tools';
 const { t, url } = locale(Astro.url.pathname);
-const flow = [
-  [
-    '01',
-    t('Ask in the gym', '训练中随手提需求'),
-    t('Keep lifting—attach today’s workout and send to your agent inbox.', '关联今天训练并指派给指定助手，放下手机继续练。'),
-  ],
-  [
-    '02',
-    t('Agent claims & drafts', '助手领取并提案'),
-    t('Reads focused views via MCP or ./boji CLI and submits a safe proposal.', '通过 MCP 精简视图或 ./boji CLI 领取事项并提交非破坏性提案。'),
-  ],
-  [
-    '03',
-    t('Review diff & merge', '核对差异一键采纳'),
-    t('Inspect exact set changes on iPhone—completed sets stay untouched.', '在手机查看完整前后差异，一键采纳，已完成实绩永不被覆盖。'),
-  ],
+const pillars = [
+  [t('Bring your own AI', '你选 AI'), t('Ask from your workout and choose which connection gets the question.', '从训练页提问，指定由哪个连接接手。')],
+  [t('Review the change', '你定调整'), t('Check the proposal on your iPhone. Apply it or ask for a different option.', '在手机上看清变化，再采纳或继续讨论。')],
+  [t('Keep your history', '记录归你'), t('Disconnect an agent or export your log whenever you want.', '更换 AI，训练历史照样保留，也可以导出。')],
 ];
 ---
 
-<section class="wrap companion-sec">
+<section class="wrap companion-sec" id="opensource">
   <div class="companion-card" data-choreo="rise">
     <div class="companion-copy">
-      <span class="eyebrow">{t('Built for real lifters & personal agents', '为真实训练者与 Personal Agent 而造')}</span>
-      <h2>
-        {t(
-          'Conversations stay with your agent. Your body’s truth stays in Boji.',
-          '对话留在你原本的助手里，身体的真实记录留在波吉。',
-        )}
-      </h2>
-      <p>
-        {t(
-          'No bolted-on chatbox. No cloud lock-in. Boji combines tactile wool-felt warmth with strict data honesty—separating planned targets, actual reps, nutrition provenance, and collaborative agent proposals.',
-          '不在记录器里硬塞聊天框，也不把记录锁死在云端。波吉用有温度的原生交互承载严格的数据真实性：计划目标与实际完成分离、营养来源清晰标注、Agent 提案先审后合。',
-        )}
-      </p>
-      <div class="flow-strip" data-stagger>
-        {flow.map(([num, title, desc]) => (
-          <div class="flow-item">
-            <span class="flow-num number">{num}</span>
-            <strong>{title}</strong>
-            <small>{desc}</small>
-          </div>
-        ))}
-      </div>
-      <div class="actions">
-        <a class="btn outline" href={url('docs') + '#cli'}>
-          {t('Explore ./boji CLI & Inbox', '了解 ./boji CLI 与协作收件箱')} →
-        </a>
-      </div>
+      <span class="eyebrow">{t('Open source · Local-first', '开源 · 本地优先')}</span>
+      <h2>{t('Change your AI. Keep your training history.', '换个 AI，也能接着练。')}</h2>
+      <p>{t('Your workouts live in Boji. Connect a new agent and choose the records it can read. Your private conversations stay separate.', '训练记录保存在波吉。换一个 AI，选好它能看的资料，就能接着复盘。之前的私人对话不会自动转交。')}</p>
+      <a class="text-link" href={url('story')}>{t('Why we built Boji','为什么做波吉')} <span>↗</span></a>
     </div>
     <figure class="companion-art">
       <div class="companion-img-wrap">
         <img
-          src="/assets/illustrations/companion.jpg"
-          alt={t('Handcrafted wool-felt Boji mascot holding a volt-lime dumbbell', '手举荧光柠黄哑铃的手工羊毛毡波吉吉祥物')}
+          src="/assets/illustrations/open-source.jpg"
+          alt={t('Handcrafted wool-felt Boji hugging an open-source frosted glass code block and mini volt-lime dumbbell', '抱着磨砂玻璃开源代码积木与荧光柠黄小哑铃的手工羊毛毡波吉')}
           width="1080"
           height="608"
           data-parallax="14"
           loading="lazy"
         />
       </div>
-      <figcaption>
-        <i class="dot"></i>
-        <span>{t('Targets ≠ Actuals · Scoped Collaboration Inbox · Zero Ads', '目标 ≠ 实际 · 范围隔离协作收件箱 · 零追踪')}</span>
-      </figcaption>
     </figure>
+  </div>
+  <div class="flow-strip" data-stagger>
+    {pillars.map(([title, desc],i) => (
+      <div class="flow-item">
+        <span class="number">0{i+1}</span>
+        <strong>{title}</strong>
+        <p>{desc}</p>
+      </div>
+    ))}
+  </div>
+  <div class="ed-strip" data-stagger>
+    <article class="ed-box">
+      <div class="ed-head">
+        <span class="pill signal-badge">{t('Free, forever', '永久免费')}</span>
+        <strong>{t('Open source / Self-host', '开源自托管版')}</strong>
+      </div>
+      <p>
+        {t(
+          `Full Apache-2.0 source, local SQLite, ${tools.length}-tool MCP server, ./boji CLI, and Xcode iOS & Watch build. Import/export Strong, Hevy CSV & JSON anytime.`,
+          `完整 Apache-2.0 源码、本地 SQLite、${tools.length} 工具 MCP 服务、./boji CLI 与 Xcode iOS/Watch 编译，随时自由导入导出 CSV 与 JSON。`,
+        )}
+      </p>
+      <div class="ed-links">
+        <a class="btn" href={repo}>{t('Clone on GitHub', 'GitHub 获取源码')} ↗</a>
+        <a class="btn outline" href={url('docs') + '#quickstart'}>{t('5-min setup', '5 分钟部署')} →</a>
+      </div>
+    </article>
+    <article class="ed-box dark" data-spotlight>
+      <div class="ed-head">
+        <span class="pill">{t('Planned · Waitlist', '筹备中 · 预约内测')}</span>
+        <strong>{t('Boji Cloud + App Store', 'Boji Cloud + App Store 版')}</strong>
+      </div>
+      <p>
+        {t(
+          'Join the waitlist for an iPhone app with hosted sync and no local server to set up.',
+          '想在 iPhone 上直接安装，省去搭建服务器的步骤？可以先预约带托管同步的版本。',
+        )}
+      </p>
+      <div class="ed-links">
+        <a class="btn light" href={waitlist}>{t('Request TestFlight', '预约 TestFlight')} →</a>
+      </div>
+    </article>
   </div>
 </section>
 
 <style>
   .companion-sec {
-    padding-block: 10px clamp(26px, 4vw, 52px);
+    padding-block: 8px clamp(26px, 4vw, 48px);
+    display: grid;
+    gap: 14px;
   }
   .companion-card {
     display: grid;
-    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    grid-template-columns: minmax(0, 1.14fr) minmax(0, 0.86fr);
     align-items: center;
-    gap: clamp(22px, 3.6vw, 48px);
+    gap: clamp(22px, 3.4vw, 44px);
+    margin-bottom: 18px;
+  }
+  .companion-copy p {max-width:46ch;line-height:1.7;margin:18px 0 10px;font-size:1.07rem}
+  .companion-art {margin:0;overflow:hidden;border-radius:var(--tile)}
+  .companion-art img {width:100%;height:auto;transform:scale(1.06)}
+  .flow-strip {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-bottom:34px}
+  .flow-item {border-top:1px solid var(--line);padding-top:20px}
+  .flow-item strong {font:750 1.25rem var(--display)}
+  .flow-item p {margin-top:10px;font-size:.95rem;max-width:36ch}
+  .flow-item .number {display:inline-flex;justify-content:center;align-items:center;
+    background:var(--ink);color:var(--signal);width:32px;height:32px;border-radius:50%;
+    font-size:.83rem;font-weight:650;margin-right:10px}
+  .ed-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .ed-box {
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 34px;
-    padding: clamp(22px, 3vw, 42px);
-    box-shadow:
-      inset 0 1px 0 var(--card),
-      0 24px 54px -38px color-mix(in srgb, var(--ink) 24%, transparent);
+    border-radius: 28px;
+    padding: clamp(20px, 2.4vw, 28px);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
-  .companion-copy {
-    min-width: 0;
+  .ed-box.dark {
+    background: var(--iron);
+    color: var(--chalk);
+    border-color: var(--iron-line);
   }
-  .companion-copy h2 {
-    font-size: clamp(1.65rem, 2.75vw, 2.55rem);
-    margin-bottom: 14px;
+  .ed-box.dark p {
+    color: var(--ash);
   }
-  .companion-copy > p {
-    max-width: 58ch;
-  }
-  .flow-strip {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-    margin: 22px 0;
-  }
-  .flow-item {
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 20px;
-    padding: 14px;
-    display: grid;
-    gap: 5px;
-    align-content: start;
-  }
-  .flow-num {
-    display: inline-grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 999px;
-    background: var(--ink);
-    color: var(--signal);
-    font-size: 0.72rem;
-    font-weight: 700;
-  }
-  .flow-item strong {
-    font-size: 0.88rem;
-    color: var(--ink);
-  }
-  .flow-item small {
-    font-size: 0.75rem;
-    line-height: 1.45;
-    color: var(--graphite);
-  }
-  .companion-art {
-    margin: 0;
-    position: relative;
-    border-radius: 26px;
-    overflow: hidden;
-    background: var(--paper);
-    border: 1px solid var(--line);
-  }
-  .companion-img-wrap {
-    overflow: hidden;
-  }
-  .companion-art img {
-    width: 100%;
-    height: auto;
-    display: block;
-    transform: scale(1.06);
-  }
-  .flow-item {
-    transition:
-      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 0.24s;
-  }
-  .flow-item:hover {
-    transform: translateY(-3px);
-    border-color: var(--ink);
-  }
-  .companion-art figcaption {
+  .ed-head {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 11px 15px;
-    background: color-mix(in srgb, var(--card) 86%, var(--paper));
-    border-top: 1px solid var(--line);
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--graphite);
+    flex-wrap: wrap;
+    gap: 10px;
   }
-  .companion-art figcaption .dot {
-    width: 7px;
-    height: 7px;
-    flex: none;
+  .ed-head strong {
+    font: 720 1.15rem var(--display);
+  }
+  .signal-badge {
+    background: var(--signal);
+    color: var(--ink);
+    font-weight: 740;
+  }
+  .ed-box p {
+    font-size: 0.9rem;
+    max-width: 54ch;
+  }
+  .ed-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 4px;
+  }
+  .ed-links .btn {
+    min-height: 40px;
+    padding: 9px 16px;
+    font-size: 0.84rem;
   }
   @media (max-width: 959px) {
-    .companion-card {
+    .companion-card,
+    .ed-strip {
       grid-template-columns: 1fr;
     }
   }
   @media (max-width: 650px) {
-    .companion-card {
-      border-radius: 26px;
+    .ed-box {
+      border-radius: 24px;
       padding: 20px;
     }
     .companion-art {
@@ -191,7 +167,11 @@ const flow = [
     .flow-strip {
       grid-template-columns: 1fr;
     }
-    .companion-copy .actions .btn {
+    .ed-links {
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+    .ed-links .btn {
       width: 100%;
     }
   }
