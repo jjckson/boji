@@ -50,6 +50,18 @@ struct RootView: View {
                 let args = ProcessInfo.processInfo.arguments
                 #if DEBUG
                 #if targetEnvironment(simulator)
+                if args.contains("-bojiResetSetReplyGuide") {
+                    UserDefaults.standard.removeObject(forKey: "bojiSetReplyGuideSeen")
+                }
+                if let data = ProcessInfo.processInfo.environment["BOJI_TEST_SESSION"]?.data(using: .utf8),
+                   let index = args.firstIndex(of: "-bojiServiceURL"), args.indices.contains(index + 1),
+                   args[index + 1].hasPrefix("http://127.0.0.1:"), store.credentials == nil, store.records.isEmpty {
+                    do {
+                        let base = try API.validateBaseURL(args[index + 1])
+                        let session = try JSONDecoder().decode(EmailSession.self, from: data)
+                        try await store.adoptEmailSession(session, baseURL: base)
+                    } catch { store.notice = "测试账号登录失败：\(error.localizedDescription)" }
+                }
                 if args.contains("-bojiDaySelectionValidation") {
                     do {
                         try store.prepareDaySelectionValidation(legacy: args.contains("-bojiLegacyDaySelection"))

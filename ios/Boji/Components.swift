@@ -1155,3 +1155,50 @@ struct BojiSlideToConfirm: View {
         }
     }
 }
+
+/// Opaque surfaces keep content underneath a dock or card out of its render path.
+enum BojiSurface {
+    case card, sunk, ink, signal, plate, iron, raised, accent, caution, destructive, activeSet, overtime, warning
+
+    var fill: Color {
+        switch self {
+        case .card: BojiStyle.card
+        case .sunk: BojiStyle.sunk
+        case .ink: BojiStyle.ink
+        case .signal: BojiStyle.signal
+        case .plate: BojiStyle.plate
+        case .iron: BojiStyle.iron
+        case .raised: BojiStyle.restSurfaceTop
+        case .accent: Color(hex: 0xEFF4D6)
+        case .caution: Color(hex: 0xF9EADC)
+        case .destructive: Color(hex: 0xF9E6E1)
+        case .activeSet: Color(hex: 0x333B1C)
+        case .overtime: Color(hex: 0x432F20)
+        case .warning: BojiStyle.warn
+        }
+    }
+
+    var edge: Color? {
+        switch self {
+        case .card, .sunk, .accent, .caution, .destructive: BojiStyle.line
+        case .plate, .iron, .raised: BojiStyle.ironLine
+        case .overtime: BojiStyle.warn.opacity(0.45)
+        case .activeSet: BojiStyle.signal.opacity(0.38)
+        case .ink, .signal, .warning: nil
+        }
+    }
+}
+
+extension View {
+    func bojiSurface<S: InsettableShape>(_ surface: BojiSurface, in shape: S) -> some View {
+        background(surface.fill, in: shape)
+            .overlay {
+                if let edge = surface.edge {
+                    shape.strokeBorder(edge, lineWidth: 1).allowsHitTesting(false)
+                }
+            }
+    }
+    func bojiCard(radius: CGFloat = BojiStyle.radiusCard, inset: CGFloat = 16, surface: BojiSurface) -> some View {
+        padding(inset).bojiSurface(surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}

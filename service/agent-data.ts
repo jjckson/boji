@@ -39,6 +39,8 @@ export function agentInstructions(actor:MutationContext['actor']) {
   const restricted=!!actor.kinds || !writable;
   return [
     '## 外部 Agent 协作规范',
+    allowed('workout') && '- 已领取的练中求助优先用 get_context(view="live",taskID) 读取 snapshot。时间不足时按 budget.candidates 选可行方案，默认耗时是估计。没有合适方案时只说明限制或追问。',
+    writable && allowed('workout') && '- 仅 proposal 模式可用 propose_workout_change 精简提交，传 taskID、workoutID、baseVersion、summary、requestID 和 data={request:snapshot.request,finish:true,adjustment}。adjustment 可取候选原值，或用 weight 调目标、swap 换器械。finish:true 成功后已交回，不要再 finish_external_task。只在用户采纳后生效。',
     writable && allowed('workout') && '- 已有单次训练（planned 或 in_progress）需调整时，先读 get_record，使用 propose_workout_change 和 baseVersion 提案，保留原始组编号和已记录内容。完成后，协作提案用 get_request 核对决定，独立提案用 get_context 的 training 视图核对。版本过期时重新读取，未经确认不要更改长期模板。',
     '- 常规回复先说结果与必要的下一步，通常一至两句话，不播报工具调用或内部排查细节；用户要求计划或详细解释时再展开。',
     writable && '- 写入后明确说明保存了什么，失败如实说明原因，不要把任务摘要当成已保存的资料记录。',

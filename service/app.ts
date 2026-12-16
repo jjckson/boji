@@ -1,3 +1,4 @@
+import { configureReviews,reviewPreference } from './review-policy.js';
 import {agentProfileMap,agentProfile,updateAgentProfile} from './agent-profile.js';
 import { agentSummary } from './agent-summary.js';
 import Fastify, { type FastifyRequest } from 'fastify';
@@ -118,8 +119,14 @@ export function createApp(store:Store,options:{pairingAccount?:()=>PairingAccoun
   const owner=(req:FastifyRequest)=>actor(req,['owner']);
   app.get('/v1/collaboration/capabilities',async req=>{
     owner(req);
-    return {version:1,paused:store.paused,recipients:collab.recipients(),hooks:hooks?.list().map(({id,name})=>({id,name}))??[]};
+    return {version:1,liveWorkout:true,paused:store.paused,recipients:collab.recipients(),hooks:hooks?.list().map(({id,name})=>({id,name}))??[]};
   });
+  app.get('/v1/collaboration/review-policy',async req=>{
+    owner(req);
+    return {...reviewPreference(store),lastError:JSON.parse(store.getSetting('lastReviewError')??'null')};
+  });
+  app.put('/v1/collaboration/review-policy',async req=>{owner(req);return configureReviews(store,req.body);});
+  app.post('/v1/collaboration/preview',async req=>collab.preview(req.body,owner(req)));
   app.post('/v1/collaboration/delivery',async req=>{owner(req);return collab.bind(req.body);});
   app.get('/v1/collaboration/requests',async req=>{
     const {after,...query}=req.query as Record<string,string>;

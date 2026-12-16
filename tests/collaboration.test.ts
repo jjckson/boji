@@ -101,6 +101,28 @@ test('P6 live merge protects new progress before submission and confirmation, bl
   assert.throws(()=>s.undoTaskChanges(taskID,uid(),phone),{code:'undo_conflict'});
 });
 
+test('Accepted target changes prefill untouched sets only, preserving progress and manual entry',async t=>{
+  const {s,w,save,api,create,claim,propose,finish,phone}=await fixture(t);
+  const ex=w.exercises[0];
+  Object.assign(ex,{targets:{weightKg:60,reps:10}});
+  Object.assign(ex.sets[0],{weightKg:60,reps:10});
+  Object.assign(ex.sets[3],{useTargetValues:false});
+  Object.assign(ex.sets[4],{weightKg:57.5});
+  save(w,1);
+  const r=await create(),taskID=await claim(r);
+  const next=structuredClone(w);
+  Object.assign(next.exercises[0],{targets:{weightKg:55,reps:10}});
+  const p=(await propose(taskID,next,2)).proposal;
+  await finish(taskID);
+  assert.deepEqual(s.getRecord('w').data,w);
+  const result=await api('/v1/workout-proposals/'+p.id+'/resolve',{expectedVersion:2,decision:'accept',requestID:uid()});
+  const changed=result.record.data.exercises[0];
+  assert.equal(changed.targets.weightKg,55);
+  assert.deepEqual(changed.sets,ex.sets.map((set,i)=>i===2?{...set,useTargetValues:true}:set));
+  s.undoTaskChanges(taskID,uid(),phone);
+  assert.deepEqual(s.getRecord('w').data,w);
+});
+
 test('P6 data collision, new user message, rejection, cancel and revocation never discard facts',async t=>{
   const {s,a,phone,w,save,create,api,claim,propose,finish}=await fixture(t);
   const r=await create(),taskID=await claim(r),draft=structuredClone(w);
