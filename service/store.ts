@@ -1,3 +1,4 @@
+import { enqueueReview } from './review-policy.js';
 import { Collaboration } from './collaboration.js';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
@@ -9,9 +10,8 @@ import { routeTask } from './model-policy.js';
 import { EventEmitter } from 'node:events';
 import { beginExternalSchema, progressExternalSchema, finishExternalSchema } from './external-schema.js';
 
-export class DomainError extends Error {
-  constructor(public status: number, public code: string, message: string, public details?: unknown) { super(message); }
-}
+import { DomainError } from './domain-error.js';
+export { DomainError };
 type Workout = ReturnType<typeof dataSchemas.workout.parse>;
 // Wholesale Agent saves must not erase local facts. Explicit corrections use update_training_set.
 function preserveRecordedSets(original:Workout, next:Workout) {
@@ -381,6 +381,7 @@ export class Store {
     this.db.prepare('INSERT INTO changes(id,record_id,before_json,after_json,actor_id,actor_name,actor_role,task_id,created_at,reason) VALUES(?,?,?,?,?,?,?,?,?,?)')
       .run(randomUUID(),after.id,before?json(before):null,json(after),context.actor.id,context.actor.name,context.actor.role,context.taskID??null,now(),reason);
     this.collaboration.recordChanged(after);
+    if(context.actor.role==='owner'&&reason==='save')enqueueReview(this,before,after,context.actor);
     this.notify('records');
     if(context.taskID&&context.actor.role==='agent')this.db.prepare('UPDATE tasks SET lease_expires=? WHERE id=?').run(Date.now()+this.externalLeaseMilliseconds,context.taskID);
   }
@@ -506,6 +507,21 @@ export class Store {
           throw new DomainError(422, 'proposal_scope', '只允许修改本次安排。');
         }
         checkPlannedProposal(finalData);
+        // When the owner accepts a different target mid-session, the last actual
+        // weight must not silently override it. Leave recorded and manual sets alone.
+        if (r && original.status === 'in_progress') {
+          for (const exercise of finalData.exercises) {
+            const previous = original.exercises.find(ex => ex.id === exercise.id);
+            const weight = exercise.targets?.weightKg;
+            if (!previous || weight == null || weight === previous.targets?.weightKg) continue;
+            for (const set of exercise.sets) {
+              if (set.completed || set.skipped || set.firstCompletedAt || set.notes || set.useTargetValues === false ||
+                  set.weightKg != null || set.reps != null || set.durationSeconds != null ||
+                  set.distanceKm != null || set.exertion != null) continue;
+              set.useTargetValues = true;
+            }
+          }
+        }
         // An owner can explicitly correct a misplaced set. IDs need only be unique within each exercise.
         const kept = new Map<string,number>();
         for (const ex of finalData.exercises) for (const s of ex.sets) {

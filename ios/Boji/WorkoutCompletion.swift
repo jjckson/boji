@@ -40,13 +40,49 @@ extension Workout {
     }
     /// 比较当前草稿与已持久化载荷的内容是否一致，忽略仅作活跃心跳的 `lastInteractionAt`。
     /// 这样用户在界面上点按展开/切组/休息等轻量交互不会阻塞服务端或 Agent 同步后的热刷新。
-    func matchesPersistedContent(_ data: Data?) -> Bool {
-        guard let data, let saved = try? JSONDecoder().decode(Workout.self, from: data) else { return false }
-        var current = self, baseline = saved
-        current.lastInteractionAt = nil
-        baseline.lastInteractionAt = nil
-        return (try? JSONValue.value(current)) == (try? JSONValue.value(baseline))
+    func matchesPersistedContent(_ saved: Workout?) -> Bool {
+        guard var baseline = saved else { return false }
+        baseline.lastInteractionAt = lastInteractionAt
+        return self == baseline
     }
+}
+
+/// Summarize the rebased proposal. A model may have counted the sets before the last tap.
+func workoutProposalHeadline(current: Workout, proposed: Workout) -> String {
+    let changed = proposed.exercises.filter { next in
+        current.exercises.first { $0.id == next.id } != next
+    }
+    let removed = current.exercises.filter { old in !proposed.exercises.contains { $0.id == old.id } }
+    if changed.count == 1, let next = changed.first {
+        if let before = current.exercises.first(where: { $0.id == next.id }), removed.isEmpty {
+            if before.name != next.name { return "\(before.name) → \(next.name)" }
+            let done = before.sets.filter { $0.completed && $0.skipped != true }.count
+            let open = next.sets.filter { !$0.completed && $0.skipped != true }
+            let eligible = open.filter { !$0.hasAnyRecordedData && $0.firstCompletedAt == nil && $0.useTargetValues != false }
+            let remaining = open.count == eligible.count ? "剩余 \(open.count) 组" : "\(eligible.count) 组可调整"
+            let progress = "已完成 \(done) 组，" + remaining
+            var changes: [String] = []
+            if let new = next.targets?.weightKg, new != before.targets?.weightKg {
+                let old = before.targets?.weightKg.map { $0.massNumber + " → " } ?? ""
+                changes.append(old + new.massText)
+            }
+            if let new = next.targets?.reps, new != before.targets?.reps {
+                let old = before.targets?.reps.map { "\($0) → " } ?? ""
+                changes.append(old + "\(new) 次")
+            }
+            if !changes.isEmpty {
+                guard !eligible.isEmpty else { return "\(next.name) · 没有可自动调整的组，请核对详情" }
+                return "\(next.name) · \(progress) · " + changes.joined(separator: "，")
+            }
+            let previousCount = before.sets.filter { !$0.completed && $0.skipped != true }.count
+            if previousCount != open.count {
+                return "\(next.name) · 已完成 \(done) 组，剩余 \(previousCount) → \(open.count) 组"
+            }
+        } else if let prior = removed.first, removed.count == 1 {
+            return "\(prior.name) → \(next.name)"
+        }
+    }
+    return summarizeAgentWorkoutDiff(local: current, remote: proposed).joined(separator: " · ")
 }
 
 /// 对比本地草稿与 Agent/服务端最新版本，生成简洁可读的变更摘要（供训练页内确认卡片展示）。
@@ -320,13 +356,14 @@ extension TrainingSet {
     var hasLoggedValues: Bool { weightKg != nil || reps != nil || durationSeconds != nil || distanceKm != nil }
 }
 /// 预填建议：沿用本动作上一组实际做到的数值，没有时用计划目标；
+/// 采纳新的目标重量后，未填写组优先使用该重量，其余字段仍然沿用上一组。
 /// 力量非计时动作在无上一组和目标次数时，默认预填 12 次。
-func suggestedTargets(previous: TrainingSet?, targets: ExerciseTargets?, kind: String = "strength", load: String? = nil) -> ExerciseTargets? {
+func suggestedTargets(previous: TrainingSet?, targets: ExerciseTargets?, kind: String = "strength", load: String? = nil, preferTargetWeight: Bool = false) -> ExerciseTargets? {
     let usesDefaultReps = kind == "strength" && load != "timed" && targets?.durationSeconds == nil && previous?.durationSeconds == nil
     let defaultReps = usesDefaultReps ? WorkoutDefaults.strengthReps : nil
     if let previous, previous.hasLoggedValues {
         return ExerciseTargets(reps: previous.reps ?? targets?.reps ?? defaultReps,
-                               weightKg: previous.weightKg ?? targets?.weightKg,
+                               weightKg: preferTargetWeight ? (targets?.weightKg ?? previous.weightKg) : (previous.weightKg ?? targets?.weightKg),
                                durationSeconds: previous.durationSeconds ?? targets?.durationSeconds,
                                distanceKm: previous.distanceKm ?? targets?.distanceKm)
     }
@@ -345,7 +382,8 @@ func suggestedTargets(previous: TrainingSet?, targets: ExerciseTargets?, kind: S
 func liveActivitySetDetail(exercise: Exercise, setIndex: Int) -> String {
     let total = exercise.sets.filter { $0.skipped != true }.count
     let previous = exercise.sets[..<setIndex].last { $0.completed && $0.skipped != true }
-    let value = suggestedTargets(previous: previous, targets: exercise.targets, kind: exercise.kind, load: exercise.loadMode)
+    let value = suggestedTargets(previous: previous, targets: exercise.targets, kind: exercise.kind, load: exercise.loadMode,
+                                 preferTargetWeight: exercise.sets[setIndex].useTargetValues == true)
     var parts = ["第 \(setIndex + 1)/\(total) 组"]
     if let value {
         if exercise.kind == "cardio" {
@@ -353,10 +391,10 @@ func liveActivitySetDetail(exercise: Exercise, setIndex: Int) -> String {
             if let distance = value.distanceKm { parts.append("\(distance.short) km") }
         } else if exercise.loadMode == "timed" || value.durationSeconds != nil {
             if let seconds = value.durationSeconds { parts.append("\(seconds.short) 秒") }
-            if let weight = value.weightKg { parts.append("\(weight.short) kg") }
+            if let weight = value.weightKg { parts.append("\(weight.massText)") }
         } else {
             if let weight = value.weightKg {
-                parts.append((exercise.loadMode == "assisted" ? "辅助 " : exercise.loadMode == "bodyweight" ? "+" : "") + "\(weight.short) kg")
+                parts.append((exercise.loadMode == "assisted" ? "辅助 " : exercise.loadMode == "bodyweight" ? "+" : "") + "\(weight.massText)")
             } else if exercise.loadMode == "bodyweight" {
                 parts.append("自重")
             }
@@ -429,7 +467,8 @@ extension Workout {
         let before = next.exercises[ei].sets[si]
         if before.useTargetValues != false {
             let previous = next.exercises[ei].sets[..<si].last { $0.completed && $0.skipped != true }
-            let value = suggestedTargets(previous: previous, targets: next.exercises[ei].targets, kind: next.exercises[ei].kind, load: next.exercises[ei].loadMode)
+            let value = suggestedTargets(previous: previous, targets: next.exercises[ei].targets, kind: next.exercises[ei].kind, load: next.exercises[ei].loadMode,
+                                         preferTargetWeight: before.useTargetValues == true)
             next.exercises[ei].sets[si].weightKg = before.weightKg ?? value?.weightKg
             next.exercises[ei].sets[si].reps = before.reps ?? value?.reps
             next.exercises[ei].sets[si].durationSeconds = before.durationSeconds ?? value?.durationSeconds
@@ -463,9 +502,12 @@ extension Workout {
         defer { processingWorkoutCommands = false }
         let journal = WorkoutCommandJournal.shared
         do {
-            let commands = try journal.pending()
-            if let handler = workoutCommandHandler, commands.contains(where: { $0.target.recordID == handler.id }) { handler.handle() }
-            for command in try journal.pending() where command.target.recordID != workoutCommandHandler?.id {
+            var commands = try journal.pending()
+            if let handler = workoutCommandHandler, commands.contains(where: { $0.target.recordID == handler.id }) {
+                handler.handle()
+                commands = try journal.pending()
+            }
+            for command in commands where command.target.recordID != workoutCommandHandler?.id {
                 do {
                     guard let record = record(command.target.recordID), let workout = record.decoded(Workout.self) else {
                         try journal.invalidate(recordID: command.target.recordID, cancelPending: true); continue
@@ -503,7 +545,6 @@ extension Workout {
         await WorkoutLiveActivity.sync(title: workout.title, state: state, recordID: recordID)
     }
     func restoreWorkoutActivity() async {
-        processWorkoutCommands(); finishInactiveWorkouts()
         guard let activity = WorkoutLiveActivity.current, let id = activity.attributes.recordID,
               let record = record(id), !record.archived, let workout = record.decoded(Workout.self), workout.endedAt == nil,
               workout.status != "planned", workout.totalSets > 0,

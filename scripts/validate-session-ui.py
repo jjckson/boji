@@ -1,5 +1,6 @@
 """Verify idle settlement, bidirectional rest and remaining workout proposals on an owned simulator."""
 from pathlib import Path
+from ios_queue import acquire, ready, BUILD_FLAGS
 from datetime import datetime, timezone
 import argparse, json, re, sqlite3, subprocess, uuid
 
@@ -7,7 +8,7 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--case', action='append', dest='cases')
 args = parser.parse_args()
-cases = args.cases or ['testWorkoutInactivityAndTiming', 'testWorkoutSwipeDeletion', 'testRestAdjustmentExhaustion', 'testLiveActivityRestTimer',
+cases = args.cases or ['testWorkoutInactivityAndTiming', 'testSetReplyAndManagement', 'testWorkoutSwipeDeletion', 'testRestAdjustmentExhaustion', 'testLiveActivityRestTimer',
     'testLiveCompletionFailureRecovery', 'testSetEditAndReplacement', 'testWorkoutWithoutWatch', 'testWatchHeartRatePresentation']
 out = root/'validation'/('session-ui-'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ'))
 out.mkdir(parents=True)
@@ -17,16 +18,16 @@ sim = None
 def capture(command): return subprocess.check_output(command, cwd=root, text=True).strip()
 def run(command, **kwargs): return subprocess.run(command, cwd=root, check=True, text=True, **kwargs)
 def seconds(text): return datetime.fromisoformat(text.replace('Z', '+00:00')).timestamp()
+ios_lock = acquire()
 try:
     sim = capture(['xcrun', 'simctl', 'create', 'Boji Session UI Validation '+str(uuid.uuid4())[:8],
         'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro', 'com.apple.CoreSimulator.SimRuntime.iOS-27-0'])
     receipt['simulatorID'] = sim
-    run(['xcrun', 'simctl', 'boot', sim], stdout=subprocess.DEVNULL)
-    run(['xcrun', 'simctl', 'bootstatus', sim, '-b'], stdout=subprocess.DEVNULL)
+    ready(sim)
     with (out/'uitest.log').open('w') as log:
         run(['xcodebuild', '-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id='+sim,
             '-derivedDataPath', '/private/tmp/boji-plan-batch1-build', '-resultBundlePath', str(out/'SessionReview.xcresult'),
-            '-parallel-testing-enabled', 'NO', '-collect-test-diagnostics', 'never',
+            *BUILD_FLAGS, '-collect-test-diagnostics', 'never',
             *['-only-testing:BojiUITests/BojiUITests/'+case for case in cases], 'CODE_SIGN_IDENTITY=-', 'test'],
             stdout=log, stderr=subprocess.STDOUT, timeout=1800)
     passed = re.findall(r"Test Case '-\[BojiUITests.BojiUITests (\w+)\]' passed", (out/'uitest.log').read_text())

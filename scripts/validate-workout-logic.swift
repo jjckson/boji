@@ -179,10 +179,12 @@ import SwiftData
         // 1. matchesPersistedContent ignores lastInteractionAt heartbeat but detects real business edits.
         var touched = idle
         let idleData = try JSONEncoder().encode(try JSONValue.value(idle))
+        let savedWorkout = try JSONDecoder().decode(Workout.self, from: idleData)
+        require(!idle.matchesPersistedContent(nil))
         touched.recordInteraction(at: checkAt - 5)
-        require(touched.matchesPersistedContent(idleData))
+        require(touched.matchesPersistedContent(savedWorkout))
         touched.exercises[0].sets[0].reps = 10
-        require(!touched.matchesPersistedContent(idleData))
+        require(!touched.matchesPersistedContent(savedWorkout))
 
         // 2. Smart rest duration adapts to exertion (9-10: 2:00, 7-8: 1:40, -20s per 2-point step down to 0:20).
         require(RestPresets.adjustedSeconds(base: 120, exertion: nil) == (120, 0))
@@ -229,6 +231,34 @@ import SwiftData
         require(res2.workout.exercises[0].sets[1].reps == 15 && res2.workout.exercises[0].sets[1].exertion == 8.5)
         require(liveActivitySetDetail(exercise: editedSet1.exercises[0], setIndex: 1).contains("15 次"))
         require(liveActivitySetDetail(exercise: editedSet1.exercises[0], setIndex: 1).contains("力竭 8.5"))
+
+        let previous = TrainingSet(id: "done", reps: 9, weightKg: 60, completed: true)
+        let reducedGoal = ExerciseTargets(reps: 10, weightKg: 55)
+        require(suggestedTargets(previous: previous, targets: reducedGoal)?.weightKg == 60)
+        let adjusted = suggestedTargets(previous: previous, targets: reducedGoal, preferTargetWeight: true)
+        require(adjusted?.weightKg == 55 && adjusted?.reps == 9)
+        let adjustedExercise = Exercise(id: "pull", name: "高位下拉",
+            sets: [previous, TrainingSet(id: "next", useTargetValues: true)], targets: reducedGoal)
+        require(liveActivitySetDetail(exercise: adjustedExercise, setIndex: 1).contains("55"))
+        let lighter = Workout(exercises: [adjustedExercise], startedAt: isoDate(now))
+        var baseline = lighter
+        baseline.exercises[0].targets?.weightKg = 60
+        baseline.exercises[0].sets += [TrainingSet(id: "second", completed: true), TrainingSet(id: "last"), TrainingSet(id: "skip", skipped: true)]
+        var rebased = baseline
+        rebased.exercises[0].targets?.weightKg = 55
+        let headline = workoutProposalHeadline(current: baseline, proposed: rebased)
+        require(headline.contains("已完成 2 组，剩余 2 组") && headline.contains("55"))
+        rebased.exercises[0].sets[3].useTargetValues = false
+        require(workoutProposalHeadline(current: baseline, proposed: rebased).contains("1 组可调整"))
+        rebased.exercises[0].sets[1].firstCompletedAt = isoDate(now)
+        require(!workoutProposalHeadline(current: baseline, proposed: rebased).contains("55"))
+        container.mainContext.insert(try LocalRecord(.init(id: "ADJUSTED", kind: "workout", data: try JSONValue.value(lighter), version: 1, archived: false, createdAt: isoDate(), updatedAt: isoDate())))
+        try container.mainContext.save(); store.reload()
+        let weightTarget = try liveJournal.target(recordID: "ADJUSTED", exerciseID: "pull", setID: "next", epoch: lighter.startedAt!)
+        let weightCmd = try liveJournal.submit(weightTarget, at: now)
+        let weightResult = try store.applyWorkoutCommand(weightCmd, workout: lighter, original: store.record("ADJUSTED")!.payload, journal: liveJournal)
+        require(weightResult.workout.exercises[0].sets[0] == previous)
+        require(weightResult.workout.exercises[0].sets[1].weightKg == 55)
 
         // 4. Agent diff summary detects reordered exercises, modified sets, and newly added exercises.
         let localDraft = Workout(title: "推 A", exercises: [

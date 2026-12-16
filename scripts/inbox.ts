@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {idSchema as id,workoutSchema} from '../service/schema.js';
+import {adjustmentSchema} from '../service/live-workout.js';
 import {listSchema} from '../service/collaboration.js';
 
 export class Failure extends Error {}
@@ -17,12 +18,19 @@ export async function inbox(args:string[],options:Options,read:(name:string,args
   }
   if(args.length!==3||!id.safeParse(key).success||options.status||options.before||options.limit)throw new Failure('invalid_arguments');
   if(verb==='show'&&!options.stdin)return read('get_request',{id:key});
+  if(verb==='brief'&&!options.stdin){
+    const {activeTaskID}=await read('get_request',{id:key});
+    if(!activeTaskID)throw new Failure('claim_required');
+    const {snapshot}=await read('get_context',{taskID:activeTaskID,view:'live'});
+    if(snapshot?.request!==key)throw new Failure('task_mismatch');
+    return snapshot;
+  }
   if(verb==='claim'&&!options.stdin){
     const {revision}=await read('get_request',{id:key});
     const requestID=options['request-id']??randomUUID();
     return read('claim_request',{id:key,expectedRevision:revision,requestID,provider:options.provider});
   }
-  if(!['ask','reply','progress','propose'].includes(verb)||!options.stdin)throw new Failure('invalid_arguments');
+  if(!['ask','reply','progress','propose','respond'].includes(verb)||!options.stdin)throw new Failure('invalid_arguments');
   let raw='';
   stdin.setEncoding('utf8');
   for await (const part of stdin){raw+=part;if(raw.length>1500000)throw new Failure('input_too_large');}
@@ -30,6 +38,14 @@ export async function inbox(args:string[],options:Options,read:(name:string,args
   const statement=z.string().trim().min(1);
   let body;
   try{body=JSON.parse(raw);}catch{throw new Failure('invalid_stdin');}
+  if(verb==='respond'){
+    const parsed=z.object({...common,workoutID:id,baseVersion:z.number().int().positive(),
+      summary:statement.max(500),adjustment:adjustmentSchema}).strict().safeParse(body);
+    if(!parsed.success)throw new Failure('invalid_stdin');
+    const {adjustment,...input}=parsed.data;
+    const {proposal,deliveryNote}=await read('propose_workout_change',{...input,data:{request:key,finish:true,adjustment}});
+    return {proposalID:proposal.id,workoutID:proposal.recordID,baseVersion:proposal.baseVersion,deliveryNote};
+  }
   const schema=verb==='reply' && body?.status==='failed'
     ?z.object({...common,status:z.literal('failed'),error:statement.max(4000)})
     :verb==='progress'?z.object({...common,summary:statement.max(4000)}):

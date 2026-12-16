@@ -14,6 +14,7 @@ import { beginExternalSchema, progressExternalSchema, finishExternalSchema } fro
 import { findRecords, recordQuerySchema, findTasks, taskQuerySchema, readConversation, conversationQuerySchema } from './workspace-queries.js';
 import { deliveryQuerySchema } from './connection-schema.js';
 import { changesSince, changesSinceSchema } from './agent-feed.js';
+import {compactProposal} from './live-workout.js';
 import {claimSchema,listSchema} from './collaboration.js';
 import { contextView, readView } from './context-views.js';
 import { recordAccess } from './agent-access.js';
@@ -102,11 +103,16 @@ export async function handleMCP(baseStore:Store,context:MutationContext,request:
   const writeSchema={...recordEnvelopeSchema.shape,delivery:z.object({serverSaved:z.literal(true),phoneState:z.string(),savedDevices:z.number().int(),pendingDevices:z.number().int()}).optional()};
   server.registerTool('get_context',{
     description:'不传 view 时读取最新资料与 coverage。精简视图可选 training（训练全貌）、next（下次单次安排）、today、review（最近完成与上次同计划日）、nutrition（今日饮食）、pending（待确认提案）。传 IANA timeZone；结果见 snapshot。手机未同步草稿不可见。',
-    inputSchema:{taskID:idSchema.optional(),recentLimit:z.number().int().min(0).max(40).default(focusedTask?2:8),includeCatalog:z.boolean().default(false),view:contextView.optional(),timeZone:z.string().max(100).default('Asia/Shanghai')},
+    inputSchema:{taskID:idSchema.optional(),recentLimit:z.number().int().min(0).max(40).default(focusedTask?2:8),includeCatalog:z.boolean().default(false),view:contextView.or(z.literal('live')).optional(),timeZone:z.string().max(100).default('Asia/Shanghai')},
     outputSchema:{schemaVersion:z.literal('1.0'),readAt:z.string(),cursor:z.number().int(),task:z.unknown(),profile:recordEnvelopeSchema.nullable().optional(),activePlans:z.array(recordEnvelopeSchema).optional(),recentRecords:z.array(recordEnvelopeSchema).optional(),recentBody:z.array(recordEnvelopeSchema).optional(),relatedRecords:z.array(recordEnvelopeSchema).optional(),linkedRecords:z.array(recordEnvelopeSchema).optional(),coverage:z.unknown().optional(),conversation:z.array(z.unknown()).optional(),units:unitsSchema.optional(),exerciseCatalog:z.array(z.unknown()).optional(),snapshot:z.record(z.string(),z.unknown()).optional(),collaboration:z.unknown().optional()},
     annotations:{readOnlyHint:true},
   },async({taskID,recentLimit,includeCatalog,view,timeZone})=>safe(()=>{
     const id=taskIDFor(taskID),task=id?store.getTask(id):null;
+    if(view==='live'){
+      if(!id||equipmentTask||focusedTask||!sees('workout'))throw new DomainError(403,'task_scope','请先领取训练协作事项。');
+      return {schemaVersion:'1.0',readAt:new Date().toISOString(),cursor:store.changeCursor,task:{id},
+        coverage:{unsyncedPhoneDraftsVisible:false},snapshot:store.collaboration.brief(id,mutationContext(id))};
+    }
     if(equipmentTask) return {schemaVersion:'1.0',readAt:new Date().toISOString(),cursor:store.changeCursor,task:{id:task!.id,prompt:task!.prompt,attachmentIDs:task!.attachmentIDs},exerciseCatalog};
     if (view) {
       if (focusedTask || context.actor.role==='worker') throw new DomainError(403,'task_scope','任务执行端请使用默认上下文。');
@@ -129,6 +135,9 @@ export async function handleMCP(baseStore:Store,context:MutationContext,request:
   const views=contextView.options.filter(view=>sees(view==='nutrition'?'meal':'workout'));
   const workflow={
     ...(context.actor.role==='agent'?{canPropose:!readOnly&&sees('workout'),collaboration:['list_requests','claim_request（领取后直接用 task.id，无需 begin_external_task）','get_request / get_context','按 mode 只建议或提交训练提案','finish_external_task']}:{}),
+    ...(context.actor.role==='agent'&&sees('workout')?{liveWorkout:{
+      view:'live',requiresClaim:true,actions:readOnly?[]:['trim','weight','swap'],atomicFinish:!readOnly,
+    }}:{}),
     views,followUp:agentContract.workflow.followUp,modelPolicyScope:agentContract.workflow.modelPolicyScope,
     ...(context.actor.role==='agent' ? {external:readOnly || scope
       ? ['begin_external_task','get_context（传 taskID，检查授权范围）','按需分页 list_records','finish_external_task']
@@ -165,10 +174,11 @@ export async function handleMCP(baseStore:Store,context:MutationContext,request:
   },async(input)=>write(()=>updateTrainingSet(store,input,mutationContext(input.taskID))));
   if(!equipmentTask&&!focusedTask&&!readOnly&&sees('workout')) server.registerTool('propose_workout_change',{
     description:'调整 planned 或 in_progress 单次训练。协作提案模式下可用新 workoutID 和 baseVersion=0 提交新建草案，等待手机确认。先读 get_record，传 taskID、workoutID、baseVersion、完整 data、理由 summary 和 requestID。保留已记录组、计划归属与日期。协作事项调用 finish_external_task 后才可确认，用 get_request 读决定。独立提案用 get_context(view=training) 查看决定与实绩。',
-    inputSchema:{taskID:idSchema.optional(),workoutID:idSchema,baseVersion:z.number().int().min(0),data:dataSchemas.workout,summary:z.string().trim().min(1).max(500),requestID:idSchema},
+    inputSchema:{taskID:idSchema.optional(),workoutID:idSchema,baseVersion:z.number().int().min(0),data:dataSchemas.workout.or(compactProposal),summary:z.string().trim().min(1).max(500),requestID:idSchema},
     outputSchema:{proposal:z.object({id:idSchema,recordID:idSchema,baseVersion:z.number().int(),data:z.unknown(),summary:z.string(),actorID:idSchema,actorName:z.string(),taskID:idSchema.nullable(),status:z.enum(['pending','accepted','rejected','superseded']),createdAt:z.string(),resolvedAt:z.string().nullable()}),deliveryNote:z.string()},
     annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true},
   },async({taskID,workoutID,baseVersion,data,summary,requestID})=>safe(()=>{
+    if('adjustment' in data)return store.collaboration.respond({workoutID,baseVersion,data,summary,requestID},mutationContext(taskID));
     const proposal=store.createWorkoutProposal({recordID:workoutID,baseVersion,data,summary,requestID},mutationContext(taskID));
     return {proposal,deliveryNote:store.collaboration.forTask(proposal.taskID)?'已暂存，请交回成功结果后等待用户确认。':'提案已保存，等待手机同步及用户确认。'};
   }));

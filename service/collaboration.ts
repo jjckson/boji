@@ -1,9 +1,13 @@
+import {clearReviewRecipient} from './review-policy.js';
+import {adjustWorkout,compactProposal,liveSnapshot,timeBudgetSchema,validateBudget,untouched} from './live-workout.js';
+import type {MutationContext} from './schema.js';
 import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual as same} from 'node:util';
 import {z} from 'zod';
 import {idSchema as id, workoutSchema, type Actor, type Task, type WorkspaceRecord} from './schema.js';
 import {validTimeZone} from './analytics.js';
-import {DomainError, type Store, type WorkoutProposal} from './store.js';
+import type {Store,WorkoutProposal} from './store.js';
+import {DomainError} from './domain-error.js';
 
 const now=()=>new Date().toISOString();
 const text=z.string().trim().min(1).max(12000);
@@ -15,6 +19,7 @@ const contextSchema=z.object({
   recordVersion:revision.optional(),recordIDs:z.array(id).max(200).default([]),
   from:z.string().datetime({offset:true}).optional(),to:z.string().datetime({offset:true}).optional(),
   timeZone:z.string().max(100).refine(validTimeZone).default('Asia/Shanghai'),
+  timeBudget:timeBudgetSchema.optional(),
   sentAt:z.string().datetime({offset:true}).optional()
 }).strict();
 const create=z.object({requestID:id,assignedActorID:id,prompt:text,mode:mode.default('advice'),
@@ -48,6 +53,7 @@ export class Collaboration {
       CREATE TABLE IF NOT EXISTS collaboration_runs (
         task_id TEXT PRIMARY KEY,request_id TEXT NOT NULL,actor_id TEXT NOT NULL,revision INTEGER NOT NULL,epoch INTEGER NOT NULL,
         trigger TEXT NOT NULL,claimed TEXT NOT NULL,finished TEXT,UNIQUE(request_id,revision));
+      CREATE TABLE IF NOT EXISTS automatic_reviews(workout_id TEXT PRIMARY KEY,request_id TEXT NOT NULL UNIQUE);
       CREATE TABLE IF NOT EXISTS collaboration_delivery (
         actor_id TEXT PRIMARY KEY,hook_id TEXT UNIQUE,last_check TEXT);
     `);
@@ -60,7 +66,7 @@ export class Collaboration {
   forTask(task?:string|null) {
     return task ? this.db.prepare('SELECT r.* FROM collaboration_runs x JOIN collaboration_requests r ON r.id=x.request_id WHERE x.task_id=?').get(task) as Row|undefined : undefined;
   }
-  private recipient(key:string){
+  recipient(key:string){
     const c=this.db.prepare("SELECT id,name,role,access,kinds FROM clients WHERE id=? AND role IN ('worker','agent') AND revoked=0 AND coalesce(approval,'approved')='approved' AND (expires_at IS NULL OR expires_at>?)").get(key,now()) as any;
     if(!c) return fail('recipient_unavailable','接收者已失效，请选择其他连接。',403);
     return {id:c.id as string,name:c.name as string,role:c.role as Actor['role'],access:c.access,kinds:c.kinds?JSON.parse(c.kinds):undefined};
@@ -182,8 +188,14 @@ export class Collaboration {
     this.db.prepare("UPDATE workout_proposals SET status='superseded',resolved_at=? WHERE status='pending' AND task_id IN (SELECT task_id FROM collaboration_runs WHERE request_id=?)").run(now(),r.id);
     this.db.prepare('UPDATE collaboration_requests SET status=?,active=NULL,revision=revision+1,attempts=0,notified=0 WHERE id=?').run(status,r.id);
   }
+  cancelReviews(actorID:string){
+    const rows=this.db.prepare(`SELECT r.* FROM collaboration_requests r JOIN automatic_reviews a ON a.request_id=r.id
+      WHERE r.assigned=? AND r.status IN ${open}`).all(actorID) as Row[];
+    for(const r of rows){this.stop(r,'cancelled');this.event(r,'cancelled','自动复盘设置已更改。');}
+  }
   invalidate(actorID?:string){
     this.store.transaction(()=>{
+      if(actorID)clearReviewRecipient(this.store,actorID);
       const rows=this.db.prepare(`SELECT * FROM collaboration_requests WHERE status IN ${open} AND (? IS NULL OR assigned=?)`).all(actorID??null,actorID??null) as Row[];
       for(const r of rows){this.stop(r,'cancelled');this.event(r,'cancelled','连接撤销或暂停，已停止处理。');}
     });
@@ -193,6 +205,57 @@ export class Collaboration {
     const rows=this.db.prepare(`SELECT r.* FROM collaboration_requests r JOIN clients c ON c.id=r.assigned WHERE r.status IN ${open}
       AND (r.expires<=? OR c.revoked OR c.expires_at<=? OR c.approval='pending')`).all(now(),now()) as Row[];
     if(rows.length)this.store.transaction(()=>{for(const r of rows){this.stop(r,'expired');this.event(r,'expired','事项或接收授权已过期。');}});
+  }
+  private liveRecord(key:string,actor:Actor) {
+    const record=this.store.assertRecordAccess(key,actor);
+    if(record.kind!=='workout'||record.archived)fail('workout_closed','没有进行中的训练。');
+    return {version:record.version,workout:workoutSchema.parse(record.data)};
+  }
+  preview(raw:unknown,actor:Actor){
+    const {workoutID,baseVersion,timeBudget}=z.object({workoutID:id,baseVersion:revision,timeBudget:timeBudgetSchema}).strict().parse(raw);
+    const {workout,version}=this.liveRecord(workoutID,actor);
+    if(version!==baseVersion)fail('version_conflict','请先同步训练。');
+    return {workoutID,baseVersion,...liveSnapshot(workout,timeBudget)};
+  }
+  brief(taskID:string,context:MutationContext){
+    const r=this.forTask(taskID);
+    if(!r)return missing();
+    this.assertActive(r,taskID,context.actor);
+    if(context.actor.role==='agent')this.store.assertExternalTask(taskID,context.actor);
+    else if(context.actor.role==='worker'){
+      const task=this.store.getTask(taskID);
+      const lease=this.db.prepare('SELECT lease_expires FROM tasks WHERE id=?').get(taskID);
+      if(task.workerID!==context.actor.id||!context.leaseToken||task.leaseToken!==context.leaseToken||
+        task.status!=='running'||Number(lease?.lease_expires)<=Date.now())fail('lease_invalid','执行权已失效。');
+    }else return missing();
+    const c:Context=JSON.parse(r.context);
+    if(!c.workoutID||r.source==='review')return fail('invalid_context','请关联进行中的训练。');
+    const {workout,version}=this.liveRecord(c.workoutID,context.actor);
+    const latest=this.db.prepare("SELECT body FROM collaboration_messages WHERE request_id=? AND epoch=? AND author='user' ORDER BY seq DESC LIMIT 1").get(r.id,r.epoch);
+    return {request:r.id,taskID,mode:r.mode,question:latest?.body,workoutID:c.workoutID,baseVersion:version,
+      exerciseID:c.exerciseID,setID:c.setID,expiresAt:r.expires,...liveSnapshot(workout,c.timeBudget)};
+  }
+  respond(input:{workoutID:string;baseVersion:number;summary:string;requestID:string;data:z.infer<typeof compactProposal>},context:MutationContext){
+    const {actor,taskID}=context;
+    const r=this.forTask(taskID);
+    if(!r||!taskID||r.id!==input.data.request||r.assigned!==actor.id||!this.taskVisible(this.store.getTask(taskID),actor))return missing();
+    this.access(r.id,actor);
+    const c:Context=JSON.parse(r.context);
+    if(c.workoutID!==input.workoutID||r.source==='review')fail('proposal_scope','仅可调整本次关联训练。',403);
+    if(input.data.finish && actor.role!=='agent')fail('task_scope','由执行端交回任务结果。',403);
+    return this.store.transaction(()=>this.store.idempotent(actor.id+':quick:'+input.requestID,{taskID,...input},()=>{
+      this.store.assertMutation(context,true);
+      this.store.assertResourceQuota();
+      const {workout,version}=this.liveRecord(input.workoutID,actor);
+      if(input.baseVersion!==version)fail('version_conflict','请按最新进度重新选择。');
+      const data=adjustWorkout(workout,input.data.adjustment,input.summary);
+      const proposal=this.store.createWorkoutProposal({recordID:input.workoutID,baseVersion:version,
+        requestID:randomUUID(),data,summary:input.summary},context);
+      if(input.data.finish)this.store.finishExternal({taskID,requestID:randomUUID(),result:{schemaVersion:'1.0',
+        summary:input.summary,questions:[],referencedRecordIDs:[input.workoutID],evidence:[{recordID:input.workoutID,version}]}},actor);
+      // A compact receipt avoids returning the entire training log (including notes).
+      return {proposal:{...proposal,data:null},deliveryNote:input.data.finish?'已交回，等待用户确认。':'已暂存，请交回成功结果后等待用户确认。'};
+    }));
   }
   create(raw:unknown,actor:Actor){
     const a=create.parse(raw);
@@ -206,7 +269,13 @@ export class Collaboration {
         if(c.recordVersion>w.version)fail('context_pending','关联训练尚未同步。');
         if(a.source!=='review' && a.mode==='proposal' && ((w.data as Workout).endedAt||(w.data as Workout).status==='completed'))fail('workout_closed','这次训练已结束。');
       }
-      const expires=a.expiresAt?new Date(a.expiresAt).toISOString():null;
+      let expires=a.expiresAt?new Date(a.expiresAt).toISOString():null;
+      if(c.timeBudget){
+        if(!c.workoutID||a.source==='review'||c.recordVersion==null)return fail('invalid_context','限时调整需要关联进行中的训练。');
+        this.preview({workoutID:c.workoutID,baseVersion:c.recordVersion,timeBudget:c.timeBudget},actor);
+        const deadline=new Date(c.timeBudget.leaveAt).toISOString();
+        if(!expires||deadline<expires)expires=deadline;
+      }
       if(expires && expires<=when)fail('expired','已超过请求有效期。');
       this.db.prepare(`INSERT INTO collaboration_requests(id,assigned,title,status,mode,source,context,revision,created,updated,expires)
         VALUES(?,?,?,'queued',?,?,?,1,?,?,?)`).run(key,a.assignedActorID,a.prompt.slice(0,52),a.mode,a.source,
@@ -275,7 +344,7 @@ export class Collaboration {
   }
   claimWorker(actor:Actor){
     this.checked(actor);
-    const r=this.db.prepare("SELECT * FROM collaboration_requests WHERE assigned=? AND status='queued' ORDER BY cursor LIMIT 1").get(actor.id) as Row|undefined;
+    const r=this.db.prepare("SELECT * FROM collaboration_requests WHERE assigned=? AND status='queued' ORDER BY source='review',expires IS NULL,expires,cursor LIMIT 1").get(actor.id) as Row|undefined;
     if(!r)return;
     const c:Context=JSON.parse(r.context);
     this.validate(actor.id,c,r.mode);
@@ -309,7 +378,13 @@ export class Collaboration {
     const r=this.forTask(p.taskID);
     if(!r)return;
     if(r.status!=='awaiting_approval'||r.assigned!==p.actorID||this.store.paused||r.expires&&r.expires<=now())fail('proposal_closed','提案已失效。');
-    this.validate(r.assigned,JSON.parse(r.context),r.mode);
+    const c:Context=JSON.parse(r.context);
+    this.validate(r.assigned,c,r.mode);
+    if(decision==='accept'&&c.timeBudget){
+      const current=this.store.getRecord(p.recordID);
+      if(current.version!==p.baseVersion)fail('version_conflict','请重新核对进度。');
+      validateBudget(workoutSchema.parse(current.data),workoutSchema.parse(p.data),c.timeBudget);
+    }
     this.db.prepare("UPDATE collaboration_requests SET status='completed',revision=revision+1 WHERE id=?").run(r.id);
     this.event(r,decision,decision==='accept'?'已采纳本次训练调整。':'已忽略，原训练未修改。','user',p.taskID,p.id);
   }
@@ -342,7 +417,9 @@ export class Collaboration {
     const current=this.store.getRecord(key);
     if(current.kind!=='workout'||current.archived)fail('workout_closed','训练已归档。');
     const base=this.base(key,version,current);
-    return {version:current.version,data:mergeProposed(base,current.data as Workout,data)};
+    const next=mergeProposed(base,current.data as Workout,data);
+    if(c.timeBudget)validateBudget(workoutSchema.parse(current.data),next,c.timeBudget);
+    return {version:current.version,data:next};
   }
   private base(key:string,version:number,current:WorkspaceRecord){
     if(version===current.version)return workoutSchema.parse(current.data);
@@ -353,7 +430,12 @@ export class Collaboration {
   recordChanged(w:WorkspaceRecord){
     if(w.kind!=='workout')return;
     const closed=w.archived||(w.data as Workout).endedAt||(w.data as Workout).status==='completed';
-    const rows=this.db.prepare(`SELECT * FROM collaboration_requests WHERE status IN ${open} AND mode='proposal' AND source<>'review' AND json_extract(context,'$.workoutID')=?`).all(w.id) as Row[];
+    if(!closed||w.archived){
+      const review=this.db.prepare(`SELECT r.* FROM collaboration_requests r JOIN automatic_reviews a ON a.request_id=r.id
+        WHERE a.workout_id=? AND r.status IN ${open}`).get(w.id) as Row|undefined;
+      if(review){this.stop(review,'expired');this.event(review,'expired','训练已重新打开或归档。');}
+    }
+    const rows=this.db.prepare(`SELECT * FROM collaboration_requests WHERE status IN ${open} AND (mode='proposal' OR json_type(context,'$.timeBudget') IS NOT NULL) AND source<>'review' AND json_extract(context,'$.workoutID')=?`).all(w.id) as Row[];
     for(const r of rows){
       if(closed){this.stop(r,'expired');this.event(r,'expired','本次训练已结束，调整失效。');continue;}
       const p=this.db.prepare(`SELECT p.* FROM workout_proposals p JOIN collaboration_runs x ON x.task_id=p.task_id
@@ -361,6 +443,8 @@ export class Collaboration {
       if(!p)continue;
       try{
         const next=mergeProposed(this.base(w.id,Number(p.base_version),w),w.data as Workout,JSON.parse(String(p.proposed_json)));
+        const c:Context=JSON.parse(r.context);
+        if(c.timeBudget)validateBudget(workoutSchema.parse(w.data),next,c.timeBudget);
         this.db.prepare('UPDATE workout_proposals SET proposed_json=?,base_version=? WHERE id=?').run(JSON.stringify(next),w.version,p.id);
         this.event(r,'rebased','进度已更新，请重新核对差异。');
       }catch(error){
@@ -373,8 +457,7 @@ export class Collaboration {
 
 function mergeProposed(base:Workout,local:Workout,remote:Workout):Workout {
   const conflict=()=>fail('version_conflict','调整涉及最新进度或已记录内容，请重新提议。');
-  const recorded=(s:Workout['exercises'][number]['sets'][number])=>s.completed||s.skipped||s.firstCompletedAt||s.notes||
-    s.weightKg!=null||s.reps!=null||s.distanceKm!=null||s.durationSeconds!=null||s.exertion!=null;
+  const recorded=(s:Workout['exercises'][number]['sets'][number])=>!untouched(s);
   for(const k of ['status','startedAt','endedAt','occurredAt','planID','planDayID','planVersion','lastInteractionAt'] as const)
     if(remote[k]!==base[k]||k!=='lastInteractionAt'&&local[k]!==base[k])conflict();
   if(local.endedAt||local.status==='completed')conflict();

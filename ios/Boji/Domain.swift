@@ -1,6 +1,43 @@
 import Foundation
 import os
 import SwiftData
+import Observation
+
+/// Only the UI converts mass. Records, HealthKit and Agent payloads always use kg.
+enum BojiMass: String, Codable, CaseIterable, Sendable {
+    case kg, lb
+    var step: Double { self == .kg ? 2.5 : 5 }
+    var spoken: String { self == .kg ? "公斤" : "磅" }
+    func display(_ kg: Double) -> Double { self == .kg ? kg : kg / 0.45359237 }
+    func kilograms(_ amount: Double) -> Double { self == .kg ? amount : amount * 0.45359237 }
+    func number(_ kg: Double) -> String {
+        display(kg).formatted(.number.grouping(.never).precision(.fractionLength(0...2)))
+    }
+    func label(_ kg: Double) -> String { number(kg) + " " + rawValue }
+
+    // Forecast calculations may read preferences from a detached task.
+    private final class Selection: Observable, Sendable {
+        let registrar = ObservationRegistrar()
+        let storage = OSAllocatedUnfairLock(initialState: BojiMass(rawValue: UserDefaults.standard.string(forKey: "bojiMass") ?? "") ?? .kg)
+        var value: BojiMass {
+            registrar.access(self, keyPath: \.value)
+            return storage.withLock { $0 }
+        }
+        func select(_ unit: BojiMass) {
+            UserDefaults.standard.set(unit.rawValue, forKey: "bojiMass")
+            guard value != unit else { return }
+            registrar.withMutation(of: self, keyPath: \.value) { storage.withLock { $0 = unit } }
+        }
+    }
+    private static let selection = Selection()
+    static var current: BojiMass { selection.value }
+    @MainActor static func select(_ unit: BojiMass) { selection.select(unit) }
+}
+extension Double {
+    var massText: String { BojiMass.current.label(self) }
+    var massNumber: String { BojiMass.current.number(self) }
+    var displayMass: Double { BojiMass.current.display(self) }
+}
 
 enum JSONValue: Codable, Equatable {
     case string(String), number(Double), bool(Bool), array([JSONValue]), object([String: JSONValue]), null

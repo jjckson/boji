@@ -1,5 +1,29 @@
 import SwiftUI
-import UniformTypeIdentifiers
+
+/// Keep the once-per-second update independent of the workout, store and watch.
+private struct WorkoutElapsedText: View {
+    let started: Date
+    let pause: WorkoutPauseReceipt?
+    let timing: WorkoutSessionTiming?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func elapsed(at date: Date) -> String {
+        sessionClock(pause?.elapsed(from: started, at: date) ?? max(0, date.timeIntervalSince(started)))
+    }
+
+    var body: some View {
+        if let pausedAt = pause?.pausedAt {
+            Text(elapsed(at: pausedAt)).font(.numeral(26)).foregroundStyle(BojiStyle.warn)
+                .accessibilityIdentifier("workoutElapsed")
+        } else {
+            TimelineView(.periodic(from: started, by: 1)) { context in
+                let end = timing.map { context.date >= $0.inactivityDeadline ? $0.lastInteractionAt : context.date } ?? context.date
+                Text(elapsed(at: end)).font(.numeral(26)).foregroundStyle(BojiStyle.chalk)
+                    .contentTransition(reduceMotion ? .identity : .numericText()).accessibilityIdentifier("workoutElapsed")
+            }
+        }
+    }
+}
 
 struct WorkoutEditor: View {
     @Environment(AppStore.self) private var store
@@ -9,7 +33,7 @@ struct WorkoutEditor: View {
     @State private var watch = WatchWorkoutBridge.shared
     @State private var heartSummary: HealthBridge.HeartSummary?
     @State private var original: Data?
-    @State private var originalExercises: [Exercise]?
+    @State private var persistedWorkout: Workout?
     @State private var timeWasAdjusted = false
     @State private var error: String?
     @State private var showArchive = false
@@ -17,6 +41,9 @@ struct WorkoutEditor: View {
     @State private var confirmDiscard = false
     @State private var pauseReceipt: WorkoutPauseReceipt?
     @State private var discussing = false
+    @State private var helpRequest: WorkoutHelpRequest?
+    @AppStorage("bojiSetReplyGuideSeen") private var replyGuideSeen = false
+    @State private var guideTarget: WorkoutHelpRequest?
     @State private var showDetails = false
     @State private var confirmFinish = false
     @State private var finishing = false
@@ -35,9 +62,8 @@ struct WorkoutEditor: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var rest: RestPeriod?
     @State private var restTrayExpanded = false
+    @State private var restReveal = 0
     @State private var activeSet: ActiveSetRun?
-    @State private var draggingExerciseID: String?
-    @State private var exerciseOrderBeforeDrag: [String]?
     @State private var resolvingProposal = false
     @State private var manualEditSetIDs: Set<String> = []
     @State private var advanceTask: Task<Void, Never>?
@@ -67,14 +93,20 @@ struct WorkoutEditor: View {
         let focusedSet = focused?.sets.first { !$0.completed && $0.skipped != true }?.id ?? focused?.sets.first?.id
         _workout = State(initialValue: initial)
         _recordID = State(initialValue: record?.id); _original = State(initialValue: record?.payload)
-        _originalExercises = State(initialValue: record != nil ? initial.exercises : nil)
+        _persistedWorkout = State(initialValue: record == nil ? nil : initial)
         let pause = record.flatMap { record -> WorkoutPauseReceipt? in
             guard let epoch = initial.startedAt, !initial.sessionIsClosed else { return nil }
             return try? WorkoutCommandJournal.shared.pauseState(recordID: record.id, epoch: epoch)
         }
         _pauseReceipt = State(initialValue: pause)
-        _expandedSetID = State(initialValue: focusedSet ?? initial.exercises.flatMap(\.sets).first { !$0.completed && $0.skipped != true }?.id ?? initial.exercises.flatMap(\.sets).first?.id)
-        let initialSet = focusedSet ?? initial.exercises.flatMap(\.sets).first { !$0.completed && $0.skipped != true }?.id ?? initial.exercises.flatMap(\.sets).first?.id
+        // Publish the saved countdown on the very first ActivityKit update.
+        if let record, initial.startedAt != nil, !initial.sessionIsClosed, pause?.pausedAt == nil,
+           let receipt = try? WorkoutCommandJournal.shared.rest(recordID: record.id) {
+            _rest = State(initialValue: RestPeriod(receipt: receipt))
+        }
+        let sets = initial.exercises.lazy.flatMap(\.sets)
+        let initialSet = focusedSet ?? sets.first { !$0.completed && $0.skipped != true }?.id ?? sets.first?.id
+        _expandedSetID = State(initialValue: initialSet)
         let initialExerciseID = focused?.id ?? initial.exercises.first { exercise in exercise.sets.contains { $0.id == initialSet } }?.id
         _expandedExerciseID = State(initialValue: initialExerciseID)
         _scrollTarget = State(initialValue: initialSet)
@@ -102,7 +134,30 @@ struct WorkoutEditor: View {
     var body: some View {
         ScrollViewReader { proxy in
             observedWorkout
+                .overlayPreferenceValue(ReplyRowAnchor.self) { anchor in
+                    if let anchor, let target = guideTarget, let rest, rest.counting, rest.setID == target.context.setID,
+                       sessionHasStarted, !isPaused, !restTrayExpanded, activeSet == nil,
+                       scenePhase == .active, celebration == nil, helpRequest == nil, !replyGuideSeen {
+                        GeometryReader { proxy in
+                            let rect = proxy[anchor]
+                            if rect.minY >= 100 && rect.maxY <= proxy.size.height - 30 {
+                                SetReplyTutorial(request: target, row: rect) {
+                                    replyGuideSeen = true
+                                    guideTarget = nil
+                                }
+                                .id(target.id)
+                            }
+                        }
+                    }
+                }
                 .onChange(of: expandedCardAnchor) { _, anchor in scrollTarget = anchor }
+                .sheet(item: $helpRequest) { request in
+                    WorkoutHelpSheet(request: request, store: store)
+                }
+                .onChange(of: restReveal) { _, _ in
+                    guard let anchor = expandedCardAnchor, inlineRestOwner != nil else { return }
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { proxy.scrollTo(anchor, anchor: .center) }
+                }
                 .task(id: scrollTarget) { await revealTarget(in: proxy) }
                 .onAppear {
                     syncWithLatestRecordIfClean()
@@ -126,27 +181,36 @@ struct WorkoutEditor: View {
         }
     }
     private var presentedWorkout: some View {
-        workoutScroll
+        let proposal = pendingAgentProposal
+        return workoutScroll
             .safeAreaInset(edge: .top, spacing: 0) {
-                agentProposalBanner
-                if let recordID, let row = store.inbox.items.first(where: { $0.waiting && store.inbox.details[$0.id]?.context?.workoutID == recordID }) {
-                    NavigationLink { CollaborationDetail(item: row) } label: {
-                        Label(row.state + " · " + row.title, systemImage: "bubble.left").lineLimit(1).padding(10)
-                    }.disabled(!unchanged).foregroundStyle(BojiStyle.signal)
+                agentProposalBanner(proposal)
+                if let recordID {
+                    WorkoutHelpStatus(workoutID: recordID, canOpen: unchanged, live: sessionHasStarted)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                restTray
+                // Keep controls reachable if the user collapses the set or edits a different record.
+                if inlineRestOwner == nil, restTrayExpanded || (rest?.counting == true && expandedSetID == nil) {
+                    restControls?.padding(.horizontal, 12).padding(.bottom, 6)
+                }
             }
             .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.74), value: rest != nil)
-            .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.78), value: pendingAgentProposal != nil)
+            .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.78), value: proposal != nil)
             .navigationTitle("训练").navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(true).scrollDismissesKeyboard(.interactively)
             .interactiveDismissDisabled(true)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarLeading) {
                     Button { saveAndClose() } label: { Label("返回", systemImage: "chevron.left") }
                         .accessibilityLabel(recordID == nil && !hasActualInput ? "返回" : "保存并返回").accessibilityIdentifier("saveWorkout")
+                    if sessionHasStarted {
+                        Button { askDuringWorkout() } label: {
+                            Image(systemName: "questionmark.bubble").frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel("训练求助")
+                        .accessibilityIdentifier("askDuringWorkout")
+                    }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     finishButton
@@ -184,7 +248,7 @@ struct WorkoutEditor: View {
                         .accessibilityLabel("更多训练选项").accessibilityIdentifier("workoutOptions")
                 }
                 ToolbarItem(placement: .principal) {
-                    if let rest { RestChip(period: rest) { setRestTrayExpanded(true) } }
+                    if let rest { RestChip(period: rest) { setRestTrayExpanded(true); restReveal &+= 1 } }
                     else { Text("训练").font(.headline).foregroundStyle(BojiStyle.chalk) }
                 }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成输入") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
@@ -259,7 +323,7 @@ struct WorkoutEditor: View {
                     .interactiveDismissDisabled(false)
             }
             .alert("未能保存", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-                if pendingAgentProposal != nil {
+                if proposal != nil {
                     Button("同意 Agent 修改并同步") {
                         error = nil
                         resolveAgentProposal(accept: true)
@@ -318,6 +382,7 @@ struct WorkoutEditor: View {
                     }
                     try await Task.sleep(until: start.advanced(by: celebration.duration), clock: .continuous)
                     self.celebration = nil
+                    prepareReplyGuide()
                 } catch { }
             }
             .task(id: rest) {
@@ -348,10 +413,12 @@ struct WorkoutEditor: View {
             .sensoryFeedback(.impact(weight: .medium), trigger: restEnded) { _, _ in !reduceMotion }
     }
     private var observedWorkout: some View {
-        workoutWithFeedback
-            .task(id: liveActivityState) { await WorkoutLiveActivity.sync(title: workout.title, state: liveActivityState, recordID: recordID) }
-            .task(id: watchContext) {
-                if let context = watchContext {
+        let activity = liveActivityState
+        let watchUpdate = watchContext
+        return workoutWithFeedback
+            .task(id: activity) { await WorkoutLiveActivity.sync(title: workout.title, state: activity, recordID: recordID) }
+            .task(id: watchUpdate) {
+                if let context = watchUpdate {
                     if watch.context?.recordID == context.recordID { await watch.updateContext(context) }
                     else { await watch.start(context) }
                 }
@@ -375,20 +442,23 @@ struct WorkoutEditor: View {
                 advanceTask?.cancel()
                 if store.workoutCommandHandler?.id == recordID { store.workoutCommandHandler = nil }
                 if store.workoutInactivityHandler?.id == recordID { store.workoutInactivityHandler = nil }
-                let closingID = recordID
-                if let closingID, !isPaused { Task { await WorkoutLiveActivity.end(recordID: closingID) } }
+                // A pushed screen or back navigation does not end a running workout.
+                // Finish, discard, restart and inactivity close their own live activities.
             }
             .onChange(of: rest) { _, value in
                 guard let recordID else { return }
                 do { try WorkoutCommandJournal.shared.setRest(value?.receipt(recordID: recordID), recordID: recordID) }
                 catch { self.error = "训练记录已保留，休息状态未能保存：" + error.localizedDescription }
             }
-            .onChange(of: rest?.id) { _, _ in restTrayExpanded = false }
+            .onChange(of: rest?.id) { _, _ in
+                restTrayExpanded = false
+                guideTarget = nil
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 if restTrayExpanded { setRestTrayExpanded(false, feedback: false) }
             }
             .onChange(of: workout.exercises) { _, exercises in
-                guard let originalExercises else { return }
+                guard let originalExercises = persistedWorkout?.exercises else { return }
                 if exercises != originalExercises { touchWorkout() }
             }
             .onChange(of: hasUnsavedPlanDraft) { _, dirty in
@@ -405,7 +475,14 @@ struct WorkoutEditor: View {
                 if phase == .active {
                     syncWithLatestRecordIfClean()
                     store.processWorkoutCommands(); finishIfInactive(at: Date()); applyPendingRestChange(); applyPendingFinishRequest()
-                    Task { await refreshHeartSummary() }
+                    Task {
+                        let current = WorkoutLiveActivity.current
+                        if let state = liveActivityState, let recordID,
+                           current == nil || current?.attributes.recordID == recordID {
+                            await WorkoutLiveActivity.sync(title: workout.title, state: state, recordID: recordID)
+                        }
+                        await refreshHeartSummary()
+                    }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .bojiRestChanged)) { _ in applyPendingRestChange() }
@@ -419,7 +496,8 @@ struct WorkoutEditor: View {
             }
     }
     private var workoutScroll: some View {
-        ScrollView {
+        let owner = inlineRestOwner
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .lastTextBaseline, spacing: 8) {
@@ -481,7 +559,8 @@ struct WorkoutEditor: View {
                 ForEach($workout.exercises) { $exercise in
                     let exerciseIndex = workout.exercises.firstIndex(where: { $0.id == exercise.id }) ?? 0
                     ExerciseTrainingCard(exercise: $exercise, expandedSetID: expansion(for: exercise.id),
-                        activeSet: activeSet, manualEditSetIDs: manualEditSetIDs, allowsTiming: !workout.sessionIsClosed,
+                        activeSet: activeSet, manualEditSetIDs: manualEditSetIDs,
+                        restControls: owner == exercise.id ? restControls : nil, allowsTiming: !workout.sessionIsClosed,
                         canMoveUp: exerciseIndex > 0, canMoveDown: exerciseIndex < workout.exercises.count - 1,
                         onMoveUp: { moveExercise(id: exercise.id, offset: -1) },
                         onMoveDown: { moveExercise(id: exercise.id, offset: 1) },
@@ -491,29 +570,17 @@ struct WorkoutEditor: View {
                             replacement = workout.exercises.first { $0.id == exercise.id } ?? exercise
                         }, onRemove: { deleteExercise(exercise.id) },
                         onAddSet: { addSet(exerciseID: exercise.id) }, onRemoveLastSet: { removeLastSet(exerciseID: exercise.id) },
-                        onDeleteSet: { removeSet(exerciseID: exercise.id, setID: $0) },
+                        onDeleteSet: { [id = exercise.id] key in removeSet(exerciseID: id, setID: key) },
+                        onAskSet: sessionHasStarted ? { [id = exercise.id] key in
+                            askDuringWorkout(exerciseID: id, setID: key)
+                        } : nil,
+                        guideSetID: guideTarget?.context.exerciseID == exercise.id ? guideTarget?.context.setID : nil,
                         onCompleted: { completed(exerciseID: exercise.id, before: $0) },
                         onStartSet: { startSet(setID: $0) },
                         onStopSet: { stopActiveSet() },
                         onInteraction: { touchWorkout() },
                         onConfirmEdit: { confirmEdit(setID: $0) })
-                        .opacity(draggingExerciseID == exercise.id ? 0.55 : 1)
                         .id(exercise.id)
-                        .onDrag {
-                            if exerciseOrderBeforeDrag == nil {
-                                exerciseOrderBeforeDrag = workout.exercises.map(\.id)
-                            }
-                            draggingExerciseID = exercise.id
-                            if !reduceMotion { BojiHaptics.pop() }
-                            return NSItemProvider(object: exercise.id as NSString)
-                        }
-                        .onDrop(of: [UTType.text], delegate: ExerciseReorderDropDelegate(
-                            targetID: exercise.id,
-                            draggingID: $draggingExerciseID,
-                            reduceMotion: reduceMotion,
-                            onMove: { fromID, toID in reorderExerciseInMemory(fromID: fromID, toID: toID) },
-                            onFinish: { commitExerciseReorder() }
-                        ))
                         .onAppear { laidOutExerciseIDs.insert(exercise.id) }
                         .onDisappear { laidOutExerciseIDs.remove(exercise.id) }
                 }
@@ -559,8 +626,8 @@ struct WorkoutEditor: View {
         }
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { proxy.scrollTo(anchor, anchor: .center) }
     }
-    @ViewBuilder private var agentProposalBanner: some View {
-        if let proposal = pendingAgentProposal {
+    @ViewBuilder private func agentProposalBanner(_ proposal: PendingProposalPresentation?) -> some View {
+        if let proposal {
             AgentChangeProposalCard(
                 actorName: proposal.actorName,
                 lines: proposal.lines,
@@ -573,15 +640,20 @@ struct WorkoutEditor: View {
             .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
         }
     }
-    @ViewBuilder private var restTray: some View {
-        if let rest {
-            RestTrayView(period: rest, expanded: restTrayExpanded, onExpanded: { setRestTrayExpanded($0) },
-                heartRate: { watch.report?.state == "collecting" ? watch.rate(for: recordID, now: $0) : nil },
-                onAdd: { adjustRest(by: 30) }, onSubtract: { adjustRest(by: -30) }, onSkip: skipRest,
-                onPreset: useRestPreset)
-                .padding(.horizontal, 12).padding(.bottom, 6)
-                .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
-        }
+    private var inlineRestOwner: String? {
+        guard let rest, rest.counting || restTrayExpanded,
+              let id = expandedSetID, let owner = expandedOwnerID,
+              let exercise = workout.exercises.first(where: { $0.id == owner }),
+              let set = exercise.sets.first(where: { $0.id == id }),
+              !set.completed, set.skipped != true else { return nil }
+        return owner
+    }
+    private var restControls: RestTrayView? {
+        guard let rest else { return nil }
+        return RestTrayView(period: rest, expanded: restTrayExpanded, onExpanded: { setRestTrayExpanded($0) },
+            heartRate: { watch.report?.state == "collecting" ? watch.rate(for: recordID, now: $0) : nil },
+            onAdd: { adjustRest(by: 30) }, onSubtract: { adjustRest(by: -30) }, onSkip: skipRest,
+            onPreset: useRestPreset)
     }
     /// 灵动岛与锁屏显示的内容；未开始、已结束或还没有组时不显示。
     private var liveActivityState: WorkoutLiveActivity.State? {
@@ -596,11 +668,12 @@ struct WorkoutEditor: View {
         if let focus, let current {
             detail = liveActivitySetDetail(exercise: current, setIndex: focus.set)
         }
+        let timing = sessionTiming
         return .init(exercise: current?.name ?? workout.title, detail: detail, completedSets: workout.completedSets, totalSets: workout.totalSets,
                      startedAt: sessionStart, restEndsAt: rest?.counting == true ? rest?.endsAt : nil, restTotal: rest?.counting == true ? rest?.total ?? 0 : 0, nextSetNumber: focus.map { $0.set + 1 },
                      nextExerciseID: current?.id, nextSetID: focus.map { workout.exercises[$0.exercise].sets[$0.set].id },
                      completionEpoch: workout.startedAt ?? "", restID: rest?.id, restBetweenExercises: rest?.betweenExercises,
-                     lastInteractionAt: sessionTiming?.lastInteractionAt, inactivityDeadline: inactivityDeadline,
+                     lastInteractionAt: timing?.lastInteractionAt, inactivityDeadline: sessionHasStarted && !isPaused ? timing?.inactivityDeadline : nil,
                      heartRate: watch.context?.recordID == recordID ? watch.activityHeartRate : nil,
                      heartRateAt: watch.context?.recordID == recordID ? watch.activityHeartRateAt : nil,
                      pausedElapsed: matchingPause?.pausedAt.map { elapsedWorkout(from: sessionStart, at: $0) })
@@ -698,8 +771,9 @@ struct WorkoutEditor: View {
     }
     private var hasRemoteUpdate: Bool {
         guard let recordID, let latest = store.record(recordID), !latest.archived, let original else { return false }
-        return latest.payload != original &&
-            (try? JSONDecoder().decode(JSONValue.self, from: latest.payload)) != (try? JSONDecoder().decode(JSONValue.self, from: original))
+        guard latest.payload != original else { return false }
+        // Preserve unknown fields when checking a remote edit, even if the typed workout matches.
+        return latest.decoded(JSONValue.self) != (try? JSONDecoder().decode(JSONValue.self, from: original))
     }
     private struct PendingProposalPresentation {
         var serverProposal: WorkoutProposal?
@@ -713,8 +787,7 @@ struct WorkoutEditor: View {
         guard let recordID, let latest = store.record(recordID), !latest.archived else { return nil }
         if let proposal = store.workoutProposals.first(where: { $0.recordID == recordID && $0.status == "pending" }),
            let remote = proposal.decodedWorkout {
-            let diff = summarizeAgentWorkoutDiff(local: workout, remote: remote)
-            let summaryLines = [proposal.summary] + diff.filter { $0 != proposal.summary }
+            let summaryLines = [unchanged ? proposal.headline(in: store) : "保存本组后核对调整"]
             return PendingProposalPresentation(
                 serverProposal: proposal,
                 actorName: proposal.actorName,
@@ -765,7 +838,7 @@ struct WorkoutEditor: View {
                         syncWithLatestRecordIfClean(force: true)
                     } else {
                         original = store.record(recordID)?.payload
-                        originalExercises = store.record(recordID)?.decoded(Workout.self)?.exercises
+                        persistedWorkout = store.record(recordID)?.decoded(Workout.self)
                     }
                 }
                 error = nil
@@ -793,39 +866,19 @@ struct WorkoutEditor: View {
             self.error = error.localizedDescription
         }
     }
-    private func reorderExerciseInMemory(fromID: String, toID: String) {
-        guard fromID != toID,
-              let from = workout.exercises.firstIndex(where: { $0.id == fromID }),
-              let to = workout.exercises.firstIndex(where: { $0.id == toID }) else { return }
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
-            workout.exercises.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
-        }
-        if !reduceMotion { BojiHaptics.tick() }
-    }
-    private func commitExerciseReorder() {
-        let beforeOrder = exerciseOrderBeforeDrag
-        exerciseOrderBeforeDrag = nil
-        draggingExerciseID = nil
-        guard let beforeOrder, beforeOrder != workout.exercises.map(\.id) else { return }
-        do {
-            try persist()
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
     /// 当本地没有未保存的业务修改（忽略 `lastInteractionAt` 心跳差异）时，自动采用服务端/Agent 同步来的最新记录，
     /// 避免后续操作陷入「这条资料刚刚有了新修改」的死循环。`force == true` 时用于弹窗内用户主动点「加载最新内容」。
     private func syncWithLatestRecordIfClean(force: Bool = false) {
         guard let recordID, let latest = store.record(recordID), !latest.archived else { return }
         let data = latest.payload
         guard force || data != original else { return }
-        guard force || workout.matchesPersistedContent(original) else { return }
-        guard let updated = try? JSONDecoder().decode(Workout.self, from: data) else { return }
+        guard force || unchanged else { return }
+        guard let updated = latest.decoded(Workout.self) else { return }
         let localInteraction = workout.lastInteractionAt
         workout = updated
         if !force, let localInteraction { workout.recordInteraction(at: dateFromISO(localInteraction)) }
         original = data
-        originalExercises = updated.exercises
+        persistedWorkout = updated
         if let id = expandedSetID, !workout.exercises.flatMap(\.sets).contains(where: { $0.id == id }) {
             expandedSetID = workout.exercises.flatMap(\.sets).first { !$0.completed && $0.skipped != true }?.id
         }
@@ -857,6 +910,7 @@ struct WorkoutEditor: View {
         if !reduceMotion { BojiHaptics.tick() }
     }
     private func startSet(setID: String) {
+        guard rest?.counting != true else { return }
         if isPaused && !setWorkoutPaused(false) { return }
         touchWorkout()
         if rest != nil || restOver != nil {
@@ -894,6 +948,7 @@ struct WorkoutEditor: View {
         if counting && rest?.reached == true { announceRestEnd() }
     }
     private func announceRestEnd() {
+        restTrayExpanded = false
         restEnded += 1
         let focus = focusSet()
         restOver = RestOverEvent(exercise: focus.map { workout.exercises[$0.exercise].name } ?? "", number: focus.map { $0.set + 1 })
@@ -909,6 +964,7 @@ struct WorkoutEditor: View {
                 do {
                     let result = try store.applyWorkoutCommand(command, workout: workout, original: original)
                     workout = result.workout; original = store.record(recordID)?.payload
+                    persistedWorkout = store.record(recordID)?.decoded(Workout.self)
                     rest = result.rest.map(RestPeriod.init(receipt:)); error = nil
                     if activeSet?.setID == command.target.setID { activeSet = nil }
                     if let ei = workout.exercises.firstIndex(where: { $0.id == command.target.exerciseID }),
@@ -965,7 +1021,7 @@ struct WorkoutEditor: View {
         guard recordID != nil || closingSessionIDs != nil else { return }
         do { try persist() } catch { workout = before; self.error = error.localizedDescription }
     }
-    /// 右滑删除某一组（卡片已先确认）。动作只剩这一组时，连同动作一起移除。
+    /// 长按菜单删除某一组（卡片已先确认）。动作只剩这一组时，连同动作一起移除。
     func removeSet(exerciseID: String, setID: String) {
         syncWithLatestRecordIfClean()
         guard let ei = workout.exercises.firstIndex(where: { $0.id == exerciseID }),
@@ -1040,6 +1096,15 @@ struct WorkoutEditor: View {
             }
         } catch { workout = rollback; self.error = error.localizedDescription }
     }
+    // Resolve the completed row after automatic advance and the celebration have settled.
+    private func prepareReplyGuide() {
+        guard !replyGuideSeen, scenePhase == .active, helpRequest == nil,
+              let recordID, let epoch = workout.startedAt, let rest, rest.counting, !rest.betweenExercises,
+              let owner = workout.exercises.first(where: { $0.sets.contains { $0.id == rest.setID && $0.completed } })
+        else { return }
+        guideTarget = WorkoutHelpRequest(workoutID: recordID, workout: workout, epoch: epoch,
+            exerciseID: owner.id, setID: rest.setID, quoted: true)
+    }
     private func celebrateSet(exerciseIndex: Int, setIndex: Int) {
         let exercise = workout.exercises[exerciseIndex]
         let set = exercise.sets[setIndex]
@@ -1050,7 +1115,7 @@ struct WorkoutEditor: View {
             workout.exercises.first { $0.sets.contains { $0.id == nextID } }?.name
         } : nil
         let previous = exercise.sets[..<setIndex].last(where: TrainingAnalytics.counted)
-        let reference = suggestedTargets(previous: previous, targets: exercise.targets, kind: exercise.kind, load: exercise.loadMode)
+        let reference = suggestedTargets(previous: previous, targets: exercise.targets, kind: exercise.kind, load: exercise.loadMode, preferTargetWeight: set.useTargetValues == true)
         let metReference = if let reference { matchesReference(set, reference: reference, assisted: exercise.loadMode == "assisted") } else { false }
         let event = SetCelebrationEvent(kind: kind, name: exercise.name, number: setIndex + 1, workoutCompleted: workout.completedSets,
                                        workoutTotal: workout.totalSets, exerciseCompleted: done.count, exerciseTotal: active.count,
@@ -1102,6 +1167,27 @@ struct WorkoutEditor: View {
         } catch { workout = before; self.error = error.localizedDescription }
     }
     private func togglePause() { _ = setWorkoutPaused(!isPaused) }
+
+    private func askDuringWorkout(exerciseID: String? = nil, setID: String? = nil) {
+        guideTarget = nil
+        syncWithLatestRecordIfClean()
+        guard sessionHasStarted, let recordID, let epoch = workout.startedAt else { return }
+        do {
+            if !unchanged { try persist(touching: false) }
+            if let exerciseID, let setID {
+                guard workout.exercises.first(where: { $0.id == exerciseID })?.sets.contains(where: { $0.id == setID }) == true
+                else { error = "这组训练已变化，请重新选择。"; return }
+                replyGuideSeen = true
+                helpRequest = WorkoutHelpRequest(workoutID: recordID, workout: workout, epoch: epoch,
+                    exerciseID: exerciseID, setID: setID, quoted: true, restUntil: rest?.endsAt)
+                return
+            }
+            let focus = focusSet()
+            helpRequest = WorkoutHelpRequest(workoutID: recordID, workout: workout, epoch: epoch,
+                exerciseID: focus.map { workout.exercises[$0.exercise].id } ?? expandedOwnerID,
+                setID: focus.map { workout.exercises[$0.exercise].sets[$0.set].id } ?? expandedSetID)
+        } catch { self.error = error.localizedDescription }
+    }
 
     @discardableResult
     private func setWorkoutPaused(_ paused: Bool) -> Bool {
@@ -1235,17 +1321,16 @@ struct WorkoutEditor: View {
                     .padding(.top, 2)
                     .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
             }
-        }.bojiFocusGlassCard(
+        }.bojiCard(
             radius: 16,
             inset: 12,
-            dark: true,
-            tint: isPaused ? BojiStyle.warn.opacity(0.20) : BojiStyle.plate.opacity(0.68)
+            surface: isPaused ? .overtime : .plate
         )
     }
 
     private func sessionReadings(started: Date, color: Color) -> some View {
         HStack(alignment: .lastTextBaseline, spacing: 8) {
-            sessionClockView(started: started)
+            WorkoutElapsedText(started: started, pause: matchingPause, timing: sessionTiming)
             HStack(spacing: 4) {
                 Circle().fill(color).frame(width: 6, height: 6)
                 Text(isPaused ? "已暂停" : "训练中").font(.caption.weight(.semibold)).foregroundStyle(color)
@@ -1264,19 +1349,6 @@ struct WorkoutEditor: View {
     private var sessionControls: some View {
         sessionButton(isPaused ? "继续" : "暂停", icon: isPaused ? "play.fill" : "pause.fill",
                       id: "toggleWorkoutPause", emphasized: isPaused, action: togglePause)
-    }
-
-    @ViewBuilder private func sessionClockView(started: Date) -> some View {
-        if let pausedAt = matchingPause?.pausedAt {
-            Text(sessionClock(elapsedWorkout(from: started, at: pausedAt))).font(.numeral(26)).foregroundStyle(BojiStyle.warn)
-                .accessibilityIdentifier("workoutElapsed")
-        } else {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let timedEnd = sessionTiming.map { context.date >= $0.inactivityDeadline ? $0.lastInteractionAt : context.date } ?? context.date
-                Text(sessionClock(elapsedWorkout(from: started, at: timedEnd))).font(.numeral(26)).foregroundStyle(BojiStyle.chalk)
-                    .contentTransition(reduceMotion ? .identity : .numericText()).accessibilityIdentifier("workoutElapsed")
-            }
-        }
     }
 
     private var sessionHint: some View {
@@ -1314,7 +1386,7 @@ struct WorkoutEditor: View {
             Text(workout.sessionIsClosed ? "保存" : highlighted ? "完成" : "结束")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(highlighted ? BojiStyle.iron : BojiStyle.chalk)
                 .padding(.horizontal, 13).padding(.vertical, 7)
-                .bojiLiquidGlass(highlighted ? .signalTint(interactive: true) : .obsidian(interactive: true), in: Capsule())
+                .bojiSurface(highlighted ? .signal : .plate, in: Capsule())
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(BojiPressStyle())
             .disabled(finishing || (workout.totalSets == 0 && !workout.sessionIsClosed))
@@ -1342,7 +1414,7 @@ struct WorkoutEditor: View {
         }
         else { id = try store.save(workout, id: recordID) }
         if recordID == nil { UserDefaults.standard.set(id, forKey: "bojiLastOpenedWorkout") }
-        recordID = id; original = store.record(id)?.payload; originalExercises = workout.exercises; error = nil
+        recordID = id; original = store.record(id)?.payload; persistedWorkout = store.record(id)?.decoded(Workout.self); error = nil
         return id
     }
     private var hasActualInput: Bool {
@@ -1353,7 +1425,7 @@ struct WorkoutEditor: View {
         return workout != initialPlanDraft
     }
     private var unchanged: Bool {
-        workout.matchesPersistedContent(original)
+        workout.matchesPersistedContent(persistedWorkout)
     }
     func saveAndClose() {
         if (recordID == nil && !hasActualInput && workout.startedAt == nil && !hasUnsavedPlanDraft) || unchanged { writeToHealth(); dismiss(); return }
@@ -1407,8 +1479,8 @@ private struct WorkoutSessionButton: View {
                 .foregroundStyle(emphasized ? BojiStyle.iron : warning ? BojiStyle.warn : BojiStyle.chalk)
                 .padding(.horizontal, 12)
                 .frame(maxWidth: expanded ? .infinity : nil, minHeight: 34)
-                .bojiLiquidGlass(
-                    emphasized ? .signalTint(interactive: true) : .obsidian(tint: warning ? BojiStyle.warn.opacity(0.18) : BojiStyle.iron.opacity(0.74), interactive: true),
+                .bojiSurface(
+                    emphasized ? .signal : (warning ? .overtime : .iron),
                     in: Capsule()
                 )
                 .contentShape(Capsule())
@@ -1472,31 +1544,9 @@ private struct AgentChangeProposalCard: View {
             }
         }
         .padding(12)
-        .bojiLiquidGlass(.obsidian(tint: BojiStyle.plate.opacity(0.78), interactive: false), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .bojiSurface(.plate, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(BojiStyle.signal.opacity(0.65), lineWidth: 1.4) }
         .accessibilityElement(children: .contain).accessibilityIdentifier("agentChangeProposalCard")
-    }
-}
-
-private struct ExerciseReorderDropDelegate: DropDelegate {
-    let targetID: String
-    @Binding var draggingID: String?
-    let reduceMotion: Bool
-    let onMove: (String, String) -> Void
-    let onFinish: () -> Void
-
-    func dropEntered(info: DropInfo) {
-        guard let draggingID, draggingID != targetID else { return }
-        onMove(draggingID, targetID)
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        onFinish()
-        return true
     }
 }
 
@@ -1505,6 +1555,7 @@ struct ExerciseTrainingCard: View {
     @Binding var expandedSetID: String?
     var activeSet: ActiveSetRun? = nil
     var manualEditSetIDs: Set<String> = []
+    var restControls: RestTrayView? = nil
     var allowsTiming = true
     var canMoveUp = false
     var canMoveDown = false
@@ -1516,6 +1567,8 @@ struct ExerciseTrainingCard: View {
     var onAddSet: () -> Void
     var onRemoveLastSet: () -> Void
     var onDeleteSet: (String) -> Void = { _ in }
+    var onAskSet: ((String) -> Void)?
+    var guideSetID: String?
     var onCompleted: (TrainingSet) -> Void
     var onStartSet: (String) -> Void = { _ in }
     var onStopSet: () -> Void = {}
@@ -1585,7 +1638,7 @@ struct ExerciseTrainingCard: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(BojiStyle.chalk.opacity(0.85))
                             .frame(width: 34, height: 34)
-                            .bojiLiquidGlass(.obsidian(interactive: true), in: Circle())
+                            .bojiSurface(.plate, in: Circle())
                     }
                     .buttonStyle(BojiPressStyle())
                     .accessibilityLabel("更换动作")
@@ -1613,15 +1666,6 @@ struct ExerciseTrainingCard: View {
                                      radius: 12,
                                      motion: .spring(response: 0.48, dampingFraction: 0.76))
                 }
-                .contextMenu {
-                    Button("更换动作", systemImage: "arrow.left.arrow.right", action: onReplace).disabled(!canReplace)
-                    Button("编辑动作与目标", systemImage: "slider.horizontal.3") { showEditExercise = true }
-                    Button("再加一组", systemImage: "plus", action: onAddSet).disabled(exercise.sets.count >= 50)
-                    Button("减少一组", systemImage: "minus", role: .destructive) {
-                        if exercise.sets.last?.hasActualValues == true { showRemoveConfirmation = true } else { onRemoveLastSet() }
-                    }.disabled(exercise.sets.count <= 1)
-                    Button("删除整个动作", systemImage: "trash", role: .destructive) { confirmDeleteExercise = true }
-                }
             if showDemo { ExerciseDemonstration(exercise: exercise).transition(.opacity) }
             if let note = exercise.replacementNote { Text(note).font(.caption2).foregroundStyle(BojiStyle.ash) }
             VStack(spacing: 5) {
@@ -1631,12 +1675,14 @@ struct ExerciseTrainingCard: View {
                                     previous: exercise.sets[..<index].last { $0.completed && $0.skipped != true },
                                     expandedSetID: $expandedSetID,
                                     activeStartedAt: activeSet?.setID == set.id ? activeSet?.startedAt : nil,
-                                    manualEdit: manualEditSetIDs.contains(set.id), allowsTiming: allowsTiming,
+                                    manualEdit: manualEditSetIDs.contains(set.id), restControls: expandedSetID == set.id ? restControls : nil, allowsTiming: allowsTiming,
                                     onQuickEdit: { onQuickEdit(set.id) },
                                     onCompleted: onCompleted, onConfirmEdit: onConfirmEdit,
                                     onStartSet: { onStartSet(set.id) }, onStopSet: onStopSet,
                                     onInteraction: onInteraction,
-                                    onlySet: exercise.sets.count == 1, onDelete: { onDeleteSet(set.id) }).id(trainingSetAnchor(exerciseID: exercise.id, setID: set.id))
+                                    onlySet: exercise.sets.count == 1,
+                                    onDelete: { [key = set.id] in onDeleteSet(key) },
+                                    onAsk: onAskSet, guideRow: guideSetID == set.id).id(trainingSetAnchor(exerciseID: exercise.id, setID: set.id))
                 }
             }
             Button {
@@ -1679,7 +1725,7 @@ private struct ExerciseQuickEditSheet: View {
                         VStack(spacing: 12) {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text("目标重量 (kg)").font(BojiType.caption).foregroundStyle(BojiStyle.graphite)
+                                    Text("目标重量 (\(BojiMass.current.rawValue))").font(BojiType.caption).foregroundStyle(BojiStyle.graphite)
                                     TextField("例如 60", text: $targetWeight)
                                         .keyboardType(.decimalPad)
                                         .bojiInputField()
@@ -1714,7 +1760,9 @@ private struct ExerciseQuickEditSheet: View {
                     Button("保存") {
                         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !trimmed.isEmpty { exercise.name = trimmed }
-                        let w = Double(targetWeight.replacingOccurrences(of: ",", with: "."))
+                        let original = exercise.targets?.weightKg
+                        let w = targetWeight == original?.massNumber ? original :
+                            Double(targetWeight.replacingOccurrences(of: ",", with: ".")).map(BojiMass.current.kilograms)
                         let r = Int(targetReps)
                         let s = Double(targetSeconds.replacingOccurrences(of: ",", with: "."))
                         if w != nil || r != nil || s != nil || exercise.targets?.distanceKm != nil {
@@ -1728,7 +1776,7 @@ private struct ExerciseQuickEditSheet: View {
             }
             .onAppear {
                 name = exercise.name
-                targetWeight = exercise.targets?.weightKg?.short ?? ""
+                targetWeight = exercise.targets?.weightKg?.massNumber ?? ""
                 targetReps = exercise.targets?.reps.map(String.init) ?? ""
                 targetSeconds = exercise.targets?.durationSeconds?.short ?? ""
             }
@@ -1737,44 +1785,6 @@ private struct ExerciseQuickEditSheet: View {
     }
 }
 
-/// 训练页的左滑删除（遵循 iOS 原生左滑直觉）：只认明显向左的横向拖动，松手后确认删除该组。
-@MainActor
-enum SwipeDelete {
-    static let threshold: CGFloat = 84
-    /// 只认明显向左的横向拖动，不影响上下滚动与力竭表盘的水平滑动。
-    static func gesture(dragX: Binding<CGFloat>, reduceMotion: Bool, onTrigger: @escaping () -> Void, onSwiped: @escaping () -> Void) -> some Gesture {
-        DragGesture(minimumDistance: 18, coordinateSpace: .global)
-            .onChanged { value in
-                guard value.translation.width < 0, abs(value.translation.width) > abs(value.translation.height) * 1.6 else { return }
-                dragX.wrappedValue = max(value.translation.width, -(threshold + 28))
-            }
-            .onEnded { value in
-                let offset = value.translation
-                let horizontal = offset.width < 0 && abs(offset.width) > abs(offset.height) * 1.6
-                if horizontal && abs(offset.width) > 4 { onSwiped() }
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { dragX.wrappedValue = 0 }
-                if horizontal && abs(offset.width) >= threshold {
-                    if !reduceMotion { BojiHaptics.pop() }
-                    onTrigger()
-                }
-            }
-    }
-}
-/// 左滑时右侧露出的删除底板：过了阈值变为警示红。
-struct SwipeDeleteBackdrop: View {
-    var label: String
-    var armed: Bool
-    var cornerRadius: CGFloat
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "trash")
-            Text(label).font(.subheadline.weight(.semibold))
-        }.foregroundStyle(armed ? BojiStyle.chalk : BojiStyle.ash)
-            .padding(.horizontal, 16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-            .background(armed ? BojiStyle.danger : BojiStyle.ironLine, in: RoundedRectangle(cornerRadius: cornerRadius))
-            .accessibilityHidden(true)
-    }
-}
 private struct TrainingSetCard: View {
     @Binding var set: TrainingSet
     var exerciseName: String, kind: String
@@ -1785,6 +1795,7 @@ private struct TrainingSetCard: View {
     @Binding var expandedSetID: String?
     var activeStartedAt: Date? = nil
     var manualEdit = false
+    var restControls: RestTrayView? = nil
     var allowsTiming = true
     var onQuickEdit: () -> Void = {}
     var onCompleted: (TrainingSet) -> Void
@@ -1797,17 +1808,19 @@ private struct TrainingSetCard: View {
     var onDelete: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var dragX: CGFloat = 0
+    var onAsk: ((String) -> Void)?
+    var guideRow = false
+    @GestureState private var dragX: CGFloat = 0
     @State private var confirmDelete = false
     @State private var swipedAt = Date.distantPast
     private var expanded: Bool { expandedSetID == set.id }
     private var isPerforming: Bool { activeStartedAt != nil && !set.completed && set.skipped != true }
     private var standby: Bool { allowsTiming && !manualEdit && !isPerforming && !set.completed && set.skipped != true }
     private var standbyControls: some View {
-        let reference = set.useTargetValues == false ? nil : suggestedTargets(previous: previous, targets: targets, kind: kind, load: load)
+        let reference = set.useTargetValues == false ? nil : suggestedTargets(previous: previous, targets: targets, kind: kind, load: load, preferTargetWeight: set.useTargetValues == true)
         let preview = reference.map { targetsSummary($0, kind: kind, load: load) } ?? ""
         let source = set.hasLoggedValues ? "已填写" : preview.isEmpty ? "自由记录" :
-            previous?.hasLoggedValues == true ? "沿用上一组" : targets != nil ? "目标预填" : "默认建议"
+            set.prefillSource(previous: previous, targets: targets)
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
         return VStack(spacing: 8) {
             layout {
@@ -1823,21 +1836,21 @@ private struct TrainingSetCard: View {
                         .frame(minWidth: 72, minHeight: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("quickEditSet\(number)")
             }
-            Button(action: onStartSet) {
-                Label("开始第 \(number) 组", systemImage: "play.fill")
-                    .font(.subheadline.bold()).foregroundStyle(BojiStyle.iron)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(BojiStyle.signal, in: RoundedRectangle(cornerRadius: 14))
-                    .contentShape(Rectangle())
-            }.buttonStyle(BojiPressStyle()).accessibilityIdentifier("startSet\(number)")
+            if let restControls {
+                restControls.transition(reduceMotion ? .identity : .opacity)
+            } else {
+                Button(action: onStartSet) {
+                    Label("开始第 \(number) 组", systemImage: "play.fill")
+                        .font(.subheadline.bold()).foregroundStyle(BojiStyle.iron)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(BojiStyle.signal, in: RoundedRectangle(cornerRadius: 14))
+                        .contentShape(Rectangle())
+                }.buttonStyle(BojiPressStyle()).accessibilityIdentifier("startSet\(number)")
+            }
         }.padding(.bottom, 8)
     }
     var body: some View {
-        ZStack(alignment: .trailing) {
-            SwipeDeleteBackdrop(label: "删除这组", armed: abs(dragX) >= SwipeDelete.threshold, cornerRadius: BojiStyle.radiusControl + 2)
-                .opacity(dragX < -4 ? 1 : 0)
-            card.offset(x: dragX)
-        }
+        card
         .alert("删除第 \(number) 组？", isPresented: $confirmDelete) {
             Button("取消", role: .cancel) {}
             Button(onlySet ? "删除这组和整个动作" : "删除这一组", role: .destructive, action: onDelete).accessibilityIdentifier("confirmDeleteSet")
@@ -1848,12 +1861,24 @@ private struct TrainingSetCard: View {
     }
     private func requestDelete() { confirmDelete = true }
     private var swipe: some Gesture {
-        SwipeDelete.gesture(dragX: $dragX, reduceMotion: reduceMotion) {
-            swipedAt = Date(); DispatchQueue.main.async { requestDelete() }
-        } onSwiped: { swipedAt = Date() }
+        DragGesture(minimumDistance: 13, coordinateSpace: .global)
+            .updating($dragX) { value, delta, _ in
+                guard onAsk != nil else { return }
+                delta = SetReplyMotion.distance(value.translation)
+            }
+            .onEnded { value in
+                swipedAt = Date()
+                guard SetReplyMotion.distance(value.translation) >= SetReplyMotion.threshold,
+                      let onAsk else { return }
+                onAsk(set.id)
+            }
     }
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private var header: some View {
+        let key = set.id
+        return ZStack(alignment: .leading) {
+            if dragX > 0 {
+                SetReplyReveal()
+            }
             Button {
                 guard abs(dragX) <= 4, Date().timeIntervalSince(swipedAt) > 0.4 else { return }
                 onInteraction()
@@ -1876,16 +1901,45 @@ private struct TrainingSetCard: View {
                             }
                         }
                     } else {
-                        Text(set.skipped == true ? "已替换" : set.completed ? "已完成" : expanded ? (standby ? "待开始" : "正在记录") : "待完成")
+                        Text(set.skipped == true ? "已替换" : set.completed ? "已完成" : expanded ? (restControls?.period.counting == true ? "休息中" : standby ? "待开始" : "正在记录") : "待完成")
                             .font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.ash)
                     }
                     Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.ash)
                         .rotationEffect(.degrees(expanded ? 180 : 0))
                 }.frame(maxWidth: .infinity, minHeight: 38).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityIdentifier("setHeader_\(set.id)")
+            }.buttonStyle(.plain)
+                .background(expanded ? BojiStyle.iron : BojiStyle.plate, in: RoundedRectangle(cornerRadius: 9))
+                .offset(x: dragX)
+                .accessibilityIdentifier("setHeader_\(key)")
                 .accessibilityValue(expanded ? "展开" : "收起")
-                .accessibilityAction(named: "删除这一组") { requestDelete() }
+                .accessibilityHint(onAsk == nil ? "长按管理这一组" : "右滑问 AI，长按管理这一组")
+                .accessibilityActions {
+                    if let onAsk { Button("问 AI") { onAsk(key) } }
+                    Button("删除这一组") { requestDelete() }
+                }
                 .simultaneousGesture(swipe)
+                .contextMenu {
+                    if let onAsk {
+                        Button("问 AI", systemImage: "sparkles") { onAsk(key) }
+                            .accessibilityIdentifier("askSetFromMenu")
+                    }
+                    Button("删除这一组", systemImage: "trash", role: .destructive) { requestDelete() }
+                        .accessibilityIdentifier("deleteSetFromMenu")
+                }
+            if dragX >= SetReplyMotion.threshold {
+                Text("松开提问").font(.caption.bold()).foregroundStyle(BojiStyle.signal)
+                    .padding(.horizontal, 8).frame(maxHeight: .infinity)
+                    .background(expanded ? BojiStyle.iron : BojiStyle.plate)
+                    .frame(maxWidth: .infinity, alignment: .trailing).allowsHitTesting(false)
+            }
+        }
+        .clipped()
+        .anchorPreference(key: ReplyRowAnchor.self, value: .bounds) { guideRow ? $0 : nil }
+        .sensoryFeedback(.impact(weight: .light), trigger: dragX >= SetReplyMotion.threshold) { _, ready in ready }
+    }
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
             if expanded {
                 VStack(alignment: .leading, spacing: 0) { expandedBody }
                     .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
@@ -1893,8 +1947,8 @@ private struct TrainingSetCard: View {
         }.padding(.horizontal, 10).padding(.vertical, 4)
             .background {
                 if expanded {
-                    Color.clear.bojiLiquidGlass(
-                        .obsidian(tint: isPerforming ? BojiStyle.signal.opacity(0.16) : BojiStyle.iron.opacity(0.72), interactive: false),
+                    Color.clear.bojiSurface(
+                        isPerforming ? .activeSet : .iron,
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
                 } else {
@@ -1919,8 +1973,9 @@ private struct TrainingSetCard: View {
                 } else if standby {
                     standbyControls
                 } else {
+                    if let restControls { restControls.padding(.vertical, 6) }
                     TrainingSetRow(set: $set, kind: kind, load: load, number: number, targets: targets, previous: previous,
-                                   activeStartedAt: activeStartedAt, allowsTiming: allowsTiming, onCompleted: onCompleted,
+                                   activeStartedAt: activeStartedAt, allowsTiming: allowsTiming && restControls == nil, onCompleted: onCompleted,
                                    onConfirmEdit: { onConfirmEdit(set.id) },
                                    onStartSet: onStartSet,
                                    onStopSet: onStopSet)
@@ -1943,16 +1998,46 @@ private struct TrainingSetCard: View {
             .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.55), value: set.completed)
     }
     private var actualSummary: String {
-        var parts: [String] = []
-        if let weight = set.weightKg { parts.append((load == "assisted" ? "辅助 " : load == "bodyweight" ? "+" : "") + "\(weight.short) kg") }
-        else if load == "bodyweight" && set.reps != nil { parts.append("自重") }
-        if let reps = set.reps { parts.append("\(reps) 次") }
-        if let duration = set.durationSeconds { parts.append("\(duration.short) 秒") }
-        if let distance = set.distanceKm { parts.append("\(distance.short) km") }
-        if let exertion = set.exertion { parts.append("力竭 \(exertion.short)/10") }
-        return parts.isEmpty ? "实际数据待记录" : parts.joined(separator: " · ")
+        self.set.replySummary(load: load) ?? "实际数据待记录"
     }
 }
+/// The same fields keep their focus and gesture state across width changes. Measure each
+/// field once at its actual column width, without instantiating both candidate layouts.
+private struct TrainingNumberLayout: Layout {
+    let stack: Bool
+    private let gap: CGFloat = 8
+    private let cardWidth: CGFloat = 44 + 56 + 44 + 8
+
+    private func columns(_ width: CGFloat, count: Int) -> Bool {
+        !stack && count == 2 && width >= cardWidth * 2 + gap
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? (cardWidth * 2 + gap)
+        let sideBySide = columns(width, count: subviews.count)
+        let field = ProposedViewSize(width: sideBySide ? (width - gap) / 2 : width, height: nil)
+        var height: CGFloat = 0
+        for view in subviews {
+            let h = view.sizeThatFits(field).height
+            height = sideBySide ? max(height, h) : height + h
+        }
+        if !sideBySide && subviews.count > 1 { height += gap }
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sideBySide = columns(bounds.width, count: subviews.count)
+        let width = sideBySide ? (bounds.width - gap) / 2 : bounds.width
+        let height = !sideBySide && subviews.count == 2 ? max(0, (bounds.height - gap) / 2) : bounds.height
+        for (i, view) in subviews.enumerated() {
+            let x = bounds.minX + (sideBySide ? CGFloat(i) * (width + gap) : 0)
+            let y = bounds.minY + (sideBySide ? 0 : CGFloat(i) * (height + gap))
+            view.place(at: CGPoint(x: x, y: y), anchor: .topLeading,
+                       proposal: ProposedViewSize(width: width, height: height))
+        }
+    }
+}
+
 struct TrainingSetRow: View {
     @Binding var set: TrainingSet
     var kind: String
@@ -1971,9 +2056,8 @@ struct TrainingSetRow: View {
     /// 已完成组展开时的数值；之后改动了就显示「确认修改」。
     @State private var baseline: SetValues?
     private var edited: Bool { self.set.completed && baseline != nil && SetValues(self.set) != baseline }
-    private var carriedOver: Bool { previous?.hasLoggedValues ?? false }
-    private var suggestion: ExerciseTargets? { suggestedTargets(previous: previous, targets: targets, kind: kind, load: load) }
-    private var prefillLabel: String { carriedOver ? "沿用上一组" : targets != nil ? "目标预填" : "默认建议" }
+    private var suggestion: ExerciseTargets? { suggestedTargets(previous: previous, targets: targets, kind: kind, load: load, preferTargetWeight: set.useTargetValues == true) }
+    private var prefillLabel: String { self.set.prefillSource(previous: previous, targets: targets) }
     var displayedTargets: ExerciseTargets? { return set.useTargetValues == false || set.completed ? nil : suggestion }
     @State private var showNotes = false
     @State private var addingLoad = false
@@ -1982,19 +2066,15 @@ struct TrainingSetRow: View {
     private var showsLoad: Bool { addingLoad || set.weightKg != nil || targets?.weightKg != nil }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                if kind == "strength" && (load == "timed" || targets?.durationSeconds != nil || set.durationSeconds != nil) {
-                    secondsInput
-                    if showsLoad { weightInput }
-                } else if kind == "strength" && load == "bodyweight" {
-                    repsInput
-                    if showsLoad { weightInput }
-                } else if kind == "strength" {
-                    weightInput; repsInput
-                } else {
-                    minutesInput; distanceInput
-                }
+            TrainingNumberLayout(stack: typeSize.isAccessibilitySize) { numberInputs }
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.up.arrow.down")
+                    .foregroundStyle(BojiStyle.signal).accessibilityHidden(true)
+                Text("上下滑动数字微调，点按输入")
+                    .accessibilityIdentifier("setNumberHint\(number)")
             }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(BojiStyle.chalk.opacity(0.8))
             if kind == "strength" && optionalLoad && !showsLoad {
                 Button { addingLoad = true } label: {
                     Label("自重 · 加负重", systemImage: "plus").font(.caption2).frame(minHeight: 28)
@@ -2030,7 +2110,6 @@ struct TrainingSetRow: View {
                 }.buttonStyle(BojiPressStyle()).foregroundStyle(BojiStyle.signal).accessibilityIdentifier("completeSet\(number)")
             } else {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-                BojiGlassContainer(spacing: 12) {
                 layout {
                     if let startedAt = activeStartedAt {
                         Button { onStopSet() } label: {
@@ -2041,7 +2120,7 @@ struct TrainingSetRow: View {
                                         .font(.numeral(17, weight: .bold)).foregroundStyle(BojiStyle.signal)
                                 }
                                 .frame(minWidth: 96, minHeight: 44).padding(.horizontal, 12)
-                                .bojiLiquidGlass(.obsidian(tint: BojiStyle.signal.opacity(0.16), interactive: true), in: Capsule())
+                                .bojiSurface(.activeSet, in: Capsule())
                                 .contentShape(Capsule())
                             }
                         }.buttonStyle(BojiPressStyle())
@@ -2053,56 +2132,70 @@ struct TrainingSetRow: View {
                                 .lineLimit(1)
                                 .foregroundStyle(BojiStyle.chalk)
                                 .frame(minWidth: 84, minHeight: 44).padding(.horizontal, 12)
-                                .bojiLiquidGlass(.obsidian(interactive: true), in: Capsule())
+                                .bojiSurface(.plate, in: Capsule())
                                 .contentShape(Capsule())
                         }.buttonStyle(BojiPressStyle())
                             .accessibilityLabel("开始第 \(number) 组计时").accessibilityIdentifier("startSet\(number)")
                     }
-                    BojiDropletActionButton(
-                        title: "完成第 \(number) 组",
-                        icon: "checkmark",
-                        tone: .signal,
-                        height: 44
-                    ) { toggleCompleted() }
+                    Button(action: toggleCompleted) {
+                        Label("完成第 \(number) 组", systemImage: "checkmark")
+                            .font(.headline).foregroundStyle(BojiStyle.iron)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(BojiStyle.signal, in: Capsule())
+                            .contentShape(Capsule())
+                    }.buttonStyle(BojiPressStyle())
+                    .accessibilityLabel("完成第 \(number) 组")
                     .accessibilityIdentifier("completeSet\(number)")
-                }
                 }
             }
         }.padding(.top, 4).padding(.bottom, 6)
             .onAppear { baseline = set.completed ? SetValues(set) : nil }
             .onChange(of: set.completed) { _, done in baseline = done ? SetValues(set) : nil }
     }
+    @ViewBuilder private var numberInputs: some View {
+        if kind == "strength" && (load == "timed" || targets?.durationSeconds != nil || set.durationSeconds != nil) {
+            secondsInput
+            if showsLoad { weightInput }
+        } else if kind == "strength" && load == "bodyweight" {
+            repsInput
+            if showsLoad { weightInput }
+        } else if kind == "strength" {
+            weightInput; repsInput
+        } else {
+            minutesInput; distanceInput
+        }
+    }
     private var weightInput: some View {
-        SetNumberInput(title: load == "assisted" ? "辅助重量" : optionalLoad ? "附加重量" : "重量", identifier: "重量", suffix: "kg", text: Binding(get: { (set.weightKg ?? displayedTargets?.weightKg)?.short ?? "" }, set: { beginEditingNumbers(); set.weightKg = Double($0.replacingOccurrences(of: ",", with: ".")) }),
-                       prefilled: set.weightKg == nil, prefillLabel: prefillLabel, step: 2.5, size: 30) { delta in
+        SetNumberInput(title: load == "assisted" ? "辅助重量" : optionalLoad ? "附加重量" : "重量", identifier: "重量", suffix: BojiMass.current.rawValue, text: Binding(get: { (set.weightKg ?? displayedTargets?.weightKg)?.massNumber ?? "" }, set: { beginEditingNumbers(); set.weightKg = Double($0.replacingOccurrences(of: ",", with: ".")).map(BojiMass.current.kilograms) }),
+                       prefilled: set.weightKg == nil, prefillLabel: prefillLabel, step: BojiMass.current.step) { delta in
             let base = set.weightKg ?? (set.completed ? nil : suggestion?.weightKg) ?? 0
-            beginEditingNumbers(); set.weightKg = max(0, base + delta)
+            beginEditingNumbers(); set.weightKg = max(0, base + BojiMass.current.kilograms(delta))
         }
     }
     private var repsInput: some View {
         SetNumberInput(title: "次数", suffix: "次", text: Binding(get: { (set.reps ?? displayedTargets?.reps).map(String.init) ?? "" }, set: { beginEditingNumbers(); set.reps = Int($0) }),
-                       integer: true, prefilled: set.reps == nil, prefillLabel: prefillLabel, step: 1, size: 30) { delta in
+                       integer: true, prefilled: set.reps == nil, prefillLabel: prefillLabel, step: 1) { delta in
             let base = set.reps ?? (set.completed ? nil : suggestion?.reps) ?? 0
             beginEditingNumbers(); set.reps = max(0, base + Int(delta))
         }
     }
     private var secondsInput: some View {
         SetNumberInput(title: "时间", suffix: "秒", text: Binding(get: { (set.durationSeconds ?? displayedTargets?.durationSeconds)?.short ?? "" }, set: { beginEditingNumbers(); set.durationSeconds = Double($0.replacingOccurrences(of: ",", with: ".")) }),
-                       prefilled: set.durationSeconds == nil, prefillLabel: prefillLabel, step: 5, size: 30) { delta in
+                       prefilled: set.durationSeconds == nil, prefillLabel: prefillLabel, step: 5) { delta in
             let base = set.durationSeconds ?? (set.completed ? nil : suggestion?.durationSeconds) ?? 0
             beginEditingNumbers(); set.durationSeconds = max(0, base + delta)
         }
     }
     private var minutesInput: some View {
         SetNumberInput(title: "时间", suffix: "分", text: Binding(get: { (set.durationSeconds ?? displayedTargets?.durationSeconds).map { ($0 / 60).short } ?? "" }, set: { beginEditingNumbers(); set.durationSeconds = Double($0).map { $0 * 60 } }),
-                       prefilled: set.durationSeconds == nil, prefillLabel: prefillLabel, step: 1, size: 30) { delta in
+                       prefilled: set.durationSeconds == nil, prefillLabel: prefillLabel, step: 1) { delta in
             let base = set.durationSeconds ?? (set.completed ? nil : suggestion?.durationSeconds) ?? 0
             beginEditingNumbers(); set.durationSeconds = max(0, base + delta * 60)
         }
     }
     private var distanceInput: some View {
         SetNumberInput(title: "距离", suffix: "km", text: Binding(get: { (set.distanceKm ?? displayedTargets?.distanceKm)?.short ?? "" }, set: { beginEditingNumbers(); set.distanceKm = Double($0) }),
-                       prefilled: set.distanceKm == nil, prefillLabel: prefillLabel, step: 0.5, size: 30) { delta in
+                       prefilled: set.distanceKm == nil, prefillLabel: prefillLabel, step: 0.5) { delta in
             let base = set.distanceKm ?? (set.completed ? nil : suggestion?.distanceKm) ?? 0
             beginEditingNumbers(); set.distanceKm = max(0, base + delta)
         }
@@ -2338,23 +2431,24 @@ private struct SetNumberInput: View {
     var prefilled = false
     var prefillLabel = "目标预填"
     var step: Double
-    var size: CGFloat
     var onStep: (Double) -> Void
     @State private var draft = ""
     @State private var scrubbing = false
     @FocusState private var focused: Bool
     var body: some View {
         VStack(spacing: 3) {
-            Text(scrubbing ? "\(title) · 上下滑微调" : prefilled && !text.isEmpty ? "\(title) · \(prefillLabel)" : "\(title) (\(suffix))")
+            Text(scrubbing ? "\(title) · 每格 \(step.short) \(suffix)" : prefilled && !text.isEmpty ? "\(title) · \(prefillLabel)" : "\(title) (\(suffix))")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(scrubbing ? BojiStyle.signal : BojiStyle.ash)
                 .lineLimit(1)
-            HStack(spacing: 4) {
+            HStack(spacing: 0) {
                 stepButton(-step, systemImage: "minus", label: "减少")
-                TextField("–", text: $draft).keyboardType(integer ? .numberPad : .decimalPad).focused($focused)
-                    .font(.numeral(size)).multilineTextAlignment(.center)
+                VStack(spacing: 0) {
+                    TextField("–", text: $draft).keyboardType(integer ? .numberPad : .decimalPad).focused($focused)
+                    .font(.numeral(36)).multilineTextAlignment(.center)
                     .foregroundStyle(scrubbing ? BojiStyle.signal : prefilled ? BojiStyle.chalk.opacity(0.52) : BojiStyle.chalk)
-                    .frame(minWidth: 36, maxWidth: .infinity).minimumScaleFactor(0.55).accessibilityIdentifier(identifier ?? title)
+                    .frame(minWidth: 56, maxWidth: .infinity).minimumScaleFactor(0.55).accessibilityIdentifier(identifier ?? title)
+                    .accessibilityHint("上滑增加，下滑减少，每次 \(step.short) \(suffix)，也可点按输入")
                     .onAppear { draft = text }
                     .onChange(of: draft) { _, value in if focused { text = value } }
                     .onChange(of: text) { _, value in if !focused { draft = value } }
@@ -2363,7 +2457,14 @@ private struct SetNumberInput: View {
                         guard let field = notification.object as? UITextField else { return }
                         DispatchQueue.main.async { if focused { field.selectAll(nil) } }
                     }
-                    .gesture(
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 11, weight: .bold)).foregroundStyle(BojiStyle.signal)
+                        .accessibilityHidden(true)
+                }
+                .frame(minWidth: 56, maxWidth: .infinity, minHeight: 56)
+                .contentShape(Rectangle())
+                .onTapGesture { focused = true }
+                .gesture(
                         NumberVerticalScrubGesture(
                             onActiveChanged: { active in
                                 if active { focused = false }
@@ -2378,8 +2479,8 @@ private struct SetNumberInput: View {
                 stepButton(step, systemImage: "plus", label: "增加")
             }
         }
-        .padding(.horizontal, 6).padding(.vertical, 6)
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 4).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 88)
         .background(BojiStyle.plate, in: RoundedRectangle(cornerRadius: 11))
         .overlay { RoundedRectangle(cornerRadius: 11).stroke(scrubbing || focused ? BojiStyle.signal.opacity(0.75) : BojiStyle.ironLine, lineWidth: scrubbing ? CGFloat(1.5) : CGFloat(1)) }
         .overlay(alignment: .top) {
@@ -2403,15 +2504,15 @@ private struct SetNumberInput: View {
     private func stepButton(_ delta: Double, systemImage: String, label: String) -> some View {
         Button { focused = false; onStep(delta); draft = text } label: {
             Image(systemName: systemImage).font(.caption.weight(.bold)).foregroundStyle(BojiStyle.chalk)
-                .frame(width: 34, height: 34)
-                .bojiLiquidGlass(.obsidian(interactive: true), in: Circle())
+                .frame(width: 44, height: 44)
+                .bojiSurface(.iron, in: Circle()).contentShape(Rectangle())
         }.buttonStyle(BojiPressStyle(haptic: true, intensity: 0.78, strength: 1.25))
             .accessibilityLabel("\(title)\(label) \(step.short) \(suffix)").accessibilityIdentifier((identifier ?? title) + (delta < 0 ? "Minus" : "Plus"))
     }
 }
 
 /// 零延迟垂直方向锁定滑动微调：在数字区上下拖立即调参并弹出放大读数，轻点正常唤起键盘，横向滑动不受干扰。
-private struct NumberVerticalScrubGesture: UIGestureRecognizerRepresentable {
+struct NumberVerticalScrubGesture: UIGestureRecognizerRepresentable {
     var onActiveChanged: (Bool) -> Void
     var onStepDirection: (Int) -> Void
 
@@ -2439,10 +2540,8 @@ private struct NumberVerticalScrubGesture: UIGestureRecognizerRepresentable {
             let ticks = Int(delta / stepDistance)
             if ticks != 0 {
                 coordinator.anchorY -= CGFloat(ticks) * stepDistance
-                let direction = ticks > 0 ? 1 : -1
-                for _ in 0..<abs(ticks) {
-                    onStepDirection(direction)
-                }
+                // A fast drag can cross multiple ticks in a frame. Publish just one model mutation.
+                onStepDirection(ticks)
                 coordinator.selection.selectionChanged()
                 coordinator.selection.prepare()
             }
@@ -2506,8 +2605,8 @@ struct RestPeriod: Equatable {
 func restClock(_ seconds: TimeInterval) -> String {
     let value = Int(seconds.rounded(.up)); return "\(value / 60):" + String(format: "%02d", value % 60)
 }
-/// 与组列表分开呈现，休息时仍能浏览或编辑下一组。
-private struct RestTrayView: View {
+/// 倒计时只刷新休息控件，避免整张训练卡每秒布局。
+struct RestTrayView: View {
     let period: RestPeriod
     let expanded: Bool
     let onExpanded: (Bool) -> Void
@@ -2524,7 +2623,7 @@ private struct RestTrayView: View {
     private let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
 
     private var smartAdjustmentText: String {
-        guard let exertion = period.sourceExertion else { return "可按体感调整休息，准备好即可开始下一组。" }
+        guard let exertion = period.sourceExertion else { return "可调整休息时长，或跳过休息开始下一组。" }
         let label = RestPresets.label(Int(period.total.rounded()))
         return exertion >= 9 ? "力竭 \(exertion.short) · 高强度保留 \(label)" : "力竭 \(exertion.short) · 智能匹配 \(label)"
     }
@@ -2536,36 +2635,31 @@ private struct RestTrayView: View {
             let accent = over ? BojiStyle.warn : BojiStyle.signal
             let progress = over || period.total <= 0 ? 1.0 : max(0, min(1, 1 - left / period.total))
             VStack(alignment: .leading, spacing: 2) {
-                grip
+                detailsToggle
                 if expanded {
                     details(at: context.date).transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .bottom)))
                 }
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
-                layout {
-                    clock(left: left, elapsed: period.elapsed(at: context.date), over: over)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    BojiGlassContainer(spacing: 8) {
-                        HStack(spacing: 6) {
-                            presetMenu
-                            if !over {
-                                control("−30s", label: "−30 秒", id: "restSubtract30", action: onSubtract)
-                                control("+30s", label: "+30 秒", id: "restAdd30", action: onAdd)
-                            }
-                            control(over ? "结束休息" : "跳过", label: over ? "结束休息" : "跳过休息",
-                                    id: "restSkip", highlighted: over, action: onSkip)
-                        }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        clock(left: left, elapsed: period.elapsed(at: context.date), over: over).fixedSize()
+                        Spacer(minLength: 0)
+                        controls(over: over).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        clock(left: left, elapsed: period.elapsed(at: context.date), over: over)
+                        controls(over: over)
                     }
                 }
                 if over {
-                    Text("建议 \(RestPresets.label(Int(period.total))) 已到，随时开始下一组")
+                    Text("休息时间已到，随时开始下一组")
                         .font(.caption2).foregroundStyle(BojiStyle.ash).padding(.top, 2).accessibilityIdentifier("restOvertime")
                 }
-            }.padding(.horizontal, 14).padding(.top, 5).padding(.bottom, 11)
+            }.padding(.horizontal, 10).padding(.top, 5).padding(.bottom, 9)
                 .background {
                     BojiProgressFill(fraction: progress, color: accent.opacity(0.14), radius: 22, motion: .linear(duration: 1))
                 }
-                .bojiLiquidGlass(
-                    .obsidian(tint: (over ? BojiStyle.warn : BojiStyle.restSurfaceTop).opacity(over ? 0.28 : 0.74), interactive: false),
+                .bojiSurface(
+                    over ? .overtime : .raised,
                     in: RoundedRectangle(cornerRadius: 22, style: .continuous)
                 )
                 .overlay(alignment: .topLeading) {
@@ -2596,10 +2690,27 @@ private struct RestTrayView: View {
         }
     }
 
-    private var grip: some View {
+    private func controls(over: Bool) -> some View {
+        HStack(spacing: 5) {
+            presetMenu
+            if !over {
+                control("−30s", label: "−30 秒", id: "restSubtract30", action: onSubtract)
+                control("+30s", label: "+30 秒", id: "restAdd30", action: onAdd)
+            }
+            control(over ? "结束休息" : "跳过", label: over ? "结束休息" : "跳过休息",
+                    id: "restSkip", highlighted: over, action: onSkip)
+        }
+    }
+
+    private var detailsToggle: some View {
         Button { onExpanded(!expanded) } label: {
-            Capsule().fill(BojiStyle.chalk.opacity(0.26)).frame(width: 32, height: 3.5)
-                .frame(maxWidth: .infinity, minHeight: 16).contentShape(Rectangle())
+            HStack(spacing: 5) {
+                Text(expanded ? "收起详情" : "休息详情")
+                Image(systemName: expanded ? "chevron.down" : "chevron.up")
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(BojiStyle.chalk.opacity(0.82))
+            .frame(maxWidth: .infinity, minHeight: 30).contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityLabel(expanded ? "收起休息详情" : "展开休息详情").accessibilityIdentifier("restTrayToggle")
     }
@@ -2637,17 +2748,15 @@ private struct RestTrayView: View {
                     .foregroundStyle(BojiStyle.chalk)
             }
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))
-            BojiGlassContainer(spacing: 8) {
-                layout {
-                    ForEach(presets, id: \.self) { seconds in
-                        Button { onPreset(seconds) } label: {
-                            Text(restClock(TimeInterval(seconds))).font(.numeral(15))
-                                .frame(maxWidth: .infinity, minHeight: 36).contentShape(Capsule())
-                                .foregroundStyle(BojiStyle.chalk)
-                                .bojiLiquidGlass(.obsidian(interactive: true), in: Capsule())
-                        }.buttonStyle(BojiPressStyle()).accessibilityLabel(RestPresets.label(seconds))
-                            .accessibilityIdentifier("restQuickPreset_\(seconds)")
-                    }
+            layout {
+                ForEach(presets, id: \.self) { seconds in
+                    Button { onPreset(seconds) } label: {
+                        Text(restClock(TimeInterval(seconds))).font(.numeral(15))
+                            .frame(maxWidth: .infinity, minHeight: 44).contentShape(Capsule())
+                            .foregroundStyle(BojiStyle.chalk)
+                            .bojiSurface(.plate, in: Capsule())
+                    }.buttonStyle(BojiPressStyle()).accessibilityLabel(RestPresets.label(seconds))
+                        .accessibilityIdentifier("restQuickPreset_\(seconds)")
                 }
             }
         }.padding(.bottom, 6)
@@ -2657,11 +2766,11 @@ private struct RestTrayView: View {
         Button(action: action) {
             Text(title).font(.caption.weight(.semibold)).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(highlighted ? BojiStyle.iron : BojiStyle.chalk)
-                .padding(.horizontal, id == "restSkip" ? 12 : 9).frame(minWidth: 44, minHeight: 36)
-                .bojiLiquidGlass(
+                .padding(.horizontal, id == "restSkip" ? 10 : 7).frame(minWidth: 46, minHeight: 46)
+                .bojiSurface(
                     highlighted
-                        ? .frost(tint: BojiStyle.warn.opacity(0.92), interactive: true)
-                        : .obsidian(tint: id == "restSkip" ? BojiStyle.chalk.opacity(0.16) : BojiStyle.iron.opacity(0.68), interactive: true),
+                        ? .warning
+                        : (id == "restSkip" ? .plate : .iron),
                     in: Capsule()
                 )
                 .contentShape(Capsule())
@@ -2678,46 +2787,53 @@ private struct RestTrayView: View {
             VStack(spacing: 1) {
                 Image(systemName: "timer").font(.caption2.weight(.semibold))
                 Text(RestPresets.label(preset.wrappedValue)).font(.system(size: 10, weight: .medium)).multilineTextAlignment(.center)
-            }.foregroundStyle(BojiStyle.ash).frame(minWidth: 40, minHeight: 36).contentShape(Rectangle())
+            }.foregroundStyle(BojiStyle.ash).frame(minWidth: 40, minHeight: 44).contentShape(Rectangle())
         }.accessibilityLabel("建议 " + RestPresets.label(preset.wrappedValue)).accessibilityIdentifier("restPreset")
     }
 }
-/// 导航栏计时入口可直接展开底部休息托盘。
+/// 导航栏计时入口可找回并展开休息控件。
 struct RestChip: View {
     var period: RestPeriod
     var onTap: () -> Void
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
+            let over = period.reached || period.remaining(at: context.date) <= 0
+            let clock = restClock(over ? period.elapsed(at: context.date) : period.remaining(at: context.date))
             Button(action: onTap) {
-                let over = period.reached || period.remaining(at: context.date) <= 0
                 HStack(spacing: 5) {
-                    Image(systemName: "timer").font(.caption2.weight(.semibold))
+                    Image(systemName: over ? "stopwatch" : "timer").font(.caption2.weight(.semibold))
                         .foregroundStyle(over ? BojiStyle.warn : BojiStyle.ash)
-                    Text(over ? "已休息 " + restClock(period.elapsed(at: context.date)) : "休息 " + restClock(period.remaining(at: context.date)))
+                    Text(clock)
                         .font(.numeral(15, weight: .semibold))
                         .foregroundStyle(over ? BojiStyle.warn : BojiStyle.chalk)
-                }.padding(.horizontal, 12).frame(minHeight: 32)
-                    .bojiLiquidGlass(.obsidian(tint: over ? BojiStyle.warn.opacity(0.28) : BojiStyle.plate.opacity(0.72), interactive: true), in: Capsule())
+                }.padding(.horizontal, 8).frame(minHeight: 32)
+                    .bojiSurface(over ? .overtime : .plate, in: Capsule())
                     .frame(minHeight: 44).contentShape(Capsule())
             }.buttonStyle(BojiPressStyle()).accessibilityIdentifier("restChip")
+                .accessibilityLabel((over ? "已休息 " : "休息剩余 ") + clock)
         }
     }
 }
 extension TrainingSet {
     var hasActualValues: Bool { completed || reps != nil || weightKg != nil || durationSeconds != nil || distanceKm != nil || exertion != nil || notes?.isEmpty == false }
+    func prefillSource(previous: TrainingSet?, targets: ExerciseTargets?) -> String {
+        if useTargetValues == true, targets?.weightKg != nil { return "本次目标重量" }
+        if previous?.hasLoggedValues == true { return "沿用上一组" }
+        return targets != nil ? "目标预填" : "默认建议"
+    }
 }
 func targetsSummary(_ target: ExerciseTargets, kind: String, load: String? = nil) -> String {
     if kind == "strength", load == "bodyweight" || load == "assisted", target.durationSeconds == nil {
-        let weight = target.weightKg.map { (load == "assisted" ? "辅助 " : "+") + "\($0.short) kg" } ?? "自重"
+        let weight = target.weightKg.map { (load == "assisted" ? "辅助 " : "+") + "\($0.massText)" } ?? "自重"
         return weight + " · " + (target.reps.map { "\($0) 次" } ?? "次数待定")
     }
     if kind == "strength", let seconds = target.durationSeconds {
-        return seconds.short + " 秒" + (target.weightKg.map { " · \($0.short) kg" } ?? "")
+        return seconds.short + " 秒" + (target.weightKg.map { " · \($0.massText)" } ?? "")
     }
     if kind == "cardio" {
         return [target.durationSeconds.map { "\(($0 / 60).short) 分钟" }, target.distanceKm.map { "\($0.short) km" }].compactMap { $0 }.joined(separator: " · ")
     }
-    return "\(target.weightKg.map { "\($0.short) kg" } ?? "重量待定") · \(target.reps.map { "\($0) 次" } ?? "次数待定")"
+    return "\(target.weightKg.map { "\($0.massText)" } ?? "重量待定") · \(target.reps.map { "\($0) 次" } ?? "次数待定")"
 }
 
 /// 一组的实际数值，用来判断已完成的组是否被改过。

@@ -5,6 +5,7 @@ import { BlockList, isIP } from 'node:net';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { recordKindSchema } from './schema.js';
 import { DomainError, Store } from './store.js';
+import { reviewPreference } from './review-policy.js';
 import { units } from './agent-data.js';
 
 // 常驻 personal agent（Grok Bot、Muse、dots、Claude Duet）会定时回来读资料。
@@ -152,6 +153,7 @@ export class AgentHooks {
   list() { return this.rows().map(row=>this.publicRow(row)); }
   add(raw:unknown) {
     const input=webhookInputSchema.parse(raw),url=validateWebhookURL(input.url);
+    if(input.kinds.includes('followup')&&reviewPreference(this.store).policy)throw new DomainError(409,'review_duplicate','请先关闭已配置的自动复盘。');
     if(input.kinds.includes('collaboration')&&input.kinds.length!==1)throw new DomainError(422,'hook_scope','协作专用推送不能同时订阅记录。');
     if(this.rows().length>=MAX_WEBHOOKS)throw new DomainError(409,'webhook_limit',`最多添加 ${MAX_WEBHOOKS} 个推送。`);
     const id=randomUUID(),createdAt=new Date(this.now()).toISOString();
@@ -162,6 +164,7 @@ export class AgentHooks {
   }
   setFollowup(id:string,enabled:boolean) {
     const kinds=new Set<string>(JSON.parse(this.row(id).kinds));
+    if(enabled&&reviewPreference(this.store).policy)throw new DomainError(409,'review_duplicate','请先关闭已配置的自动复盘。');
     if(enabled&&kinds.has('collaboration'))throw new DomainError(422,'hook_scope','请为训练简报单独配置推送。');
     if(enabled)kinds.add('followup');else kinds.delete('followup');
     this.store.db.prepare('UPDATE agent_webhooks SET kinds=? WHERE id=?').run(JSON.stringify([...kinds]),id);
@@ -196,6 +199,7 @@ export class AgentHooks {
       if(after.kind==='workout'){
         const closed=(w:any)=>w.status==='completed'&&(!w.startedAt||!!w.endedAt);
         if(!closed(data)||closed(prior)||!fresh)continue;
+        if(kinds.includes('followup')&&this.store.db.prepare('SELECT 1 FROM automatic_reviews WHERE workout_id=?').get(after.id))continue;
         const sets=(data.exercises??[]).flatMap((exercise:any)=>exercise.sets??[]).filter((set:any)=>!set.skipped);
         const completedCount=sets.filter((set:any)=>set.completed).length;
         if(completedCount===0)continue;
