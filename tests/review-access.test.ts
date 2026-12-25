@@ -34,3 +34,12 @@ test('Review delivery is scoped to the enrolled account and live phone challenge
  time+=61000;await issue();rmSync(file);assert.equal((await read()).statusCode,401);
  enable();hub.db.prepare("UPDATE accounts SET deleted_at='gone' WHERE id=?").run(accountID);assert.equal((await read()).statusCode,401);
 });
+
+test('Review access is disabled without a private configuration',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'review-off-')),hub=new AccountHub(root);
+ const app=createHostedApp(hub,{});
+ t.after(async()=>{await app.close();rmSync(root,{recursive:true,force:true})});
+ const page=await app.inject({url});
+ assert.ok(page.statusCode>=400);
+ assert.equal((await app.inject({url,method:'POST',headers:{origin},payload:{password:'invalid'}})).statusCode,403);
+});
