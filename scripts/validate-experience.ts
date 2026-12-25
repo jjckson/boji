@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, legacyDestination } from './ios-queue.js';
 import { Store } from '../service/store.js';
 import { createApp } from '../service/app.js';
 import { spawn, spawnSync } from 'node:child_process';
@@ -5,6 +6,9 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import assert from 'node:assert/strict';
+
+await acquireIOS();
+const destination = legacyDestination();
 
 const stamp=Date.now(),root=resolve('validation/experience-'+stamp);
 mkdirSync(root,{recursive:true,mode:0o700});
@@ -58,8 +62,8 @@ try{
   const pairing=store.createPairing('联调模拟器','owner');
   writeFileSync(connectionFile,JSON.stringify({baseURL:'http://localhost:8789',code:pairing.code,trainingTitle,photoWorkoutTitle,equipmentFixtureID:'equipment-label'}),{mode:0o600});
   console.log('Agent 已填好清单；正在验证手机逐组完成与照片识别填入。');
-  test=spawn('/usr/bin/xcodebuild',['-project','ios/Boji.xcodeproj','-scheme','Boji','-configuration','Debug',
-    '-destination','platform=iOS Simulator,id=E44A95E8-E874-496A-A2EE-A624DC240C42','-derivedDataPath','ios/build',
+  test=spawn('/usr/bin/xcodebuild',[...simulatorFlags, '-project','ios/Boji.xcodeproj','-scheme','Boji','-configuration','Debug',
+    '-destination',destination,'-derivedDataPath','ios/build',
     '-resultBundlePath',resolve(root,'ExperienceUITests.xcresult'),'-only-testing:BojiUITests/BojiUITests/testPreparedTrainingAndEquipmentRecognition','CODE_SIGN_IDENTITY=-','test',
   ],{cwd:resolve('.'),stdio:['ignore','pipe','pipe']});
   let uiLog='';for(const stream of [test.stdout,test.stderr])stream?.on('data',chunk=>{

@@ -67,7 +67,7 @@ struct HistoryView: View {
             }
             .padding(18)
         }
-        .pageCanvas(.profile)
+        .pageCanvas()
         .navigationTitle("修改历史")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
@@ -133,7 +133,8 @@ struct ReviewField: Identifiable {
         case .number(let n):
             let key = path.components(separatedBy: "/").last ?? ""
             let unitKey = key == "value" ? path.components(separatedBy: "/").dropLast().last ?? key : key
-            let unit = ["caloriesKcal": " kcal", "proteinG": " g", "carbsG": " g", "fatG": " g", "weightKg": " kg", "targetWeightKg": " kg", "bodyFatPercent": "%", "durationSeconds": " 秒", "targetDurationSeconds": " 秒", "distanceKm": " km", "targetDistanceKm": " km"][unitKey] ?? ""
+            if unitKey == "weightKg" || unitKey == "targetWeightKg" { return [path: (title, n.massText, value)] }
+            let unit = ["caloriesKcal": " kcal", "proteinG": " g", "carbsG": " g", "fatG": " g", "bodyFatPercent": "%", "durationSeconds": " 秒", "targetDurationSeconds": " 秒", "distanceKm": " km", "targetDistanceKm": " km"][unitKey] ?? ""
             return [path: (title, n.formatted(.number.precision(.fractionLength(0...6))) + unit, value)]
         case .bool(let value): return [path: (title, value ? "是" : "否", .bool(value))]
         case .null: return [path: (title, "未设置", value)]
@@ -189,7 +190,7 @@ struct ChangeDetail: View {
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(undone ? BojiStyle.sunk : BojiStyle.signal, in: Capsule())
                 }
-                .bojiFocusGlassCard(radius: 18, inset: 14, dark: false)
+                .bojiCard(radius: 18, inset: 14)
 
                 if !change.reason.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
@@ -305,7 +306,7 @@ struct ChangeDetail: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .bojiFocusGlassCard(radius: 20, inset: 14, dark: false)
+                .bojiCard(radius: 20, inset: 14)
 
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.shield").font(.caption2).foregroundStyle(BojiStyle.graphite)
@@ -316,7 +317,7 @@ struct ChangeDetail: View {
             }
             .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 32)
         }
-        .pageCanvas(.profile)
+        .pageCanvas()
         .navigationTitle("修改审阅")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
@@ -334,7 +335,7 @@ struct ChangeDetail: View {
         .confirmationDialog("撤销这项修改？如果内容已有后续修改，会先提示你。", isPresented: $confirmUndo) {
             Button("撤销", role: .destructive) {
                 guard !busy else { return }; busy = true
-                Task { defer { busy = false }; do { try await store.undo([change.id]); undone = true; error = nil } catch { self.error = error.localizedDescription } }
+                Task { defer { busy = false }; do { try await store.undo([change.id], recordIDs: [change.recordID]); undone = true; error = nil } catch { self.error = error.localizedDescription } }
             }
         }
     }
@@ -372,7 +373,7 @@ struct SnapshotView: View {
                         if let n = value.weightKg {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("体重").font(.caption2).foregroundStyle(BojiStyle.graphite)
-                                Text(n.short + " kg").font(.numeral(26, weight: .bold))
+                                Text(n.massText).font(.numeral(26, weight: .bold))
                             }
                         }
                         if let n = value.bodyFatPercent {
@@ -528,7 +529,7 @@ struct SnapshotView: View {
 
     func templateSummary(_ item: TemplateExercise) -> String {
         var parts = ["\(item.setCount) 组"]
-        if let value = item.targetWeightKg { parts.append("\(value.short) kg") }
+        if let value = item.targetWeightKg { parts.append("\(value.massText)") }
         if let value = item.targetReps { parts.append("\(value) 次") }
         if let value = item.targetDurationSeconds { parts.append("\((value / 60).short) 分") }
         if let value = item.targetDistanceKm { parts.append("\(value.short) km") }
@@ -536,9 +537,9 @@ struct SnapshotView: View {
     }
     func setSummary(_ set: TrainingSet, number: Int) -> String {
         var parts = ["#\(number)"]
-        if let value = set.weightKg, let reps = set.reps { parts.append("\(value.short)kg×\(reps)") }
+        if let value = set.weightKg, let reps = set.reps { parts.append("\(value.massText)×\(reps)") }
         else {
-            if let value = set.weightKg { parts.append("\(value.short)kg") }
+            if let value = set.weightKg { parts.append("\(value.massText)") }
             if let value = set.reps { parts.append("\(value)次") }
         }
         if let value = set.durationSeconds { parts.append("\((value / 60).short)分") }
@@ -575,7 +576,7 @@ struct ConflictView: View {
                     }
                     SnapshotView(record: RecordEnvelope(id: record.id, kind: record.kind, data: record.value, version: record.serverVersion, archived: record.archived, createdAt: record.createdAt, updatedAt: record.updatedAt))
                 }
-                .bojiFocusGlassCard(radius: 20, inset: 14, dark: false)
+                .bojiCard(radius: 20, inset: 14)
 
                 if let remote {
                     VStack(alignment: .leading, spacing: 10) {
@@ -587,23 +588,21 @@ struct ConflictView: View {
                         }
                         SnapshotView(record: remote)
                     }
-                    .bojiFocusGlassCard(radius: 20, inset: 14, dark: false, tint: BojiStyle.signal.opacity(0.08))
+                    .bojiCard(radius: 20, inset: 14, surface: .accent)
                 }
                 ErrorNotice(message: error)
             }
             .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 32)
         }
-        .pageCanvas(.trainingFatigued)
+        .pageCanvas()
         .navigationTitle("处理修改冲突")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            BojiGlassContainer(spacing: 10) {
-                HStack(spacing: 8) {
-                    Button("保留本机") { resolve(true) }
-                        .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
-                    Button("使用在线") { resolve(false) }
-                        .buttonStyle(BojiSecondaryButtonStyle())
-                }
+            HStack(spacing: 8) {
+                Button("保留本机") { resolve(true) }
+                    .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
+                Button("使用在线") { resolve(false) }
+                    .buttonStyle(BojiSecondaryButtonStyle())
             }
             .bojiStickyDock()
         }

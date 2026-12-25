@@ -25,7 +25,7 @@ struct DataPortabilityView: View {
             VStack(alignment: .leading, spacing: 16) {
                 BojiSectionCard(
                     title: "导入训练记录",
-                    footer: store.credentials == nil ? "导入需要先连接资料服务。" : "在 Strong 或 Hevy 的设置里导出 CSV，再在这里选择该文件。磅与英里会换算为公斤和公里。"
+                    footer: store.api == nil ? "导入需要先登录。" : "在 Strong 或 Hevy 的设置里导出 CSV，再在这里选择该文件。磅与英里会换算为公斤和公里。"
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
                         Picker("来源", selection: $source) {
@@ -33,7 +33,7 @@ struct DataPortabilityView: View {
                         }.pickerStyle(.segmented).accessibilityIdentifier("importSource")
                         Button { picking = true } label: { Label("选择 CSV 文件", systemImage: "doc.badge.plus") }
                             .buttonStyle(BojiSecondaryButtonStyle())
-                            .disabled(store.credentials == nil || busy)
+                            .disabled(store.api == nil || busy)
                             .accessibilityIdentifier("importPick")
                         if !fileName.isEmpty { Text(fileName).font(.caption).foregroundStyle(BojiStyle.graphite) }
                         if let preview {
@@ -104,7 +104,7 @@ struct DataPortabilityView: View {
             Task { await export(format: format) }
         } label: {
             HStack { Text(title); Spacer(); if exporting == format { ProgressView() } }
-        }.disabled(store.credentials == nil || exporting != nil).accessibilityIdentifier(id)
+        }.disabled(store.api == nil || exporting != nil).accessibilityIdentifier(id)
     }
     private func runImport(dryRun: Bool) async {
         guard let api = store.api, let csv else { return }

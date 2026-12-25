@@ -28,7 +28,7 @@ export const setSchema = z.object({
   exertion: z.number().min(0).max(10).optional(), completed: z.boolean(), notes: text.optional(),
   useTargetValues: z.boolean().optional(),
   skipped: z.boolean().optional(),
-  firstCompletedAt: date.optional(),
+  firstCompletedAt: date.optional(), setStartedAt: date.optional(),
 }).strict();
 export const exerciseTargetsSchema = z.object({
   reps: z.number().int().min(0).max(10000).optional(), weightKg: nonnegative.max(2000).optional(),
@@ -95,6 +95,11 @@ export const workoutSchema = z.object({
   if (new Set(workout.exercises.map(ex => ex.id)).size !== workout.exercises.length ||
       workout.exercises.some(ex => new Set(ex.sets.map(s => s.id)).size !== ex.sets.length)) {
     ctx.addIssue({code:'custom',path:['exercises'],message:'动作编号和同一动作中的组编号必须唯一。'});
+  }
+  const running=workout.exercises.flatMap(ex=>ex.sets.filter(s=>s.setStartedAt));
+  if(running.length && (running.length>1 || workout.status!=='in_progress' || !workout.startedAt ||
+      workout.endedAt || running[0].completed || running[0].skipped)) {
+    ctx.addIssue({code:'custom',path:['exercises'],message:'只有进行中的训练可以标记一个未完成、未跳过的计时组。'});
   }
   if(workout.startedAt && workout.endedAt && Date.parse(workout.endedAt)<Date.parse(workout.startedAt)) {
     ctx.addIssue({code:'custom',path:['endedAt'],message:'结束时间不能早于开始时间。'});

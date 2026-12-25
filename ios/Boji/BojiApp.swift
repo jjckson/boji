@@ -13,13 +13,19 @@ import SwiftData
         let initialStore = AppStore(context: container.mainContext)
         _store = State(initialValue: initialStore)
         WatchWorkoutBridge.shared.configure()
+        initialStore.prepareWelcome()
         // Keep a watch-owned activity when HealthKit wakes the phone in the background.
         #if DEBUG
         let restoreActivity = !ProcessInfo.processInfo.arguments.contains("-bojiDisableWorkoutActivity")
         #else
         let restoreActivity = true
         #endif
-        if restoreActivity && !WatchWorkoutBridge.shared.mayHaveActiveWorkout { Task { await initialStore.restoreWorkoutActivity() } }
+        let shouldRestore = restoreActivity && !WatchWorkoutBridge.shared.mayHaveActiveWorkout
+        Task { @MainActor in
+            initialStore.processWorkoutCommands()
+            initialStore.finishInactiveWorkouts()
+            if shouldRestore { await initialStore.restoreWorkoutActivity() }
+        }
     }
     var body: some Scene {
         WindowGroup { RootView().environment(store).modelContainer(container) }

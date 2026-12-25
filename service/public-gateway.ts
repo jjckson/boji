@@ -73,11 +73,19 @@ export function publicGateway(auth:PublicAuth,upstream:string,forward:typeof fet
 
 For agents: Boji is a fitness journal with a remote Streamable HTTP MCP + OAuth 2.1 interface. Keep the full invitation URL as the MCP endpoint (never strip /mcp or use it as an API key). For cloud platforms, create an OAuth remote MCP connector; for local/IDE agents whose native HTTP MCP lacks OAuth UI, configure \`npx -y mcp-remote <full invitation URL>\` to trigger browser OAuth. No pairing code is needed—the user approves by verifying their account in the Boji iOS app. After authorization, call get_agent_contract and inspect its \`connection\` object for actual access/kinds, then follow begin_external_task / get_context / finish_external_task.
 `;
+  const grokGuide=`波吉 · Grok Bot 训练邀请
+请在个人 Grok Bot 中用原生远程 MCP 连接，保留完整邀请地址作为服务器和 OAuth resource。请勿把地址当作密钥、改用本地桥接或发给其他人。
+首次连接使用 OAuth 和 PKCE。请本人核对授权页与发起邀请的波吉设备上的两位数字，在波吉点「确认连接」。不要在聊天中索取数字。
+连接后调用 boji_workout 读取当前或下一节训练。按用户要求发起 boji_propose 并展示卡片。仅在用户点采纳后修改未完成的组。通过 boji_proposal_status 核对结果，有对应设备回执后再说已同步。`;
   const introHTML=introductionHTML(prefix,introduction);
   app.get(prefix+'/logo.png',(_req,res)=>res.type('image/png').send(bojiLogoPNG));
   app.get(prefix+'/about.css',(_req,res)=>res.type('text/css').send(introductionCSS));
   const introduce=(req:express.Request,res:express.Response)=>{
     const isInvite=req.path.includes('/i/');
+    if(req.params.credential?.toString().startsWith('grok.')||req.path===prefix+'/grok.txt'){
+      res.set('X-Robots-Tag','noindex, nofollow').type('text/plain').send(grokGuide);
+      return;
+    }
     if(isInvite||req.path.endsWith('.txt'))res.set('X-Robots-Tag','noindex, nofollow');
     const accept=req.get('accept')??'';
     const wantsPlain=req.path.endsWith('.txt')||accept.includes('text/plain')||(isInvite&&!accept.includes('text/html'));
@@ -87,7 +95,7 @@ For agents: Boji is a fitness journal with a remote Streamable HTTP MCP + OAuth 
       res.type('html').send(introHTML);
     }
   };
-  app.get([prefix+'/',prefix+'/about',prefix+'/about.txt'],introduce);
+  app.get([prefix+'/',prefix+'/about',prefix+'/about.txt',prefix+'/grok.txt'],introduce);
   // A human/agent opening the invitation can learn what it is. MCP JSON/SSE
   // requests and every authenticated request continue through OAuth unchanged.
   app.get([prefix+'/i/:credential',prefix+'/i/:credential/mcp'],(req,res,next)=>{
@@ -179,7 +187,7 @@ For agents: Boji is a fitness journal with a remote Streamable HTTP MCP + OAuth 
   // Invite resource: after the phone approved, the agent calls its invite URL with an OAuth token bound to that URL.
   app.all(prefix+'/i/:credential/mcp',async(req,res,next)=>{
     const resource=auth.inviteResource(String(req.params.credential));
-    const challenge=()=>res.status(401).set('WWW-Authenticate','Bearer error="invalid_token", resource_metadata="'+new URL('/.well-known/oauth-protected-resource'+new URL(resource).pathname,auth.issuer).href+'", scope="boji"').json({error:'invalid_token',message:'OAuth authorization required. Follow WWW-Authenticate resource_metadata using this full invitation URL; do not use its path token as an API key.',guide:auth.issuer+'/about.txt'});
+    const challenge=()=>res.status(401).set('WWW-Authenticate','Bearer error="invalid_token", resource_metadata="'+new URL('/.well-known/oauth-protected-resource'+new URL(resource).pathname,auth.issuer).href+'", scope="boji"').json({error:'invalid_token',message:'OAuth authorization required. Follow WWW-Authenticate resource_metadata using this full invitation URL; do not use its path token as an API key.',guide:auth.issuer+(String(req.params.credential).startsWith('grok.')?'/grok.txt':'/about.txt')});
     if(!auth.inviteFrom(resource)){res.status(404).json({error:'not_found'});return;}
     try{
       const header=req.get('authorization'),identity=await auth.verifyAccessToken(header?.startsWith('Bearer ')?header.slice(7):'');

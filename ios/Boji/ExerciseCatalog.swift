@@ -42,12 +42,23 @@ enum ExerciseCatalog {
               let data = try? Data(contentsOf: url), let entries = try? JSONDecoder().decode([CatalogExercise].self, from: data) else { return [] }
         return entries
     }()
-    static func load(id: String?) -> String? { id.flatMap { id in entries.first { $0.id == id }?.load } }
+    static let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    // Preserve the first catalog match for duplicate aliases and legacy names.
+    private static let byName: [String: CatalogExercise] = {
+        var index: [String: CatalogExercise] = [:]
+        for item in entries {
+            for alias in [item.name] + item.aliases {
+                let key = normalize(alias)
+                if index[key] == nil { index[key] = item }
+            }
+        }
+        return index
+    }()
+    static func load(id: String?) -> String? { id.flatMap { byID[$0]?.load } }
     static func normalize(_ value: String) -> String { value.lowercased().filter { $0.isLetter || $0.isNumber } }
     static func find(id: String?, name: String) -> CatalogExercise? {
-        if let id, let entry = entries.first(where: { $0.id == id }) { return entry }
-        let key = normalize(name)
-        return entries.first { ([ $0.name ] + $0.aliases).contains { normalize($0) == key } }
+        if let id, let entry = byID[id] { return entry }
+        return byName[normalize(name)]
     }
     static func search(_ query: String, part: BodyPart? = nil) -> [CatalogExercise] {
         let key = normalize(query)

@@ -3,7 +3,7 @@ import PhotosUI
 import CryptoKit
 import UIKit
 
-struct AccountIdentity: Codable {
+struct AccountIdentity: Codable, Equatable {
     var accountID: String, displayName: String
     var email: String?, avatar: String?
 }
@@ -167,7 +167,7 @@ struct AccountView: View {
                 Button("永久删除账号", role: .destructive) { Task { await deleteAccount() } }
                     .accessibilityIdentifier("confirmAccountDelete")
             } message: {
-                Text("此操作会永久删除云端与本机的全部训练、饮食、体重记录、照片和 Agent 授权，且无法恢复。")
+                Text("将删除波吉云端和本机账户记录、照片和授权，且无法恢复。Apple 健康、其他设备和外部助手已保存的副本需分别管理。")
             }
             .alert("切换邮箱账户？", isPresented: $confirmSwitchAccount) {
                 Button("取消", role: .cancel) {}
@@ -192,6 +192,12 @@ struct AccountView: View {
                         if canSend { Task { await sendCode() } }
                         else { editing = nil }
                     }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("验证登录后，训练、身体记录、饮食和相关照片会同步到波吉的托管服务。你可以在账户设置中删除账号。")
+                    .font(.footnote).foregroundStyle(BojiStyle.graphite)
+                Link("查看隐私政策", destination: URL(string: "https://getboji.com/zh/privacy/")!)
+                    .font(.footnote.bold()).accessibilityIdentifier("loginPrivacyPolicy")
             }
             if humanVerificationRequired && emailEnabled {
                 humanVerificationCard
@@ -529,8 +535,27 @@ struct AccountAvatar: View {
 
 extension AppStore {
     func loadAccountIdentity() async throws {
-        guard let api else { return }
-        let identity = try await api.get("/v1/accounts/self", as: AccountIdentity.self)
+        guard let current = credentials, current.loginAccountID != "" else { return }
+        let identity: AccountIdentity
+        do {
+            identity = try await API(credentials: current).get("/v1/accounts/self", as: AccountIdentity.self)
+        } catch {
+            if credentials?.token == current.token, (error as? APIError)?.status == 401 { verifiedOwner = nil }
+            throw error
+        }
+        guard credentials?.id == current.id, credentials?.token == current.token,
+              credentials?.baseURL == current.baseURL else { return }
+        guard !(identity.email?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) else {
+            verifiedOwner = nil
+            return
+        }
+        let retained = UserDefaults.standard.string(forKey: "bojiRetainedAccountID")
+        guard current.permitsLogin(identity.accountID, retained: retained) else {
+            verifiedOwner = nil
+            throw APIError(message: "当前账号与本机资料不一致，未上传任何记录。请登录原账号。")
+        }
+        verifiedOwner = identity.accountID
+        guard accountIdentity != identity || UserDefaults.standard.string(forKey: "bojiRetainedAccountID") == nil else { return }
         accountIdentity = identity
         UserDefaults.standard.set(try JSONEncoder().encode(identity), forKey: "bojiAccountIdentity")
         UserDefaults.standard.set(identity.accountID, forKey: "bojiRetainedAccountID")
@@ -551,7 +576,7 @@ extension AppStore {
                 throw APIError(message: "本机仍保留另一账户的资料，请登录原账户。未切换账户，也未上传资料。", code: "retained_account_conflict")
             }
         }
-        let next = Credentials(baseURL: baseURL, token: session.token, id: session.id)
+        let next = Credentials(baseURL: baseURL, token: session.token, id: session.id, loginAccountID: session.accountID)
         for _ in 0..<200 {
             if !syncBusy { break }
             try await Task.sleep(for: .milliseconds(100))
@@ -573,8 +598,9 @@ extension AppStore {
         let data = try await api.raw("/v1/accounts/self", method: "DELETE")
         let result = try JSONDecoder().decode(DeleteAccountResponse.self, from: data)
         guard result.deleted else { throw APIError(message: "未能完成账号删除，请稍后重试。") }
-        disconnect()
+        // Remove the per-client inbox file before disconnect unbinds its URL.
         clearLocalData()
+        disconnect()
         accountIdentity = nil
         UserDefaults.standard.removeObject(forKey: "bojiAccountIdentity")
         UserDefaults.standard.removeObject(forKey: "bojiRetainedAccountID")

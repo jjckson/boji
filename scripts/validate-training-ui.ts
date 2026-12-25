@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, readySimulator } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -8,6 +9,8 @@ import { Store } from '../service/store.js';
 import { createApp } from '../service/app.js';
 import { exerciseCatalog } from '../service/catalog.js';
 
+await acquireIOS();
+
 const setEditing=process.argv.includes('--set-editing'),simpleUI=process.argv.includes('--simple-ui');
 assert.ok(!(setEditing&&simpleUI),'一次验证只能选择一种界面模式。');
 const root=resolve('validation/'+(simpleUI?'simple-training-ui-':setEditing?'set-editing-':'training-experience-')+Date.now());mkdirSync(root,{recursive:true,mode:0o700});
@@ -15,7 +18,7 @@ const simulatorID=process.env.BOJI_PLAN_SIMULATOR_ID??'688A00A9-C9B6-48CD-B9CF-2
 const inventory=JSON.parse(execFileSync('/usr/bin/xcrun',['simctl','list','devices','--json'],{encoding:'utf8'}));
 const device=(Object.values(inventory.devices).flat() as any[]).find(d=>d.udid===simulatorID);
 assert.ok(device?.name.startsWith('Boji Plan UI Validation'),'只能使用专用测试模拟器。');
-if(device.state!=='Booted')execFileSync('/usr/bin/xcrun',['simctl','boot',simulatorID]);
+readySimulator(simulatorID, device.state === 'Shutdown');
 if(process.argv.includes('--fresh-simulator')){
   try{execFileSync('/usr/bin/xcrun',['simctl','uninstall',simulatorID,'com.jakksey.boji.fitness'],{stdio:'pipe'});}catch(e:any){if(!String(e.stderr).includes('not installed'))throw e;}
 }
@@ -57,7 +60,7 @@ try{
   let workerLog='';for(const stream of [modelWorker.stdout,modelWorker.stderr])stream?.on('data',b=>{workerLog+=b;writeFileSync(resolve(root,'worker.log'),workerLog,{mode:0o600});});
  }
  console.log(simpleUI?'开始验证：四栏导航、动作重复点按收起、记录归属、零任务替换、完成与返回、饮食记录。':setEditing?'开始验证：数字点选、单组编辑、数据归属、同步刷新、三组完成后的第四组。':'历史 Agent 界面验证：五分化、分解图、完成庆祝、真实 Luna 内嵌反馈、长期选择与历史计划。');
- runner=spawn('/usr/bin/xcodebuild',['-project','ios/Boji.xcodeproj','-scheme','Boji','-destination','platform=iOS Simulator,id='+simulatorID,'-derivedDataPath','/private/tmp/boji-training-ui-build','-resultBundlePath',resolve(root,'TrainingExperience.xcresult'),'-only-testing:BojiUITests/BojiUITests/'+(simpleUI?'testSimpleTrainingFlow':setEditing?'testSetEditingInteractions':'testTrainingExperience'),...(process.env.BOJI_SKIP_TEST_DIAGNOSTICS === '1' ? ['-collect-test-diagnostics', 'never'] : []), 'CODE_SIGN_IDENTITY=-','test'],{stdio:['ignore','pipe','pipe']});
+ runner=spawn('/usr/bin/xcodebuild',[...simulatorFlags, '-project','ios/Boji.xcodeproj','-scheme','Boji','-destination','platform=iOS Simulator,id='+simulatorID,'-derivedDataPath','/private/tmp/boji-training-ui-build','-resultBundlePath',resolve(root,'TrainingExperience.xcresult'),'-only-testing:BojiUITests/BojiUITests/'+(simpleUI?'testSimpleTrainingFlow':setEditing?'testSetEditingInteractions':'testTrainingExperience'),...(process.env.BOJI_SKIP_TEST_DIAGNOSTICS === '1' ? ['-collect-test-diagnostics', 'never'] : []), 'CODE_SIGN_IDENTITY=-','test'],{stdio:['ignore','pipe','pipe']});
  let log='';for(const stream of [runner.stdout,runner.stderr])stream?.on('data',b=>{log+=b;writeFileSync(resolve(root,'uitest.log'),log,{mode:0o600});});
  assert.equal(await new Promise((done,reject)=>{runner!.on('exit',done);runner!.on('error',reject);}),0,'原生体验验证失败：'+root);
  const result=snapshot(),tasks=store.taskRows().map((row:any)=>store.getTask(row.id));

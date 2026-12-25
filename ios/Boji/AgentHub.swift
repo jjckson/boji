@@ -25,7 +25,7 @@ struct AgentEditorialResult {
 
     init?(_ raw: String?) {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        if let result = try? JSONDecoder().decode(Payload.self, from: Data(raw.utf8)) {
+        if raw.first == "{", let result = try? JSONDecoder().decode(Payload.self, from: Data(raw.utf8)) {
             summary = result.summary.trimmingCharacters(in: .whitespacesAndNewlines)
             recordIDs = (result.referencedRecordIDs ?? []) + (result.workoutID.map { [$0] } ?? [])
         } else {
@@ -53,11 +53,11 @@ enum AgentFeedDay: String, CaseIterable, Identifiable {
     case today = "今天", week = "本周", earlier = "更早"
     var id: Self { self }
 
-    static func sections<Item: Identifiable>(_ items: [Item], now: Date = Date(),
+    static func sections<Item: Identifiable>(_ items: [Item], now: Date = Date(), limit: Int = .max,
                                               date: (Item) -> Date) -> [Self: [Item]] where Item.ID == String {
         let dated = items.map { (item: $0, date: date($0)) }
         let ordered = dated.sorted { ($0.date, $0.item.id) > ($1.date, $1.item.id) }
-        return Dictionary(grouping: ordered) { Self($0.date, now: now) }.mapValues { $0.map(\.item) }
+        return Dictionary(grouping: ordered.prefix(limit)) { Self($0.date, now: now) }.mapValues { $0.map(\.item) }
     }
 
     init(_ date: Date, now: Date = Date(), calendar: Calendar = .current) {
@@ -70,7 +70,7 @@ enum AgentFeedDay: String, CaseIterable, Identifiable {
 }
 
 extension View {
-    func agentCanvas() -> some View { pageCanvas(.agent).foregroundStyle(BojiStyle.ink) }
+    func agentCanvas() -> some View { pageCanvas().foregroundStyle(BojiStyle.ink) }
 
     func agentCard(_ radius: CGFloat = 22, inset: CGFloat = 16) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -85,9 +85,6 @@ extension View {
             .background(BojiStyle.paper, in: shape).overlay { shape.strokeBorder(BojiStyle.line, lineWidth: 1).allowsHitTesting(false) }
     }
 
-    func agentDock() -> some View {
-        padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 10)
-    }
 }
 
 struct AgentPill: View {
@@ -114,11 +111,11 @@ struct WorkoutProposalReview: View {
     var body: some View {
         if let record = store.record(proposal.recordID), !record.archived,
            let current = record.decoded(Workout.self), let next = proposal.decodedWorkout {
-            let stale = record.serverVersion != proposal.baseVersion
+            let stale = !proposal.isCurrent(in: store)
             BojiWorkoutProposalCard(
                 actorName: proposal.actorName,
                 badge: "仅调整本次训练",
-                summary: proposal.summary,
+                summary: proposal.headline(in: store),
                 previous: current,
                 next: next,
                 footerHint: "保留已记录的组，长期计划不变",
@@ -127,30 +124,28 @@ struct WorkoutProposalReview: View {
             ) {
                 VStack(alignment: .leading, spacing: 8) {
                     if current.status == "planned" {
-                        BojiGlassContainer(spacing: 10) {
-                            HStack(spacing: 8) {
-                                Button {
-                                    BojiHaptics.pop()
-                                    resolve(current, true)
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: "checkmark")
-                                            .font(.subheadline.weight(.bold))
-                                            .foregroundStyle(BojiStyle.signal)
-                                        Text("采纳本次调整")
-                                    }
+                        HStack(spacing: 8) {
+                            Button {
+                                BojiHaptics.pop()
+                                resolve(current, true)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "checkmark")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(BojiStyle.signal)
+                                    Text("采纳本次调整")
                                 }
-                                .accessibilityIdentifier("acceptScheduledProposal")
-                                .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
-                                .disabled(stale)
-
-                                Button("忽略") {
-                                    BojiHaptics.tap()
-                                    resolve(current, false)
-                                }
-                                .buttonStyle(BojiSecondaryButtonStyle())
-                                .frame(width: 82)
                             }
+                            .accessibilityIdentifier("acceptScheduledProposal")
+                            .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
+                            .disabled(stale)
+
+                            Button("忽略") {
+                                BojiHaptics.tap()
+                                resolve(current, false)
+                            }
+                            .buttonStyle(BojiSecondaryButtonStyle())
+                            .frame(width: 82)
                         }
                     } else if current.status == "in_progress" {
                         NavigationLink { WorkoutEditor(record: record) } label: {
@@ -178,13 +173,24 @@ struct WorkoutProposalReview: View {
     }
 }
 
+// Decode the single shared illustration off the main thread. No user data is cached here.
+@MainActor enum AgentBanner {
+    private static let images = NSCache<NSString, UIImage>()
+    private static let name = "AgentCompanionBanner"
+    static var image: UIImage? { images.object(forKey: name as NSString) ?? UIImage(named: name) }
+    static func prepare() async {
+        guard images.object(forKey: name as NSString) == nil, let source = UIImage(named: name),
+              let image = await source.byPreparingForDisplay() else { return }
+        images.setObject(image, forKey: name as NSString)
+    }
+}
+
 struct AgentHome: View {
     @Environment(AppStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var avatarsExpanded = false
     @Namespace private var avatarMotion
     @State private var filter: AgentFeedFilter = .feed
-    @Namespace private var filterHighlight
     @State private var clients: [AgentClient] = []
     @State private var groups: [AgentActivityGroup] = []
     @State private var followups: [WorkoutQuestion] = []
@@ -203,6 +209,7 @@ struct AgentHome: View {
     @State private var undoingID: String?
     @State private var pausing = false
     @State private var addingAgent = false
+    @State private var scanningMac = false
     @State private var reviewing: AgentApproval?
 
     private static let pageBatchSize = 15
@@ -226,45 +233,47 @@ struct AgentHome: View {
     private var paused: Bool { store.serviceStatus?.agentPaused == true }
     private var unreachable: Bool { loaded && (store.serviceStatus == nil || !store.connectionMessage.isEmpty) }
     private var attention: Bool { pendingConnections || !store.agentApprovals.isEmpty || hooks.contains { $0.lastStatus == "failed" } }
-    /// Limit review task scanning to the most recent window so large histories never stall scrolling or trigger N+1 floods.
-    private var recentReviewTasks: [AgentTask] {
-        let sorted = store.tasks
+    private struct ReviewInputs: Equatable {
+        let tasks: [AgentTask]
+        let records: UUID
+        let limit: Int
+    }
+    private struct FeedInputs: Equatable {
+        let reviews: ReviewInputs
+        let groups: [AgentActivityGroup]
+        let followups: [WorkoutQuestion]
+        let checks: [String: ReviewCheck]
+        let filter: AgentFeedFilter
+    }
+    @State private var recentReviewTasks: [AgentTask] = []
+    @State private var renderedFeed: FeedInputs?
+
+    private nonisolated static func matchingReviews(_ input: ReviewInputs, recordIDs: Set<String>) async -> [AgentTask] {
+        let sorted = input.tasks
             .filter { $0.status == "succeeded" && $0.purpose != "identify_equipment" && ($0.result?.isEmpty == false) }
             .sorted { ($0.updatedAt, $0.id) > ($1.updatedAt, $1.id) }
         var matched: [AgentTask] = []
-        let cap = visibleLimit + 15
+        let cap = input.limit + 15
         matched.reserveCapacity(min(sorted.count, cap))
         for task in sorted {
+            if Task.isCancelled { return [] }
             guard let result = AgentEditorialResult(task.result) else { continue }
-            if task.origin == "external" || result.recordIDs.contains(where: { id in
-                store.record(id).map { ["workout", "meal"].contains($0.kind) } ?? false
-            }) {
+            if task.origin == "external" || result.recordIDs.contains(where: recordIDs.contains) {
                 matched.append(task)
                 if matched.count >= cap { break }
             }
         }
         return matched
     }
-    private var feedRevision: Int {
-        var hasher = Hasher()
-        hasher.combine(filter)
-        hasher.combine(visibleLimit)
-        hasher.combine(groups.count)
-        hasher.combine(groups.first?.id)
-        hasher.combine(groups.last?.id)
-        hasher.combine(groups.first?.finishedAt)
-        hasher.combine(followups.count)
-        hasher.combine(followups.first?.id)
-        hasher.combine(checkedReviews.count)
-        hasher.combine(store.tasks.count)
-        hasher.combine(store.tasks.first?.updatedAt)
-        return hasher.finalize()
+    private var reviewCheckKey: [String] {
+        recentReviewTasks.prefix(visibleLimit + 5).map { $0.id + ":" + $0.updatedAt } + groups.prefix(20).map(\.id)
     }
-    private var reviewCheckKey: [String] { recentReviewTasks.prefix(visibleLimit + 5).map { $0.id + ":" + $0.updatedAt } + groups.prefix(20).map(\.id) }
 
     var body: some View {
+        let reviews = ReviewInputs(tasks: store.tasks, records: store.recordsRevision, limit: visibleLimit)
+        let feed = FeedInputs(reviews: reviews, groups: groups, followups: followups, checks: checkedReviews, filter: filter)
         ScrollView {
-            if store.inbox.supported || store.inbox.warning != nil || !store.inbox.pending.isEmpty { CollaborationList() }
+            if store.isAccountLoggedIn && (store.inbox.supported || store.inbox.warning != nil || !store.inbox.pending.isEmpty || !store.inbox.items.isEmpty) { CollaborationList() }
             ForEach(store.workoutProposals) { proposal in
                 WorkoutProposalReview(proposal: proposal).padding(.horizontal, 18)
             }
@@ -284,15 +293,20 @@ struct AgentHome: View {
             } else {
                 PersonalAgentConnectionContent().padding(18)
             }
-        }.agentCanvas().navigationTitle("Personal Agent").navigationBarTitleDisplayMode(.inline)
+        }.scrollDismissesKeyboard(.immediately)
+            .agentCanvas().navigationTitle("Personal Agent").navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if store.inbox.ready {
-                    CollaborationComposer().id(store.credentials?.id).agentDock()
+                if store.inbox.ready && store.inbox.recipients.contains(where: { $0.computerProvider == nil }) {
+                    CollaborationComposer().id(store.credentials?.id).bojiStickyDock()
                 }
             }
             .toolbar {
                 if store.isAccountLoggedIn {
                     ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button { scanningMac = true } label: {
+                            Image(systemName: "qrcode.viewfinder").frame(width: 34, height: 34)
+                                .foregroundStyle(BojiStyle.ink).background(BojiStyle.card, in: Circle())
+                        }.buttonStyle(.plain).accessibilityLabel("扫一扫连接电脑").accessibilityIdentifier("scanComputer")
                         Button { addingAgent = true } label: {
                             Image(systemName: "plus").font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(BojiStyle.ink)
@@ -313,31 +327,45 @@ struct AgentHome: View {
                     }
                 }
             }
+            .fullScreenCover(isPresented: $scanningMac, onDismiss: { Task { await loadOverview() } }) {
+                if let api = store.api { ComputerPairing(api: api) }
+            }
             .sheet(isPresented: $addingAgent, onDismiss: { Task { await loadOverview() } }) {
                 NavigationStack { AgentConnectEditor(mode: .invite) }.paperSheet()
             }
             .sheet(item: $reviewing) { approval in
                 AgentApprovalView(approval: approval) { reviewing = nil }.agentCanvas().presentationDetents([.large])
             }
-            .task(id: store.isAccountLoggedIn ? store.credentials?.id : nil) {
-                clients = []; groups = []; followups = []; hooks = []; checkedReviews = [:]
-                summary = nil; nextBefore = nil; visibleLimit = Self.pageBatchSize; cachedSections = []; totalEntryCount = 0
-                loaded = false; error = nil; filter = .feed
+            .task {
                 guard store.isAccountLoggedIn else { return }
                 async let overview: Void = loadOverview()
                 async let activity: Void = loadActivity()
                 _ = await (overview, activity)
-                rebuildSections()
                 while !Task.isCancelled {
                     await loadFollowups()
                     do { try await Task.sleep(for: .seconds(15)) } catch { return }
                 }
             }
             .task(id: reviewCheckKey) { await checkReviewTasks() }
-            .onChange(of: feedRevision) { _, _ in rebuildSections() }
-            .onChange(of: filter) { _, _ in visibleLimit = Self.pageBatchSize; rebuildSections() }
-            .refreshable { await store.sync(); await loadOverview(); await loadActivity(); await loadFollowups(); await checkReviewTasks(); rebuildSections() }
-            .onChange(of: store.lastSync) { _, _ in Task { await loadActivity(); await loadOverview() } }
+            .task(id: feed) {
+                guard renderedFeed != feed else { return }
+                if renderedFeed?.filter != feed.filter && visibleLimit != Self.pageBatchSize {
+                    visibleLimit = Self.pageBatchSize
+                    return
+                }
+                if renderedFeed?.reviews != reviews {
+                    let matches: [AgentTask] = reviews.tasks.isEmpty ? [] : await Self.matchingReviews(reviews, recordIDs: store.recordIndex.reviewRecordIDs)
+                    guard !Task.isCancelled else { return }
+                    recentReviewTasks = matches
+                }
+                renderedFeed = feed
+                rebuildSections()
+            }
+            .refreshable { await store.sync(); await loadOverview(); await loadActivity(); await loadFollowups(); await checkReviewTasks() }
+            .onChange(of: store.lastSync) { _, _ in
+                guard store.selectedTab == 3 else { return }
+                Task { await loadActivity(); await loadOverview() }
+            }
             .onChange(of: store.agentProfileRevision) { _, _ in Task { await loadOverview() } }
             .confirmationDialog("撤销这次 Agent 的全部修改？如果内容之后又被改过，会先提示你。", isPresented: Binding(
                 get: { undoTarget != nil }, set: { if !$0 { undoTarget = nil } }), titleVisibility: .visible, presenting: undoTarget) { group in
@@ -368,8 +396,8 @@ struct AgentHome: View {
             // 顶部视觉陪伴横幅：右侧毛毡波吉举哑铃，左侧状态与今日协作摘要
             NavigationLink { AgentOverviewView() } label: {
                 ZStack(alignment: .leading) {
-                    if UIImage(named: "AgentCompanionBanner") != nil {
-                        Image("AgentCompanionBanner")
+                    if let image = AgentBanner.image {
+                        Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
                             .frame(height: 112)
@@ -515,7 +543,7 @@ struct AgentHome: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(connection?.name ?? agent.name).font(AgentType.pill).foregroundStyle(BojiStyle.ink)
                                     if let connection {
-                                        Text(connection.canWrite ? "可微调" : "只读").font(.system(size: 11)).foregroundStyle(BojiStyle.graphite)
+                                        Text(connection.permissionLabel).font(.system(size: 11)).foregroundStyle(BojiStyle.graphite)
                                     }
                                 }.transition(reduceMotion ? .identity : .opacity.animation(.easeOut(duration: 0.17).delay(0.08 + Double(min(index, 3)) * 0.035)))
                             }.padding(.leading, 5).padding(.trailing, 12).frame(minHeight: 44).background(BojiStyle.paper, in: Capsule())
@@ -618,11 +646,7 @@ struct AgentHome: View {
             }
         }
         totalEntryCount = filtered.count
-        let ordered = filtered
-            .map { (entry: $0, date: dateFromISO($0.group.finishedAt)) }
-            .sorted { ($0.date, $0.entry.id) > ($1.date, $1.entry.id) }
-            .prefix(visibleLimit)
-        let grouped = Dictionary(grouping: ordered) { AgentFeedDay($0.date) }.mapValues { $0.map(\.entry) }
+        let grouped = AgentFeedDay.sections(filtered, limit: visibleLimit) { dateFromISO($0.group.finishedAt) }
         cachedSections = AgentFeedDay.allCases.compactMap { day in
             guard let items = grouped[day], !items.isEmpty else { return nil }
             return (day: day, items: items)
@@ -757,7 +781,6 @@ struct AgentHome: View {
         }
         if !updates.isEmpty {
             for (k, v) in updates { checkedReviews[k] = v }
-            rebuildSections()
         }
     }
 
@@ -769,8 +792,8 @@ struct AgentHome: View {
         async let status: Void = loadConnectionsStatus()
         let (clientResult, summaryResult, _) = await (newClients, newSummary, status)
         guard !Task.isCancelled, store.credentials?.id == accountID else { return }
-        if let clientResult { clients = clientResult }
-        if let summaryResult { summary = summaryResult }
+        if let clientResult, clients != clientResult { clients = clientResult }
+        if let summaryResult, summary != summaryResult { summary = summaryResult }
     }
 
     private func loadConnectionsStatus() async {
@@ -780,7 +803,7 @@ struct AgentHome: View {
         async let links = try? store.loadAgentConnections()
         let (hookResult, linkResult) = await (newHooks, links)
         guard !Task.isCancelled, store.credentials?.id == accountID else { return }
-        if let hookResult { hooks = hookResult }
+        if let hookResult, hooks != hookResult { hooks = hookResult }
         if let linkResult { pendingConnections = linkResult.links.contains { !$0.approved && !$0.expired } }
     }
 
@@ -802,9 +825,8 @@ struct AgentHome: View {
                     groups[index].undoable = groups[index].undoable || group.undoable
                 }
                 visibleLimit += page.groups.count
-            } else { groups = page.groups }
+            } else if groups != page.groups { groups = page.groups }
             nextBefore = page.nextBefore; loaded = true; error = nil
-            rebuildSections()
             if groups.contains(where: { $0.taskID == nil && !$0.changes.isEmpty }) { _ = try? await store.loadChanges() }
         } catch {
             guard !Task.isCancelled, store.credentials?.id == accountID else { return }
@@ -816,8 +838,7 @@ struct AgentHome: View {
         guard let api = store.api else { return }
         if let response = try? await api.get("/v1/agent/followups", as: WorkoutQuestion.Inbox.self),
            !Task.isCancelled, store.credentials?.id == api.credentials.id {
-            followups = response.questions
-            rebuildSections()
+            if followups != response.questions { followups = response.questions }
         }
     }
 
@@ -857,19 +878,39 @@ struct AgentActivityCard: View {
     @State private var details: [Change] = []
     @State private var cachedFields: [(change: String, field: ReviewField)] = []
     private var actor: String { actorLabel(name: profile?.name ?? group.actorName, role: group.actorRole) }
-    private var result: AgentEditorialResult? { AgentEditorialResult(taskResult) ?? AgentEditorialResult(group.summary) }
     private var allUndone: Bool { !group.changes.isEmpty && group.changes.allSatisfy(\.undone) }
 
-    private func computeFields(from known: [Change]) -> [(change: String, field: ReviewField)] {
-        let byID = Dictionary(known.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return Array(group.changes.lazy.flatMap { item in
-            byID[item.id].map { change in
-                ReviewField.rows(before: change.before, after: change.after).filter(\.changed).prefix(3).map { (item.id, $0) }
-            } ?? []
-        }.prefix(3))
+    private struct PreviewKey: Equatable {
+        let task: String?
+        let ids: [String]
+        let historyCount: Int
+    }
+    private var previewKey: PreviewKey {
+        PreviewKey(task: group.taskID, ids: group.changes.map(\.id), historyCount: group.taskID == nil ? store.changes.count : 0)
+    }
+
+    // Only pass immutable API values to the background executor. The full review stays available.
+    private nonisolated static func computeFields(ids: [String], from known: [Change]) async -> [(change: String, field: ReviewField)] {
+        let wanted = Set(ids)
+        var byID: [String: Change] = [:]
+        for change in known where wanted.contains(change.id) && byID[change.id] == nil {
+            byID[change.id] = change
+            if byID.count == wanted.count { break }
+        }
+        var result: [(change: String, field: ReviewField)] = []
+        for id in ids {
+            guard !Task.isCancelled else { return [] }
+            guard let change = byID[id] else { continue }
+            for field in ReviewField.rows(before: change.before, after: change.after) where field.changed {
+                result.append((id, field))
+                if result.count == 3 { return result }
+            }
+        }
+        return result
     }
 
     var body: some View {
+        let result = AgentEditorialResult(taskResult) ?? AgentEditorialResult(group.summary)
         if group.changes.isEmpty {
             AgentEvaluationCard(id: group.id, actor: actor, avatar: profile?.avatar, date: group.finishedAt,
                                 result: result, records: result?.recordIDs ?? [], featured: featured) { EmptyView() }
@@ -888,18 +929,17 @@ struct AgentActivityCard: View {
                     VStack(alignment: .leading, spacing: 3) { reviewLink; undoAction }
                 }
             }.agentCard(22, inset: 16).opacity(allUndone ? 0.68 : 1)
-                .task(id: group.changes.map(\.id)) {
-                    if let taskID = group.taskID {
-                        if let results = try? await store.loadChanges(taskID: taskID), !Task.isCancelled {
-                            details = results
-                            cachedFields = computeFields(from: results)
-                        }
-                    } else {
-                        cachedFields = computeFields(from: store.changes)
-                    }
-                }
-                .onChange(of: store.changes.count) { _, _ in
-                    if group.taskID == nil { cachedFields = computeFields(from: store.changes) }
+                .task(id: previewKey) {
+                    let key = previewKey
+                    let source: [Change]
+                    if let taskID = key.task {
+                        guard let loaded = try? await store.loadChanges(taskID: taskID), !Task.isCancelled else { return }
+                        source = loaded
+                    } else { source = store.changes }
+                    let preview = await Self.computeFields(ids: key.ids, from: source)
+                    guard !Task.isCancelled, key == previewKey else { return }
+                    if key.task != nil { details = source }
+                    cachedFields = preview
                 }
         }
     }
@@ -1098,13 +1138,13 @@ struct AgentChangeLoader: View {
 /// 接入说明：与 CONNECT_YOUR_AGENT.md 保持一致的精简版。
 
 // MARK: 每个 Agent 的连接与使用情况
-struct AgentUsage: Decodable, Identifiable {
+struct AgentUsage: Decodable, Identifiable, Equatable {
     var connection: AgentConnection
     var changes7d: Int, records7d: Int
     var id: String { connection.id }
 }
-struct AgentSummaryResponse: Decodable {
-    struct Totals: Decodable { var calls: Int, changes: Int }
+struct AgentSummaryResponse: Decodable, Equatable {
+    struct Totals: Decodable, Equatable { var calls: Int, changes: Int }
     var since: String, days: Int, timeZone: String
     var agents: [AgentUsage], totals: Totals
 }
@@ -1222,7 +1262,7 @@ struct AgentOverviewView: View {
         .accessibilityIdentifier("agentUsage_" + usage.id)
         .contextMenu {
             Button { editingSettings = usage.connection } label: {
-                Label("编辑权限与专属 Prompt", systemImage: "slider.horizontal.3")
+                Label(usage.connection.isGrok ? "查看连接权限" : "编辑权限与专属 Prompt", systemImage: "slider.horizontal.3")
             }
             Button { editingProfile = usage.connection } label: {
                 Label("修改名字与头像", systemImage: "person.crop.circle")
@@ -1463,7 +1503,7 @@ private struct AgentCallHeatmapCard: View {
                 }
             }
         }
-        .bojiFocusGlassCard(radius: 20, inset: 14, dark: false)
+        .bojiCard(radius: 20, inset: 14)
     }
 }
 
@@ -1493,7 +1533,7 @@ struct AgentUsageDetail: View {
                     Button { editingSettings = true } label: {
                         let _ = promptRevision
                         let hasPrompt = AgentCustomPromptStore.hasPrompt(for: usage.connection.id)
-                        Label(hasPrompt ? "权限与 Prompt · 已设" : "权限与专属 Prompt", systemImage: "slider.horizontal.3")
+                        Label(usage.connection.isGrok ? "连接权限" : hasPrompt ? "权限与 Prompt · 已设" : "权限与专属 Prompt", systemImage: "slider.horizontal.3")
                     }
                     .buttonStyle(BojiSecondaryButtonStyle())
 
@@ -1586,7 +1626,7 @@ struct AgentGroupReview: View {
                         }.buttonStyle(BojiSecondaryButtonStyle()).disabled(busy).accessibilityIdentifier("agentGroupUndo")
                         Text("撤销只回滚本次修改，不影响你手动记录的数据")
                             .font(.system(size: 12)).foregroundStyle(BojiStyle.graphite).multilineTextAlignment(.center)
-                    }.agentDock()
+                    }.bojiStickyDock()
                 }
             }
             .task { await load() }.refreshable { await load() }
@@ -1691,7 +1731,6 @@ struct AgentManageView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onRefresh: () async -> Void
-    @State private var copyToolsExpanded = false
 
     var body: some View {
         ScrollView {
@@ -1706,6 +1745,10 @@ struct AgentManageView: View {
                         .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(BojiStyle.line, lineWidth: 1) }
                 }
                 account
+                if let api = store.api {
+                    ComputerOffers(api: api) { await store.sync(); await onRefresh() }
+                }
+                AgentAskSection()
                 AgentLinkSection()
                 if store.inbox.ready {
                     NavigationLink { DeliveryPreferences() } label: {
@@ -1714,7 +1757,6 @@ struct AgentManageView: View {
                 }
                 AgentPushSection(onChange: onRefresh)
                 rules
-                copyTools
             }.padding(16).accessibilityElement(children: .contain).accessibilityIdentifier("agentConnections")
         }.agentCanvas().navigationTitle("管理").navigationBarTitleDisplayMode(.inline)
             .refreshable { await store.refreshApprovals(); await onRefresh() }
@@ -1775,21 +1817,4 @@ struct AgentManageView: View {
         }.agentCard(22, inset: 15).accessibilityElement(children: .combine).accessibilityIdentifier("agentRules")
     }
 
-    private var copyTools: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { copyToolsExpanded.toggle() }
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "doc.on.clipboard").font(.system(size: 13, weight: .semibold)).foregroundStyle(BojiStyle.ink)
-                        .frame(width: 30, height: 30).background(BojiStyle.paper, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    Text("复制上下文到外部 Agent").font(AgentType.cardTitle)
-                    Spacer()
-                    Image(systemName: copyToolsExpanded ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(BojiStyle.graphite)
-                }.frame(minHeight: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityIdentifier("agentTab_ask")
-                .accessibilityValue(copyToolsExpanded ? "已展开" : "已收起")
-            if copyToolsExpanded { AgentAskSection() }
-        }.agentCard(20, inset: 14)
-    }
 }

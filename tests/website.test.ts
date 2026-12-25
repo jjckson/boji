@@ -6,7 +6,7 @@ import { test } from 'node:test';
 const dist = 'website/dist';
 const origin = 'https://getboji.com';
 const routes = ['', 'zh/'].flatMap((lang) =>
-  ['', 'story/', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
+  ['', 'start/', 'story/', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
 );
 const read = (name: string) => readFileSync(join(dist, name), 'utf8');
 
@@ -37,7 +37,7 @@ test('bilingual pages, metadata, static assets and local anchors', () => {
       assert.ok(existsSync(join(dist, file)), route + ' → ' + ref);
       if (target.hash && file.endsWith('.mp4')) {
         assert.match(target.hash, /^#t=\d+(?:\.\d+)?$/);
-        assert.ok(Number(target.hash.slice(3)) < 22);
+        assert.ok(Number(target.hash.slice(3)) < 27);
       } else if (target.hash)
         assert.ok(read(file).includes('id="' + decodeURIComponent(target.hash.slice(1)) + '"'), ref);
     }
@@ -61,7 +61,17 @@ test('home, film and brand story share the same localized message', () => {
     assert.ok(existsSync(join(dist, new URL(card).pathname)));
     assert.ok(home.includes('/assets/workout-help-' + lang + '.'));
     assert.equal(home.includes('/assets/workout-help-' + (lang === 'zh' ? 'en' : 'zh') + '.'), false);
-    assert.deepEqual([...home.matchAll(/data-start="([^"]+)"/g)].map(m => +m[1]), [0, 6.13, 10.42, 13.34]);
+    assert.deepEqual([...home.matchAll(/data-start="([^"]+)"/g)].map(m => +m[1]), [0, 6.13, 10.42, 13.34, 19.59]);
+    assert.match(home, /00:27/);
+    const docs = read(prefix + 'docs/index.html');
+    const fee = lang === 'zh' ? '波吉不收连接费' : 'Boji charges no connection fee';
+    assert.ok(home.includes(fee) && docs.includes(fee));
+    assert.ok(docs.includes('href="'+prefix+'start/#connect"'));
+    const start = read(prefix+'start/index.html');
+    for (const agent of ['claude','chatgpt','codex','grok','other'])
+      assert.ok(start.includes('data-path="'+agent+'"'));
+    assert.ok(start.includes('id="waitlist"') && start.includes('id="sampleRow"'));
+    assert.ok(start.includes('id="readText"') && start.includes('id="exampleText"'));
   }
 });
 

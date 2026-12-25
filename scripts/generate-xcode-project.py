@@ -16,7 +16,7 @@ objects = []
 def obj(name, text):
     objects.append(f"{uid(name)} = {{ {text} }};")
     return uid(name)
-sources = sorted(f for f in (ios / "Boji").glob("*.swift") if f.name != "AgentViews.swift")
+sources = sorted((ios / "Boji").glob("*.swift"))
 app_refs, app_builds = [], []
 for f in sources:
     ref = obj("ref" + f.name, f"isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {quote(f.name)}; sourceTree = \"<group>\";")
@@ -26,6 +26,8 @@ shared_ref = obj("refWorkoutActivity.swift", 'isa = PBXFileReference; lastKnownF
 app_builds.append(obj("buildWorkoutActivity.swift", f"isa = PBXBuildFile; fileRef = {shared_ref};"))
 widget_source_ref = obj("refBojiWidgets.swift", 'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BojiWidgets.swift; sourceTree = "<group>";')
 widget_info_ref = obj("refWidgetInfo", 'isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>";')
+widget_privacy_ref = obj("refWidgetPrivacy", 'isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>";')
+widget_privacy_build = obj("widgetPrivacyBuild", f"isa = PBXBuildFile; fileRef = {widget_privacy_ref};")
 widget_builds = [obj("widgetBuildBojiWidgets.swift", f"isa = PBXBuildFile; fileRef = {widget_source_ref};"),
                  obj("widgetBuildWorkoutActivity.swift", f"isa = PBXBuildFile; fileRef = {shared_ref};")]
 watch_refs, watch_builds = [], []
@@ -70,7 +72,7 @@ def refs(items):
 app_group = obj("appGroup", f'isa = PBXGroup; children = {refs(app_refs)}; path = Boji; sourceTree = "<group>";')
 test_group = obj("testGroup", f'isa = PBXGroup; children = ({test_ref},{validation_ref},); path = BojiUITests; sourceTree = "<group>";')
 shared_group = obj("sharedGroup", f'isa = PBXGroup; children = ({shared_ref},{wire_ref},); path = Shared; sourceTree = "<group>";')
-widget_group = obj("widgetGroup", f'isa = PBXGroup; children = ({widget_source_ref},{widget_info_ref},); path = BojiWidgets; sourceTree = "<group>";')
+widget_group = obj("widgetGroup", f'isa = PBXGroup; children = ({widget_source_ref},{widget_info_ref},{widget_privacy_ref},); path = BojiWidgets; sourceTree = "<group>";')
 watch_group = obj("watchGroup", f'isa = PBXGroup; children = {refs(watch_refs)}; path = BojiWatch; sourceTree = "<group>";')
 products = obj("products", f'isa = PBXGroup; children = ({app_product},{widget_product},{watch_product},{test_product},); name = Products; sourceTree = "<group>";')
 main_group = obj("mainGroup", f'isa = PBXGroup; children = ({app_group},{shared_group},{widget_group},{watch_group},{test_group},{products},); sourceTree = "<group>";')
@@ -90,7 +92,7 @@ watch_frameworks = phase("watchFrameworks", "PBXFrameworksBuildPhase", [])
 watch_resources = phase("watchResources", "PBXResourcesBuildPhase", [watch_privacy_build, watch_assets_build])
 widget_sources = phase("widgetSources", "PBXSourcesBuildPhase", widget_builds)
 widget_frameworks = phase("widgetFrameworks", "PBXFrameworksBuildPhase", [])
-widget_resources = phase("widgetResources", "PBXResourcesBuildPhase", [])
+widget_resources = phase("widgetResources", "PBXResourcesBuildPhase", [widget_privacy_build])
 test_sources = phase("testSources", "PBXSourcesBuildPhase", [test_build])
 test_frameworks = phase("testFrameworks", "PBXFrameworksBuildPhase", [])
 test_resources = phase("testResources", "PBXResourcesBuildPhase", [validation_build])

@@ -225,7 +225,7 @@ struct AgentPushEditor: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Button { Task { await save() } } label: { if saving { ProgressView() } else { Text("保存") } }
                     .buttonStyle(BojiPrimaryButtonStyle(tone: .signal)).disabled(saving || !valid)
-                    .accessibilityIdentifier("pushSave").agentDock()
+                    .accessibilityIdentifier("pushSave").bojiStickyDock()
             }
             .interactiveDismissDisabled(saving)
     }

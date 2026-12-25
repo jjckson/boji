@@ -142,7 +142,7 @@ import HealthKit
         }) ?? []
     }
     /// 体重双向同步（F-4）：最近 90 天 Apple 健康里的体重导入为 source=healthkit 的记录（按样本编号去重，
-    /// 跳过波吉自己写回的样本）；用户手动或 Agent 写入、还没写回过的体重写入 Apple 健康。
+    /// 跳过波吉自己写回的样本）；只将用户手动记录的体重写回 Apple 健康。
     func syncBodyMass(with app: AppStore) async {
         guard enabled, let store, !bodySyncing else { return }
         bodySyncing = true; defer { bodySyncing = false }
@@ -168,7 +168,7 @@ import HealthKit
                 try app.save(BodyMeasurement(occurredAt: isoDate(sample.startDate), weightKg: kg, source: "healthkit", healthKitUUID: uuid))
             }
             var written = bodyWritten
-            for (id, measurement) in local where measurement.source != "healthkit" && !written.contains(id) {
+            for (id, measurement) in local where measurement.source == "user" && !written.contains(id) {
                 guard let kg = measurement.weightKg else { continue }
                 let date = dateFromISO(measurement.occurredAt)
                 guard date != .distantPast else { continue }

@@ -1,3 +1,4 @@
+import { enqueueReview } from './review-policy.js';
 import { Collaboration } from './collaboration.js';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
@@ -9,9 +10,8 @@ import { routeTask } from './model-policy.js';
 import { EventEmitter } from 'node:events';
 import { beginExternalSchema, progressExternalSchema, finishExternalSchema } from './external-schema.js';
 
-export class DomainError extends Error {
-  constructor(public status: number, public code: string, message: string, public details?: unknown) { super(message); }
-}
+import { DomainError } from './domain-error.js';
+export { DomainError };
 type Workout = ReturnType<typeof dataSchemas.workout.parse>;
 // Wholesale Agent saves must not erase local facts. Explicit corrections use update_training_set.
 function preserveRecordedSets(original:Workout, next:Workout) {
@@ -72,6 +72,7 @@ export class Store {
     chmodSync(resolve(this.root, 'workspace.sqlite'), 0o600);
     this.db.exec([
       'PRAGMA journal_mode=WAL', 'PRAGMA foreign_keys=ON',
+      'CREATE TABLE IF NOT EXISTS grok_grants (invite_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, client_id TEXT UNIQUE)',
       'CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY,kind TEXT NOT NULL,data TEXT NOT NULL,version INTEGER NOT NULL,archived INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS changes (seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT UNIQUE NOT NULL,record_id TEXT NOT NULL,before_json TEXT,after_json TEXT NOT NULL,actor_id TEXT NOT NULL,actor_name TEXT NOT NULL,actor_role TEXT NOT NULL,task_id TEXT,created_at TEXT NOT NULL,reason TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS agent_activity_hidden (change_id TEXT PRIMARY KEY)',
@@ -89,6 +90,7 @@ export class Store {
       'CREATE INDEX IF NOT EXISTS tasks_conversation ON tasks(conversation_id,created_at)',
       'CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT,task_id TEXT NOT NULL,type TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS workers (id TEXT PRIMARY KEY,name TEXT NOT NULL,last_seen INTEGER NOT NULL,auth_ready INTEGER NOT NULL,last_error TEXT)',
+      'CREATE TABLE IF NOT EXISTS computer_agents (client_id TEXT PRIMARY KEY REFERENCES clients(id),provider TEXT NOT NULL,credential_hash TEXT NOT NULL UNIQUE)',
       'CREATE TABLE IF NOT EXISTS workout_proposals (id TEXT PRIMARY KEY,record_id TEXT NOT NULL,base_version INTEGER NOT NULL,proposed_json TEXT NOT NULL,summary TEXT NOT NULL,actor_id TEXT NOT NULL,actor_name TEXT NOT NULL,task_id TEXT,status TEXT NOT NULL DEFAULT \'pending\',created_at TEXT NOT NULL,resolved_at TEXT)',
       'CREATE INDEX IF NOT EXISTS workout_proposals_record ON workout_proposals(record_id,status,created_at)',
     ].join(';') + ';');
@@ -181,9 +183,9 @@ export class Store {
   }
   /** Agents connected through an App-issued link or invite (the other agent identities are listed by listClients). */
   listAgentLinks() {
-    return (this.db.prepare("SELECT id,name,access,expires_at,created_at,last_seen_at,via,kinds,approval FROM clients WHERE via IN ('link','invite') AND revoked=0 ORDER BY created_at DESC,id").all() as any[])
-      .map(row=>({id:row.id as string,name:row.name as string,via:row.via as 'link'|'invite',access:(row.access==='read'?'read':'write') as 'read'|'write',kinds:(row.kinds?JSON.parse(row.kinds):null) as RecordKind[]|null,
-        approved:row.approval!=='pending',expiresAt:(row.expires_at??null) as string|null,expired:!!row.expires_at&&row.expires_at<=now(),createdAt:row.created_at as string,lastSeenAt:(row.last_seen_at??null) as string|null}));
+    return (this.db.prepare("SELECT id,name,access,expires_at,created_at,last_seen_at,via,kinds,approval,EXISTS(SELECT 1 FROM grok_grants WHERE client_id=clients.id) AS grok FROM clients WHERE via IN ('link','invite') AND revoked=0 ORDER BY created_at DESC,id").all() as any[])
+      .map(row=>({id:row.id as string,name:row.grok&&/^cursor$/i.test(row.name.trim())?'Grokbot':row.name as string,via:row.via as 'link'|'invite',access:(row.access==='read'?'read':'write') as 'read'|'write',kinds:(row.kinds?JSON.parse(row.kinds):null) as RecordKind[]|null,
+        ...(row.grok?{provider:'grok' as const}:{}),approved:row.approval!=='pending',expiresAt:(row.expires_at??null) as string|null,expired:!!row.expires_at&&row.expires_at<=now(),createdAt:row.created_at as string,lastSeenAt:(row.last_seen_at??null) as string|null}));
   }
   revokeAgentLink(id: string) {
     if(!this.db.prepare("UPDATE clients SET revoked=1 WHERE id=? AND via IN ('link','invite') AND revoked=0").run(id).changes) throw new DomainError(404,'link_not_found','这个 Agent 连接不存在或已撤销。');
@@ -258,7 +260,7 @@ export class Store {
         savedAt:exact?.saved_at??null,latestSavedVersion:latest?.version??null};
     }),meaning:'手机保存回执由 App 在本机数据库保存成功后上报；不代表用户已查看，也不保证所有附件已下载。'};
   }
-  listClients() { return this.db.prepare('SELECT c.id,c.name,c.role,c.revoked,c.created_at,c.last_seen_at,c.via,p.registered_at FROM clients c LEFT JOIN phone_devices p ON p.client_id=c.id').all().map((row:any)=>({id:row.id,name:row.name,role:row.role,revoked:!!row.revoked,createdAt:row.created_at,lastSeenAt:row.last_seen_at,via:row.via??null,deviceKind:row.registered_at?'phone':null,receiptSupported:!!row.registered_at})); }
+  listClients() { return this.db.prepare("SELECT c.id,CASE WHEN lower(trim(c.name))='cursor' AND EXISTS(SELECT 1 FROM grok_grants WHERE client_id=c.id) THEN 'Grokbot' ELSE c.name END name,c.role,c.revoked,c.created_at,c.last_seen_at,c.via,p.registered_at FROM clients c LEFT JOIN phone_devices p ON p.client_id=c.id").all().map((row:any)=>({id:row.id,name:row.name,role:row.role,revoked:!!row.revoked,createdAt:row.created_at,lastSeenAt:row.last_seen_at,via:row.via??null,deviceKind:row.registered_at?'phone':null,receiptSupported:!!row.registered_at})); }
   revokeClient(id: string, actor: Actor) {
     if (id === actor.id) throw new DomainError(409,'self_revoke','请用另一台已配对设备撤销此凭据。');
     this.db.prepare('UPDATE clients SET revoked=1 WHERE id=?').run(id);
@@ -340,6 +342,11 @@ export class Store {
         const before = existing ? this.decodeRecord(existing) : null;
         if ((before?.version??0) !== input.expectedVersion) throw new DomainError(409,'version_conflict','资料已在另一端更新，请先查看差异。',{ latest:before });
         if (before && before.kind !== input.kind) throw new DomainError(409,'kind_conflict','资料类型不能修改。');
+        if (input.kind === 'body' && context.actor.role !== 'owner') {
+          const measurement = dataSchemas.body.parse(data);
+          if(measurement.source !== 'agent' || measurement.healthKitUUID !== undefined)
+            throw new DomainError(422,'body_source','助手只能提交来源为 agent 的身体记录，不能填写 Apple 健康样本编号。');
+        }
         if (before && input.kind === 'workout' && context.actor.role !== 'owner') {
           preserveRecordedSets(dataSchemas.workout.parse(before.data),data as Workout);
         }
@@ -368,6 +375,13 @@ export class Store {
   }
   private writeRecord(after:WorkspaceRecord,before:WorkspaceRecord|null,context:MutationContext,reason:string) {
     if(context.actor.kinds&&!context.actor.kinds.includes(after.kind))throw new DomainError(403,'kind_out_of_scope','这个 Agent 连接没有开放这类资料。');
+    // The owner saves timer transitions. No approval, history replay or agent
+    // mutation may interrupt a running set or resurrect an old timer.
+    if(after.kind==='workout' && !(context.actor.role==='owner' && (reason==='save'||reason==='archive'))) {
+      const running=(data:unknown)=>(data as Workout).exercises.some(ex=>ex.sets.some(s=>s.setStartedAt));
+      if((before && running(before.data)) || running(after.data))
+        throw new DomainError(409,'active_set','请先完成或停止当前组，再核对修改。');
+    }
     this.assertResourceQuota(before?0:1);
     // Keep the invariant for saves, restores and undo, inside the write transaction.
     const healthKitUUID=(after.data as any).healthKitUUID;
@@ -381,6 +395,7 @@ export class Store {
     this.db.prepare('INSERT INTO changes(id,record_id,before_json,after_json,actor_id,actor_name,actor_role,task_id,created_at,reason) VALUES(?,?,?,?,?,?,?,?,?,?)')
       .run(randomUUID(),after.id,before?json(before):null,json(after),context.actor.id,context.actor.name,context.actor.role,context.taskID??null,now(),reason);
     this.collaboration.recordChanged(after);
+    if(context.actor.role==='owner'&&reason==='save')enqueueReview(this,before,after,context.actor);
     this.notify('records');
     if(context.taskID&&context.actor.role==='agent')this.db.prepare('UPDATE tasks SET lease_expires=? WHERE id=?').run(Date.now()+this.externalLeaseMilliseconds,context.taskID);
   }
@@ -400,7 +415,12 @@ export class Store {
       const r=this.collaboration.forTask(context.taskID);
       if(r){
         if(context.actor.kinds&&!context.actor.kinds.includes('workout'))throw new DomainError(403,'kind_out_of_scope','未授权训练。');
-        if(data.planID)this.assertRecordAccess(data.planID,context.actor);
+        // A draft can introduce a plan reference. For an assigned existing
+        // workout, prepare() enforces unchanged plan ID, day and version.
+        // Its source plan never has to be opened by a workout-only agent.
+        if(input.baseVersion===0){
+          if(data.planID)this.assertRecordAccess(data.planID,context.actor);
+        }else this.assertRecordAccess(input.recordID,context.actor);
         return this.idempotent(context.actor.id+':proposal:'+input.requestID,{...input,taskID:context.taskID},()=>{
           const next=this.collaboration.prepare(context.taskID!,r,input.recordID,input.baseVersion,data);
           checkPlannedProposal(next.data);
@@ -506,6 +526,21 @@ export class Store {
           throw new DomainError(422, 'proposal_scope', '只允许修改本次安排。');
         }
         checkPlannedProposal(finalData);
+        // When the owner accepts a different target mid-session, the last actual
+        // weight must not silently override it. Leave recorded and manual sets alone.
+        if (r && original.status === 'in_progress') {
+          for (const exercise of finalData.exercises) {
+            const previous = original.exercises.find(ex => ex.id === exercise.id);
+            const weight = exercise.targets?.weightKg;
+            if (!previous || weight == null || weight === previous.targets?.weightKg) continue;
+            for (const set of exercise.sets) {
+              if (set.completed || set.skipped || set.firstCompletedAt || set.notes || set.useTargetValues === false ||
+                  set.weightKg != null || set.reps != null || set.durationSeconds != null ||
+                  set.distanceKm != null || set.exertion != null) continue;
+              set.useTargetValues = true;
+            }
+          }
+        }
         // An owner can explicitly correct a misplaced set. IDs need only be unique within each exercise.
         const kept = new Map<string,number>();
         for (const ex of finalData.exercises) for (const s of ex.sets) {
@@ -537,6 +572,10 @@ export class Store {
         const before=this.assertRecordAccess(id,context.actor);
         if (before.version!==expectedVersion) throw new DomainError(409,'version_conflict','资料已有新版本。',{latest:before});
         const after={...before,archived:true,version:before.version+1,updatedAt:now()};
+        if(before.kind==='workout' && context.actor.role==='owner'){
+          after.data=structuredClone(before.data);
+          for(const ex of (after.data as Workout).exercises)for(const set of ex.sets)delete set.setStartedAt;
+        }
         this.writeRecord(after,before,context,'archive'); return after;
       });
     });
@@ -564,6 +603,7 @@ export class Store {
       if (previousUndo && (json(current.data)!==json(originalAfter.data)||current.archived!==originalAfter.archived)) throw new DomainError(409,'undo_conflict','所选修改之间还有其他变更。',{latest:current});
       const originalBefore=row.before_json?JSON.parse(row.before_json) as WorkspaceRecord:null;
       const after:WorkspaceRecord={...current,data:originalBefore?.data??current.data,archived:originalBefore?originalBefore.archived:true,version:current.version+1,updatedAt:now()};
+      if(row.reason==='archive' && current.kind==='workout')after.data=current.data;
       this.writeRecord(after,current,{actor},'undo:'+row.id);
       if(row.task_id && row.reason==='proposal_accept')this.collaboration.undone(row.task_id);
       results.unshift(after);
@@ -721,13 +761,17 @@ export class Store {
     const input=finishExternalSchema.parse(raw);
     return this.transaction(()=>this.idempotent(actor.id+':'+input.requestID,{operation:'finish_external',...input},()=>{
       this.assertExternalTask(input.taskID,actor);
-      const status=input.status??(input.result?.questions.length?'needs_input':'succeeded');
+      let status=input.status??(input.result?.questions.length?'needs_input':'succeeded');
       if(status==='failed') {
         if(!input.error||input.result)throw new DomainError(422,'result_status','失败任务需要错误说明，不能同时报告成功结果。');
       }else {
         if(!input.result||input.error||(input.result.questions.length>0)!==(status==='needs_input'))throw new DomainError(422,'result_status','请提交完整结果；有待补充问题时使用 needs_input。');
         for(const id of input.result.referencedRecordIDs)this.assertRecordAccess(id,actor);
         for(const evidence of input.result.evidence)if(this.assertRecordAccess(evidence.recordID,actor).version<evidence.version)throw new DomainError(422,'invalid_evidence','引用了不存在的记录版本。');
+      }
+      if(status==='needs_input'&&input.result&&this.collaboration.isProposalConfirmation(input.taskID,input.result.questions)){
+        status='succeeded';
+        input.result={...input.result,questions:[]};
       }
       const routine=this.db.prepare('SELECT resumed FROM routine_followups WHERE task_id=?').get(input.taskID);
       if(routine&&status==='needs_input'){
@@ -792,7 +836,7 @@ export class Store {
     return this.status();
   }
   status() {
-    const workers=this.db.prepare('SELECT * FROM workers ORDER BY last_seen DESC').all() as any[];
+    const workers=this.db.prepare('SELECT w.* FROM workers w JOIN clients c ON c.id=w.id WHERE c.revoked=0 AND (c.expires_at IS NULL OR c.expires_at>?) ORDER BY last_seen DESC').all(now()) as any[];
     return {agentPaused:this.paused,workerOnline:workers.some(row=>Date.now()-row.last_seen<30000 && row.auth_ready),workers:workers.map(row=>({id:row.id,name:row.name,online:Date.now()-row.last_seen<30000,authReady:!!row.auth_ready,lastError:row.last_error,lastSeenAt:new Date(row.last_seen).toISOString()}))};
   }
   expireLeases() {
@@ -803,12 +847,14 @@ export class Store {
       this.addEvent(row.id,'status',{status:'interrupted'});
     }
   }
-  claim(actor:Actor) {
+  claim(actor:Actor,computer?:import('./computer-contract.js').ComputerProvider) {
     this.collaboration.sweep();
     if(this.paused) return null;
     return this.transaction(()=> {
       if(this.db.prepare('SELECT id FROM tasks WHERE status=? AND origin=?').get('running','app')) return null;
-      const assigned=this.collaboration.claimWorker(actor);
+      const assigned=this.collaboration.claimWorker(actor,computer);
+      // Paired computers never fall through to the shared legacy queue.
+      if(computer&&!assigned)return null;
       const row=(assigned?this.db.prepare('SELECT * FROM tasks WHERE id=?').get(assigned):
         this.db.prepare("SELECT * FROM tasks WHERE status='queued' AND origin='app' AND NOT EXISTS (SELECT 1 FROM collaboration_runs WHERE task_id=tasks.id) ORDER BY created_at,id LIMIT 1").get()) as any;
       if(!row) return null;
@@ -842,6 +888,13 @@ export class Store {
   finish(id:string,token:string,actor:Actor,status:string,result:string|null,error:string|null) {
     return this.transaction(()=>{
     this.keepLease(id,token,actor);
+    if(status==='needs_input'&&result){
+      const parsed=JSON.parse(result);
+      if(this.collaboration.isProposalConfirmation(id,parsed.questions)){
+        status='succeeded';
+        result=json({...parsed,questions:[]});
+      }
+    }
     this.db.prepare('UPDATE tasks SET status=?,result=?,error=?,updated_at=?,lease_token=NULL WHERE id=?').run(status,result,error,now(),id);
     this.addEvent(id,'status',{status}); return this.getTask(id);
     });

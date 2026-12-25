@@ -17,14 +17,18 @@ domain = (root / 'ios/Boji/Domain.swift').read_text()
 store = (root / 'ios/Boji/AppStore.swift').read_text()
 # Compile production models/methods unchanged; replace only networking and unrelated app state.
 model = domain[:domain.index('struct AgentTask:')] + '\n' + domain[domain.index('struct ProfileActivity {'):]
-methods = store[store.index('    func reload()'):store.index('    func archive(_ record:')]
+methods = store[store.index('    private(set) var recordIndex ='):store.index('    func archive(_ record:')]
+methods += store[store.index('    func commitAcknowledgement('):store.index('    func sync() async')]
 harness = '''import Foundation
 import SwiftData
 @MainActor final class AppStore {
     let context: ModelContext
-    var records: [LocalRecord] = [], pending: [PendingMutation] = [], attachments: [LocalAttachment] = []
+    var pending: [PendingMutation] = [], attachments: [LocalAttachment] = []
     var programDrafts: [TrainingProgramDraft] = []
     var notice: String?
+    struct TestIdentity { let id: String }
+    var credentials: TestIdentity?
+    var receiptSupported = false
     init(_ context: ModelContext) { self.context = context; reload() }
     func sync() async {}
 '''+methods+'\n'+store[store.index('    var openWorkoutSessions:'):store.rindex('\n}')]+ '\n    func didFinishWorkout(_ workout: Workout, recordID: String) {}\n}\n'

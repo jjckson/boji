@@ -16,7 +16,7 @@
 <key>NSPhotoLibraryUsageDescription</key><string>选择器械照片来匹配训练动作，或选择食物、菜单、营养标签来记录饮食。</string>
 <key>NSHealthShareUsageDescription</key><string>读取最近 90 天的体重，显示在「我的」并同步到你的资料服务，供你自己的 Agent 读取；读取 Apple Watch 训练心率用于训练页、实时活动及平均和最高心率回看。心率不会发送给 Agent 或资料服务。</string>
 <key>NSHealthUpdateUsageDescription</key><string>把你在波吉完成的训练、手动记录的体重，以及 Apple Watch 采集的心率和活动能量保存到 Apple 健康。</string>
-<key>NSLocalNetworkUsageDescription</key><string>开发验证时连接同一网络中的个人资料服务。</string>
+<key>NSLocalNetworkUsageDescription</key><string>连接同一网络中由你指定的波吉资料服务，用于同步训练记录。</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>NSSupportsLiveActivities</key><true/>
 <key>UILaunchScreen</key><dict/>

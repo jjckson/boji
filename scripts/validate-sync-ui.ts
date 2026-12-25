@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, readySimulator } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -10,6 +11,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { Store } from '../service/store.js';
 import { createApp } from '../service/app.js';
 import { runtimeRoot } from '../service/paths.js';
+
+if (!process.argv.includes('--physical')) await acquireIOS();
 
 const physical = process.argv.includes('--physical');
 const legacyReceipts = process.argv.includes('--legacy-receipts');
@@ -118,11 +121,11 @@ try {
   const validationURL = physical ? baseURL.replace(':8787', ':8792') : 'http://localhost:8792';
   writeFileSync(resource, JSON.stringify({baseURL, code, triggerToken, validationURL, noteTitle, legacyReceipts}), {mode: 0o600});
   if (!physical) {
-    if (!wasBooted) execFileSync('/usr/bin/xcrun', ['simctl', 'boot', deviceID]);
+    readySimulator(deviceID);
     try {execFileSync('/usr/bin/xcrun', ['simctl', 'uninstall', deviceID, 'com.jakksey.boji.fitness'], {stdio: 'pipe'});} catch (error: any) {if (!String(error.stderr).includes('not installed')) throw error;}
   }
   const test = physical ? 'testPhysicalSyncRoundTrip' : 'testSyncStatusAndRoundTrip';
-  runner = spawn('/usr/bin/xcodebuild', ['-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=' + (physical ? 'iOS' : 'iOS Simulator') + ',id=' + deviceID,
+  runner = spawn('/usr/bin/xcodebuild', [...(physical ? [] : simulatorFlags), '-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=' + (physical ? 'iOS' : 'iOS Simulator') + ',id=' + deviceID,
     '-derivedDataPath', process.env.BOJI_SYNC_DERIVED_DATA ?? (physical ? '/private/tmp/boji-physical-sync-build' : '/private/tmp/boji-sync-ui-build'), '-resultBundlePath', resolve(root, 'Sync.xcresult'), '-only-testing:BojiUITests/BojiUITests/' + test,
     ...(physical ? ['-allowProvisioningUpdates'] : ['CODE_SIGN_IDENTITY=-']), 'test'], {stdio: ['ignore', 'pipe', 'pipe']});
   let log = ''; for (const stream of [runner.stdout, runner.stderr]) stream?.on('data', b => {log += b; writeFileSync(resolve(root, 'uitest.log'), log, {mode: 0o600});});

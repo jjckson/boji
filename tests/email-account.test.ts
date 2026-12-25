@@ -144,3 +144,26 @@ test('人机验证：缺省拒收、错误算力/篡改签名/重放/过期均�
   assert.equal(expired.statusCode,403);assert.equal(expired.json().error,'human_check_failed');
  }finally{await f.clean();}
 });
+
+test('删除托管邮箱账号会清除资料、头像和待验证登录码，重新注册不会恢复旧记录',async()=>{
+ const f=fixture();try{
+  const email='delete-me@example.test';
+  const signIn=async()=>{
+   const started=await f.start(email);assert.equal(started.statusCode,200);
+   const result=await f.verify(started.json().challengeID,f.sent.at(-1)!.code);
+   assert.equal(result.statusCode,200);return result.json();
+  };
+  const user=await signIn(),headers={authorization:'Bearer '+user.token};
+  assert.equal((await f.app.inject({method:'PATCH',url:'/v1/accounts/self',headers,payload:{displayName:'删除样例',avatar:'data:image/jpeg;base64,YWJj'}})).statusCode,200);
+  f.advance(61000);
+  const pending=await f.start(email);assert.equal(pending.statusCode,200);
+  assert.equal((await f.app.inject({method:'DELETE',url:'/v1/accounts/self',headers})).statusCode,200);
+  assert.equal(f.hub.db.prepare('SELECT * FROM accounts WHERE id=? OR email=?').get(user.accountID,email),undefined);
+  assert.equal(f.hub.db.prepare('SELECT * FROM email_challenges WHERE email=?').get(email),undefined);
+  assert.equal((await f.app.inject({url:'/v1/accounts/self',headers})).statusCode,401);
+  f.advance(61000);
+  const fresh=await signIn();assert.notEqual(fresh.accountID,user.accountID);
+  assert.equal(f.hub.account(fresh.accountID)?.avatar,null);
+  assert.equal(f.hub.account(fresh.accountID)?.displayName,'');
+ }finally{await f.clean();}
+});

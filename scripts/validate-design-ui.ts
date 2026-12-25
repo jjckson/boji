@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, readySimulator } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -5,6 +6,8 @@ import { resolve } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { Store } from '../service/store.js';
 import { createApp } from '../service/app.js';
+
+await acquireIOS();
 
 // Extends a passed, isolated simple-UI run. Never connects to a personal workspace.
 const previous = readFileSync('validation/latest-simple-training-ui.txt', 'utf8').trim();
@@ -43,11 +46,11 @@ try {
   const pair = store.createPairing('合成设计验收模拟器', 'owner');
   writeFileSync(connectionFile, JSON.stringify({baseURL: 'http://localhost:8791', code: pair.code, triggerToken: randomUUID()}), {mode: 0o600});
   await app.listen({host: '127.0.0.1', port: 8791});
-  if (device.state !== 'Booted') execFileSync('/usr/bin/xcrun', ['simctl', 'boot', simulatorID]);
+  readySimulator(simulatorID, device.state === 'Shutdown');
   // Reset only the app on the named test device. Re-pair against the copied fixture store.
   try { execFileSync('/usr/bin/xcrun', ['simctl', 'uninstall', simulatorID, 'com.jakksey.boji.fitness'], {stdio: 'pipe'}); }
   catch (error: any) { if (!String(error.stderr).includes('not installed')) throw error; }
-  runner = spawn('/usr/bin/xcodebuild', ['-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID,
+  runner = spawn('/usr/bin/xcodebuild', [...simulatorFlags, '-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID,
     '-derivedDataPath', '/private/tmp/boji-training-ui-build', '-resultBundlePath', resolve(root, 'DesignReview.xcresult'),
     '-only-testing:BojiUITests/BojiUITests/testGymModeReview', ...(process.env.BOJI_SKIP_TEST_DIAGNOSTICS === '1' ? ['-collect-test-diagnostics', 'never'] : []), 'CODE_SIGN_IDENTITY=-', 'test'], {stdio: ['ignore', 'pipe', 'pipe']});
   let log = ''; for (const stream of [runner.stdout, runner.stderr]) stream?.on('data', b => {log += b; writeFileSync(resolve(root, 'uitest.log'), log, {mode: 0o600});});

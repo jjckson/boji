@@ -1,5 +1,6 @@
 """Isolated training + actual Live Activity regression; creates/removes only its own simulator."""
 from pathlib import Path
+from ios_queue import acquire, ready, BUILD_FLAGS
 from datetime import datetime, timezone
 import os,json,sqlite3,subprocess,uuid,sys
 root=Path(__file__).resolve().parents[1]
@@ -7,16 +8,19 @@ out=root/'validation'/('rest-ui-'+datetime.now(timezone.utc).strftime('%Y%m%dT%H
 def run(args,**kw): return subprocess.run(args,cwd=root,check=True,text=True,**kw)
 def capture(args): return subprocess.check_output(args,cwd=root,text=True).strip()
 sim=None
+existing=os.environ.get('BOJI_OWNED_REST_SIMULATOR_ID')
+restore_shutdown=False
 receipt={'status':'running','syntheticFixtures':True,'modelWorkerStarted':False,'browserInstancesCreated':0,'physicalPhoneVerified':False}
+ios_lock = acquire()
 try:
-    sim=os.environ.get('BOJI_OWNED_REST_SIMULATOR_ID') or capture(['xcrun','simctl','create','Boji Plan UI Validation Rest '+str(uuid.uuid4())[:8],'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro','com.apple.CoreSimulator.SimRuntime.iOS-27-0'])
+    sim=existing or capture(['xcrun','simctl','create','Boji Plan UI Validation Rest '+str(uuid.uuid4())[:8],'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro','com.apple.CoreSimulator.SimRuntime.iOS-27-0'])
     inventory=json.loads(capture(['xcrun','simctl','list','devices','--json']))
     device=next(d for ds in inventory['devices'].values() for d in ds if d['udid']==sim)
     assert device['name'].startswith('Boji Plan UI Validation Rest ')
     receipt['simulatorID']=sim
-    if device['state']!='Booted': run(['xcrun','simctl','boot',sim],stdout=subprocess.DEVNULL)
-    run(['xcrun','simctl','bootstatus',sim,'-b'],stdout=subprocess.DEVNULL)
-    env=dict(os.environ,BOJI_PLAN_SIMULATOR_ID=sim,BOJI_SKIP_TEST_DIAGNOSTICS='1')
+    restore_shutdown=bool(existing and device['state']=='Shutdown')
+    ready(sim)
+    env=dict(os.environ,BOJI_IOS_QUEUE_PARENT=str(os.getpid()),BOJI_PLAN_SIMULATOR_ID=sim,BOJI_SKIP_TEST_DIAGNOSTICS='1')
     retry_only='--retry-only' in sys.argv
     if not retry_only:
         with (out/'training.log').open('w') as log:
@@ -28,7 +32,7 @@ try:
     tests=['testLiveCompletionFailureRecovery'] if retry_only else ['testLiveActivityRestTimer','testLiveCompletionFailureRecovery','testSetEditAndReplacement']
     with (out/'live-activity.log').open('w') as log:
         run(['xcodebuild','-project','ios/Boji.xcodeproj','-scheme','Boji','-destination','platform=iOS Simulator,id='+sim,
-             '-derivedDataPath','/private/tmp/boji-plan-batch1-build','-resultBundlePath',str(out/'RestAndRegression.xcresult'),'-parallel-testing-enabled','NO','-collect-test-diagnostics','never',
+             '-derivedDataPath','/private/tmp/boji-plan-batch1-build','-resultBundlePath',str(out/'RestAndRegression.xcresult'),*BUILD_FLAGS,'-collect-test-diagnostics','never',
              *['-only-testing:BojiUITests/BojiUITests/'+test for test in tests],'CODE_SIGN_IDENTITY=-','test'],stdout=log,stderr=subprocess.STDOUT,timeout=900)
     container=Path(capture(['xcrun','simctl','get_app_container',sim,'com.jakksey.boji.fitness','data']))
     database=sqlite3.connect('file:'+str(container/'Library/Application Support/default.store')+'?mode=ro',uri=True)
@@ -56,7 +60,9 @@ try:
 except Exception as error:
     receipt.update(status='failed',error=str(error));raise
 finally:
-    if sim:
+    if restore_shutdown:
+        run(['xcrun','simctl','shutdown',sim],timeout=90)
+    if sim and not existing:
         subprocess.run(['xcrun','simctl','shutdown',sim],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         run(['xcrun','simctl','delete',sim],stdout=subprocess.DEVNULL)
         inventory=json.loads(capture(['xcrun','simctl','list','devices','--json']))

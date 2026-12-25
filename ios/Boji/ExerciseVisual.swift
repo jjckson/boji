@@ -107,7 +107,7 @@ struct ExerciseDemonstration: View {
                     BojiMorphText(text: phaseLabel, font: .caption2.weight(.semibold), color: BojiStyle.chalk)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .bojiLiquidGlass(.obsidian(interactive: false), in: Capsule())
+                        .bojiSurface(.plate, in: Capsule())
                         .padding(10)
                         .allowsHitTesting(false)
                 }
@@ -129,7 +129,7 @@ struct ExerciseDemonstration: View {
                                 .foregroundStyle(BojiStyle.chalk)
                                 .padding(.horizontal, 13)
                                 .frame(minHeight: 36)
-                                .bojiLiquidGlass(.inkTint(interactive: true), in: Capsule())
+                                .bojiSurface(.ink, in: Capsule())
                         }
                         .buttonStyle(BojiPressStyle())
                         .accessibilityIdentifier("toggleExerciseDemo")
@@ -151,11 +151,9 @@ struct ExerciseDemonstration: View {
                         .tint(BojiStyle.muscle)
                         .accessibilityLabel("拖动查看动作轨迹")
 
-                        BojiGlassContainer(spacing: 8) {
-                            HStack(spacing: 4) {
-                                poseJumpButton("起始", target: 0.0)
-                                poseJumpButton("收缩", target: (drawing?.contractedAtEnd ?? true) ? 1.0 : 0.0)
-                            }
+                        HStack(spacing: 4) {
+                            poseJumpButton("起始", target: 0.0)
+                            poseJumpButton("收缩", target: (drawing?.contractedAtEnd ?? true) ? 1.0 : 0.0)
                         }
                     }
                 }
@@ -193,7 +191,7 @@ struct ExerciseDemonstration: View {
                 .foregroundStyle(active ? BojiStyle.chalk : BojiStyle.graphite)
                 .padding(.horizontal, 9)
                 .frame(minHeight: 32)
-                .bojiLiquidGlass(active ? .inkTint(interactive: true) : .frost(interactive: true), in: Capsule())
+                .bojiSurface(active ? .ink : .card, in: Capsule())
         }
         .buttonStyle(BojiPressStyle())
     }

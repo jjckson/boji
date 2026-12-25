@@ -27,13 +27,22 @@ struct TrainingCalendarModel {
             let workout = entry.workout
             let isRest = workout.exercises.isEmpty && workout.sessionIsClosed && workout.status == "completed" && workout.planDayID != nil
             return entry.occurredAt != .distantPast &&
-                (isRest || workout.exercises.flatMap(\.analyticsSets).contains(where: TrainingAnalytics.counted))
+                (isRest || workout.exercises.contains { $0.sets.contains(where: TrainingAnalytics.counted) })
         }
         let grouped = Dictionary(grouping: eligible) { calendar.startOfDay(for: $0.occurredAt) }
         days = Dictionary(uniqueKeysWithValues: grouped.map { date, entries in
-            let sets = entries.flatMap { $0.workout.exercises.flatMap(\.analyticsSets) }.filter(TrainingAnalytics.counted)
+            var count = 0
+            var volume = 0.0
+            for entry in entries {
+                for exercise in entry.workout.exercises {
+                    for set in exercise.analyticsSets where TrainingAnalytics.counted(set) {
+                        count += 1
+                        volume += TrainingAnalytics.volume(set)
+                    }
+                }
+            }
             return (date, Day(date: date, workouts: entries,
-                              totalSets: sets.count, totalVolumeKg: sets.map(TrainingAnalytics.volume).reduce(0, +)))
+                              totalSets: count, totalVolumeKg: volume))
         })
     }
 
@@ -128,7 +137,7 @@ struct TrainingCalendarView: View {
                     .accessibilityIdentifier("trainingCalendarMonth")
                 monthStep(1)
             }
-            Text("\(days.count) 天出勤 · \(sets) 组 · \(volume.short) kg").font(.subheadline.weight(.semibold))
+            Text("\(days.count) 天出勤 · \(sets) 组 · \(volume.massText)").font(.subheadline.weight(.semibold))
             HStack(spacing: 5) {
                 Spacer()
                 Text("少")

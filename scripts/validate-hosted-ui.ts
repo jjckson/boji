@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, readySimulator } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -8,6 +9,8 @@ import { AccountHub, createHostedApp } from '../service/hub.js';
 import { PublicAuth } from '../service/public-auth.js';
 import { invitationURL } from '../service/connection-schema.js';
 import type { IdentityVerifier } from '../service/apple-identity.js';
+
+await acquireIOS();
 
 // 托管首次引导（F-5）与营养目标（F-3）验收：本机起一个隔离的托管 hub，按 scripts/hosted-invite.ts 的方式
 // 建立邀请账号，预置合成的营养目标与一餐；App 从未连接状态进入引导、确认托管邀请、生成 Agent 连接码、
@@ -66,14 +69,14 @@ try {
   writeFileSync(connectionFile, JSON.stringify({invitationURL: invitation, validationURL: 'http://localhost:' + (port + 2) + '/__hosted-validation', triggerToken, accountLabel: label}), {mode: 0o600});
   await app.listen({host: '127.0.0.1', port});
   await control.listen({host: '127.0.0.1', port: port + 2});
-  if (device.state !== 'Booted') execFileSync('/usr/bin/xcrun', ['simctl', 'boot', simulatorID]);
+  readySimulator(simulatorID, device.state === 'Shutdown');
   try { execFileSync('/usr/bin/xcrun', ['simctl', 'uninstall', simulatorID, 'com.jakksey.boji.fitness'], {stdio: 'pipe'}); }
   catch (error: any) { if (!String(error.stderr).includes('not installed')) throw error; }
   // Keychain items outlive an uninstall; without this the App keeps an earlier run's credentials and is never "unconnected".
   // Only the dedicated validation simulator (checked above) is reset.
   execFileSync('/usr/bin/xcrun', ['simctl', 'keychain', simulatorID, 'reset']);
   const extra = process.env.BOJI_SKIP_TEST_DIAGNOSTICS === '1' ? ['-collect-test-diagnostics', 'never'] : [];
-  runner = spawn('/usr/bin/xcodebuild', ['-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID,
+  runner = spawn('/usr/bin/xcodebuild', [...simulatorFlags, '-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID,
     '-derivedDataPath', '/private/tmp/boji-training-ui-build', '-resultBundlePath', resolve(root, 'HostedReview.xcresult'), ...extra,
     '-only-testing:BojiUITests/BojiUITests/testHostedOnboardingAndNutritionTargets', 'CODE_SIGN_IDENTITY=-', 'test'], {stdio: ['ignore', 'pipe', 'pipe']});
   let log = ''; for (const stream of [runner.stdout, runner.stderr]) stream?.on('data', b => {log += b; writeFileSync(resolve(root, 'uitest.log'), log, {mode: 0o600});});

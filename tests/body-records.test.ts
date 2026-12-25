@@ -88,6 +88,10 @@ test('MCP save_body / get_record / list_records / get_context 通过 SDK 输出�
     for(const name of ['get_record','list_records','get_context']){const tool=tools.find(tool=>tool.name===name)!;assert.ok(tool.outputSchema);assert.equal(tool.annotations?.readOnlyHint,true);}
     const {task}=await call('begin_external_task',{prompt:'记录今天的体重',provider:'codex',requestID:'begin'});
     const data={...body,occurredAt:new Date().toISOString(),source:'agent'};
+    for (const invalid of [{...data,source:'user'},{...data,source:'healthkit'},{...data,healthKitUUID:'sample'}]){
+      const denied=await client.callTool({name:'save_body',arguments:{taskID:task.id,id:'false-origin',data:invalid,expectedVersion:0,requestID:'invalid-'+invalid.source}});
+      assert.equal(denied.isError,true);
+    }
     const missingTask=await client.callTool({name:'save_body',arguments:{id:'mcp-body',data,expectedVersion:0,requestID:'save'}});assert.equal(missingTask.isError,true);
     const saved=await call('save_body',{taskID:task.id,id:'mcp-body',data,expectedVersion:0,requestID:'save'});assert.equal(saved.kind,'body');
     assert.equal(saved.delivery.serverSaved,true);assert.equal(saved.delivery.phoneState,'no_registered_phone');

@@ -350,10 +350,10 @@ private struct TrainingReportContent: View {
     private func volume(_ r: TrainingReport, isActive: Bool) -> some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .lastTextBaseline, spacing: 6) {
-                numeric(r.volumeKg >= 1000 ? (r.volumeKg / 1000).short : r.volumeKg > 0 ? r.volumeKg.short : r.sets.formatted(), size: 80)
-                Text(r.volumeKg >= 1000 ? "TONS" : r.volumeKg > 0 ? "KG" : "完成组").font(.bojiLabel)
+                numeric(BojiMass.current == .kg && r.volumeKg >= 1000 ? (r.volumeKg / 1000).short : r.volumeKg > 0 ? r.volumeKg.massNumber : r.sets.formatted(), size: 80)
+                Text(BojiMass.current == .kg && r.volumeKg >= 1000 ? "TONS" : r.volumeKg > 0 ? BojiMass.current.rawValue.uppercased() : "完成组").font(.bojiLabel)
             }.modifier(PosterEntrance(isActive: isActive, offset: 19, scale: 0.92))
-            if r.volumeKg >= 1000 { Text("\(r.volumeKg.formatted(.number.precision(.fractionLength(0...2)))) kg").font(.caption).foregroundStyle(BojiStyle.ash) }
+            if BojiMass.current == .kg && r.volumeKg >= 1000 { Text("\(r.volumeKg.formatted(.number.precision(.fractionLength(0...2)))) kg").font(.caption).foregroundStyle(BojiStyle.ash) }
             if let comparison = r.comparison { Text(comparison).font(.headline).foregroundStyle(BojiStyle.signal)
                 .modifier(PosterEntrance(isActive: isActive, delay: 0.08)) }
             Text("\(r.sessions) 场训练 · \(r.activeDays) 天 · \(r.sets) 组").font(.headline)
@@ -384,7 +384,7 @@ private struct TrainingReportContent: View {
                             .modifier(PosterEntrance(isActive: isActive, delay: 0.10, offset: 14))
                         Text("\(favorite.sessions) 场 · \(favorite.sets) 组").font(.subheadline.weight(.semibold))
                         if let estimate = favorite.bestEstimated1RM {
-                            Text("最佳估算 1RM · \(estimate.short) kg").font(.bojiLabel).padding(8)
+                            Text("最佳估算 1RM · \(estimate.massText)").font(.bojiLabel).padding(8)
                                 .background(BojiStyle.ink, in: Capsule()).foregroundStyle(BojiStyle.signal)
                                 .modifier(PosterEntrance(isActive: isActive, delay: 0.16))
                         }
@@ -434,8 +434,8 @@ private struct TrainingReportContent: View {
                 Text(best.date.formatted(.dateTime.year().month().day())).font(.bojiLabel).foregroundStyle(BojiStyle.ash)
                 Text(best.title).font(.system(size: 39, weight: .black))
                 HStack(alignment: .lastTextBaseline, spacing: 6) {
-                    numeric(best.volumeKg > 0 ? best.volumeKg.short : best.completedSets.formatted(), size: 64)
-                    Text(best.volumeKg > 0 ? "KG" : "组").font(.bojiLabel)
+                    numeric(best.volumeKg > 0 ? best.volumeKg.massNumber : best.completedSets.formatted(), size: 64)
+                    Text(best.volumeKg > 0 ? BojiMass.current.rawValue.uppercased() : "组").font(.bojiLabel)
                 }.foregroundStyle(BojiStyle.signal).modifier(PosterEntrance(isActive: isActive, offset: 15, scale: 0.87))
                 Text(r.closingLine).font(.subheadline).foregroundStyle(BojiStyle.ash)
                     .modifier(PosterEntrance(isActive: isActive, delay: 0.09, offset: 12))

@@ -22,6 +22,7 @@ enum AgentDataKind: String, CaseIterable, Identifiable {
 
 struct AgentConnection: Decodable, Identifiable, Equatable {
     var id: String, name: String, via: String, access: String
+    var provider: String? = nil
     var kinds: [String]?
     var approved: Bool
     var expiresAt: String?
@@ -31,8 +32,11 @@ struct AgentConnection: Decodable, Identifiable, Equatable {
     var avatar: String?
     var canWrite: Bool { access == "write" }
     var isInvite: Bool { via == "invite" }
+    var isGrok: Bool { provider == "grok" }
+    var permissionLabel: String { isGrok ? "确认后调整" : canWrite ? "可微调" : "只读" }
 }
 struct AgentInvite: Decodable, Identifiable, Equatable {
+    var provider: String? = nil
     var id: String, name: String, access: String
     var kinds: [String]?
     var createdAt: String?, expiresAt: String
@@ -45,6 +49,7 @@ struct AgentApproval: Decodable, Identifiable, Equatable {
     var account: AgentPairingAccount?
     var avatar: String?
     var id: String, source: String, reason: String, name: String, client: String
+    var provider: String? = nil
     var origin: String?
     var code: String, access: String
     var kinds: [String]?
@@ -91,7 +96,7 @@ struct AgentConnectBody: Encodable {
         if includeExpiry { if let expiresInDays { try c.encode(expiresInDays, forKey: .expiresInDays) } else { try c.encodeNil(forKey: .expiresInDays) } }
     }
 }
-private struct DecisionBody: Encodable { var decision: String; var profile: AgentProfileBody? }
+private struct DecisionBody: Encodable { var decision: String; var profile: AgentProfileBody?; var confirmedCode: String? }
 
 extension AppStore {
     /// 旧资料服务没有这些接口时返回 nil。
@@ -103,6 +108,11 @@ extension AppStore {
     func createAgentLink(_ body: AgentConnectBody) async throws -> AgentLinkCreated {
         guard isAccountLoggedIn, let api else { throw APIError(message: "请先登录波吉，再使用 Agent。") }
         return try await api.send("/v1/agent/links", body: body, as: AgentLinkCreated.self)
+    }
+    func createGrokInvite() async throws -> AgentInviteCreated {
+        struct Consent: Encodable { let allowProposalDecisions: Bool }
+        guard isAccountLoggedIn, let api else { throw APIError(message: "请先登录波吉。") }
+        return try await api.send("/v1/agent/grok/invites", body: Consent(allowProposalDecisions: true), as: AgentInviteCreated.self)
     }
     func createAgentInvite(_ body: AgentConnectBody) async throws -> AgentInviteCreated {
         guard isAccountLoggedIn, let api else { throw APIError(message: "请先登录波吉，再使用 Agent。") }
@@ -145,7 +155,7 @@ extension AppStore {
     func decideApproval(_ approval: AgentApproval, allow: Bool, name: String? = nil, avatar: String? = nil) async throws {
         guard isAccountLoggedIn, let api else { throw APIError(message: "请先登录波吉，再使用 Agent。") }
         agentApprovalRevision += 1
-        _ = try await api.send("/v1/agent/approvals/" + approval.id, body: DecisionBody(decision: allow ? "allow" : "deny", profile: allow ? name.map { AgentProfileBody(name: $0, avatar: avatar) } : nil), as: AgentDecisionResult.self)
+        _ = try await api.send("/v1/agent/approvals/" + approval.id, body: DecisionBody(decision: allow ? "allow" : "deny", profile: allow ? name.map { AgentProfileBody(name: $0, avatar: avatar) } : nil, confirmedCode: allow && approval.provider == "grok" ? approval.code : nil), as: AgentDecisionResult.self)
         agentApprovals.removeAll { $0.id == approval.id }
         agentProfileRevision += 1
         Task { await self.refreshApprovals() }
@@ -399,7 +409,7 @@ struct AgentToolPieCard: View {
                 }
             }
         }
-        .bojiFocusGlassCard(radius: 20, inset: 16, dark: false)
+        .bojiCard(radius: 20, inset: 16)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agentAccessLog")
     }
@@ -451,100 +461,109 @@ struct AgentQuickSettingsSheet: View {
                         AgentProfileAvatar(name: connection.name, avatar: connection.avatar, size: 60)
                             .shadow(color: BojiStyle.ink.opacity(0.08), radius: 8, y: 3)
                         Text(connection.name).font(.headline).foregroundStyle(BojiStyle.ink)
-                        Text("独立配置此助手的权限与专属提示词").font(.caption).foregroundStyle(BojiStyle.graphite)
+                        Text(connection.provider == "grok" ? "聊天内确认后修改" : "独立配置此助手的权限与专属提示词").font(.caption).foregroundStyle(BojiStyle.graphite)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 4)
 
-                    BojiSectionCard(title: "权限与开放范围", footer: "切换为只读后，此助手只能分析与给建议，无法改动你的训练与饮食记录。") {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Picker("权限级别", selection: $access) {
-                                Text("只读").tag("read")
-                                Text("可读取与修改").tag("write")
-                            }
-                            .pickerStyle(.segmented)
+                    if connection.provider == "grok" {
+                        BojiSectionCard(title: "权限与开放范围", footer: "删除连接后，原来的提案卡也会失效。") {
+                            Text("只开放当前或下一节训练。你在卡片点采纳后，才会修改未完成的组。")
+                                .font(AgentType.body)
+                        }
+                    } else {
+                        BojiSectionCard(title: "权限与开放范围", footer: "切换为只读后，此助手只能分析与给建议，无法改动你的训练与饮食记录。") {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Picker("权限级别", selection: $access) {
+                                    Text("只读").tag("read")
+                                    Text("可读取与修改").tag("write")
+                                }
+                                .pickerStyle(.segmented)
 
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("开放资料范围").font(.caption.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
-                                TagFlowLayout {
-                                    ForEach(AgentDataKind.allCases) { kind in
-                                        let on = selectedKinds.contains(kind)
-                                        Button {
-                                            if on && selectedKinds.count > 1 { selectedKinds.remove(kind) }
-                                            else { selectedKinds.insert(kind) }
-                                        } label: {
-                                            HStack(spacing: 5) {
-                                                Image(systemName: kind.icon).font(.caption2)
-                                                Text(kind.title).font(.caption.weight(.semibold))
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("开放资料范围").font(.caption.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+                                    Text("保存后，该助手和对应的第三方 AI 服务商可处理选中的资料。身体数据可能含 Apple 健康导入的体重。")
+                                        .font(.footnote).foregroundStyle(BojiStyle.graphite)
+                                    TagFlowLayout {
+                                        ForEach(AgentDataKind.allCases) { kind in
+                                            let on = selectedKinds.contains(kind)
+                                            Button {
+                                                if on && selectedKinds.count > 1 { selectedKinds.remove(kind) }
+                                                else { selectedKinds.insert(kind) }
+                                            } label: {
+                                                HStack(spacing: 5) {
+                                                    Image(systemName: kind.icon).font(.caption2)
+                                                    Text(kind.title).font(.caption.weight(.semibold))
+                                                }
+                                                .foregroundStyle(on ? BojiStyle.chalk : BojiStyle.graphite)
+                                                .padding(.horizontal, 11)
+                                                .frame(minHeight: 34)
+                                                .background(on ? BojiStyle.ink : BojiStyle.paper, in: Capsule())
+                                                .overlay { Capsule().strokeBorder(on ? BojiStyle.ink : BojiStyle.line, lineWidth: 1) }
                                             }
-                                            .foregroundStyle(on ? BojiStyle.chalk : BojiStyle.graphite)
-                                            .padding(.horizontal, 11)
-                                            .frame(minHeight: 34)
-                                            .background(on ? BojiStyle.ink : BojiStyle.paper, in: Capsule())
-                                            .overlay { Capsule().strokeBorder(on ? BojiStyle.ink : BojiStyle.line, lineWidth: 1) }
+                                            .buttonStyle(BojiPressStyle())
                                         }
-                                        .buttonStyle(BojiPressStyle())
                                     }
                                 }
                             }
                         }
-                    }
 
-                    BojiSectionCard(
-                        title: "专属附加 Prompt（独立生效）",
-                        footer: "仅针对「\(connection.name)」生效。保存在本机并可在复制上下文或配置外部 Agent 系统提示词时一键带入。"
-                    ) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 7) {
-                                    ForEach(AgentCustomPromptStore.presets) { preset in
-                                        Button {
-                                            if customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                                customPrompt = preset.body
-                                            } else if !customPrompt.contains(preset.body) {
-                                                customPrompt += "\n" + preset.body
+                        BojiSectionCard(
+                            title: "专属附加 Prompt（独立生效）",
+                            footer: "仅针对「\(connection.name)」生效。保存在本机并可在复制上下文或配置外部 Agent 系统提示词时一键带入。"
+                        ) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 7) {
+                                        ForEach(AgentCustomPromptStore.presets) { preset in
+                                            Button {
+                                                if customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                                    customPrompt = preset.body
+                                                } else if !customPrompt.contains(preset.body) {
+                                                    customPrompt += "\n" + preset.body
+                                                }
+                                                BojiHaptics.tap()
+                                            } label: {
+                                                Label(preset.title, systemImage: "plus")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(BojiStyle.ink)
+                                                    .padding(.horizontal, 10)
+                                                    .frame(minHeight: 30)
+                                                    .background(BojiStyle.paper, in: Capsule())
+                                                    .overlay { Capsule().strokeBorder(BojiStyle.line, lineWidth: 1) }
                                             }
-                                            BojiHaptics.tap()
-                                        } label: {
-                                            Label(preset.title, systemImage: "plus")
-                                                .font(.caption2.weight(.semibold))
-                                                .foregroundStyle(BojiStyle.ink)
-                                                .padding(.horizontal, 10)
-                                                .frame(minHeight: 30)
-                                                .background(BojiStyle.paper, in: Capsule())
-                                                .overlay { Capsule().strokeBorder(BojiStyle.line, lineWidth: 1) }
+                                            .buttonStyle(BojiPressStyle())
                                         }
-                                        .buttonStyle(BojiPressStyle())
                                     }
                                 }
-                            }
 
-                            TextEditor(text: $customPrompt)
-                                .scrollContentBackground(.hidden)
-                                .font(.subheadline)
-                                .frame(minHeight: 112)
-                                .padding(10)
-                                .background(BojiStyle.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BojiStyle.line, lineWidth: 1) }
+                                TextEditor(text: $customPrompt)
+                                    .scrollContentBackground(.hidden)
+                                    .font(.subheadline)
+                                    .frame(minHeight: 112)
+                                    .padding(10)
+                                    .background(BojiStyle.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BojiStyle.line, lineWidth: 1) }
 
-                            HStack(spacing: 10) {
-                                Button {
-                                    UIPasteboard.general.string = customPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    copiedPrompt = true
-                                    BojiHaptics.tap()
-                                } label: {
-                                    Label(copiedPrompt ? "已复制提示词" : "复制专属 Prompt", systemImage: copiedPrompt ? "checkmark" : "doc.on.doc")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(BojiStyle.ink)
-                                }
-                                .disabled(customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                HStack(spacing: 10) {
+                                    Button {
+                                        UIPasteboard.general.string = customPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        copiedPrompt = true
+                                        BojiHaptics.tap()
+                                    } label: {
+                                        Label(copiedPrompt ? "已复制提示词" : "复制专属 Prompt", systemImage: copiedPrompt ? "checkmark" : "doc.on.doc")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(BojiStyle.ink)
+                                    }
+                                    .disabled(customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-                                Spacer()
+                                    Spacer()
 
-                                if !customPrompt.isEmpty {
-                                    Button("清空") { customPrompt = ""; copiedPrompt = false }
-                                        .font(.caption)
-                                        .foregroundStyle(BojiStyle.graphite)
+                                    if !customPrompt.isEmpty {
+                                        Button("清空") { customPrompt = ""; copiedPrompt = false }
+                                            .font(.caption)
+                                            .foregroundStyle(BojiStyle.graphite)
+                                    }
                                 }
                             }
                         }
@@ -575,17 +594,19 @@ struct AgentQuickSettingsSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .agentCanvas()
-            .navigationTitle("编辑助手")
+            .navigationTitle(connection.isGrok ? "连接权限" : "编辑助手")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await saveChanges() }
-                    } label: {
-                        if saving { ProgressView() } else { Text("保存").bold() }
+                if connection.provider != "grok" {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button {
+                            Task { await saveChanges() }
+                        } label: {
+                            if saving { ProgressView() } else { Text("保存").bold() }
+                        }
+                        .disabled(saving)
                     }
-                    .disabled(saving)
                 }
             }
             .sheet(isPresented: $confirmDelete) {
@@ -625,6 +646,8 @@ enum AgentToolLabel {
     static func text(_ tool: String) -> String {
         if tool.hasPrefix("save_") { return "保存" + (AgentDataKind(rawValue: String(tool.dropFirst(5)))?.title ?? "资料") }
         return [
+            "boji_workout": "读取本次训练", "boji_propose": "提出训练调整", "boji_show_proposal": "展示训练提案",
+            "boji_decide": "处理卡片选择", "boji_card_receipt": "核对设备保存", "boji_proposal_status": "查看提案结果",
             "get_context": "读取概况", "list_records": "查记录", "get_record": "读一条记录", "get_workout_progress": "读训练进度",
             "get_changes_since": "读新变化", "get_exercise_history": "查动作历史", "get_personal_records": "查个人纪录",
             "get_training_volume": "查训练量", "read_attachment": "看照片", "get_exercise_catalog": "查动作库",
@@ -740,7 +763,7 @@ struct AgentLinkSection: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(connection.name).font(AgentType.cardTitle).foregroundStyle(BojiStyle.ink)
                     HStack(spacing: 6) {
-                        AgentPill(title: connection.canWrite ? "可微调" : "只读",
+                        AgentPill(title: connection.permissionLabel,
                                   icon: connection.canWrite ? "pencil" : "eye",
                                   fill: connection.canWrite ? BojiStyle.signal.opacity(0.28) : BojiStyle.sunk)
                         Text(connection.expired ? "已过期" : !connection.approved ? "待确认" : "7 天 \(connection.calls7d ?? 0) 次")
@@ -753,7 +776,7 @@ struct AgentLinkSection: View {
         }.buttonStyle(.plain).accessibilityIdentifier("agentConnectionRow_" + connection.id)
             .contextMenu {
                 Button { editingConnection = connection } label: {
-                    Label("编辑权限与专属 Prompt", systemImage: "slider.horizontal.3")
+                    Label(connection.isGrok ? "查看连接权限" : "编辑权限与专属 Prompt", systemImage: "slider.horizontal.3")
                 }
                 Button(role: .destructive) { deletingConnection = connection } label: {
                     Label("删除这个连接", systemImage: "trash")
@@ -774,6 +797,7 @@ struct AgentLinkSection: View {
         }.buttonStyle(.plain).accessibilityIdentifier("agentInviteRow_" + invite.id)
     }
     static func summary(_ connection: AgentConnection) -> String {
+        if connection.provider == "grok" { return connection.expired ? "聊天内采纳 · 已过期" : "本次训练 · 聊天内确认后修改" }
         let access = connection.canWrite ? "可修改" : "只读"
         if connection.expired { return access + " · 已过期" }
         if !connection.approved { return access + " · 等待首次使用时确认" }
@@ -808,7 +832,7 @@ struct AgentConnectEditor: View {
     @State private var step = 1
     @State private var name = ""
     @State private var canWrite = false
-    @State private var kinds: Set<AgentDataKind> = Set(AgentDataKind.allCases)
+    @State private var kinds: Set<AgentDataKind> = [.workout]
     @State private var expiry: LinkExpiry = .quarter
     @State private var saving = false
     @State private var createdURL: String?
@@ -820,11 +844,16 @@ struct AgentConnectEditor: View {
     @State private var error: String?
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var invite: Bool { mode == .invite }
+    @State private var grokSelected = false
+    @State private var grokExpiry: String?
+    @Environment(\.openURL) private var openURL
+    private var grok: Bool { invite && grokSelected && trimmed == AgentBrand.grok.displayName }
 
     private struct ConnectedInfo: Equatable {
         let name: String
         let avatar: String?
         let writable: Bool
+        let isGrok: Bool
         let kindsSummary: String
     }
 
@@ -840,21 +869,21 @@ struct AgentConnectEditor: View {
                     onApproved: { approvedName, approvedAvatar, writable, approvedKinds in
                         let summary = AgentDataKind.summary(approvedKinds)
                         withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84)) {
-                            connectedInfo = ConnectedInfo(name: approvedName, avatar: approvedAvatar, writable: writable, kindsSummary: summary)
+                            connectedInfo = ConnectedInfo(name: approvedName, avatar: approvedAvatar, writable: writable, isGrok: approval.provider == "grok", kindsSummary: summary)
                         }
                     },
                     onClose: { dismiss() }
                 ).id(approval.id).agentCanvas()
                     .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
             } else if let createdURL {
-                result(createdURL)
+                Group { if grok { grokInvitation(createdURL) } else { result(createdURL) } }
                     .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 8)))
             } else if step == 1 {
                 stepPickBrand
                     .transition(reduceMotion ? .identity : .asymmetric(insertion: .move(edge: .leading).combined(with: .opacity),
                                                                        removal: .move(edge: .leading).combined(with: .opacity)))
             } else {
-                stepConfigurePermissions
+                Group { if grok { grokPermissions } else { stepConfigurePermissions } }
                     .transition(reduceMotion ? .identity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
                                                                        removal: .move(edge: .trailing).combined(with: .opacity)))
             }
@@ -902,11 +931,12 @@ struct AgentConnectEditor: View {
                     Text("挑一个你常用的 AI 助手，或起个喜欢的名字。").font(AgentType.subbody).foregroundStyle(BojiStyle.graphite)
                 }
                 LazyVGrid(columns: columns, spacing: 10) {
-                    ForEach(AgentBrand.presets) { brand in
-                        let selected = trimmed.caseInsensitiveCompare(brand.displayName) == .orderedSame
+                    ForEach(invite ? [AgentBrand.grok] + AgentBrand.presets : AgentBrand.presets) { brand in
+                        let selected = brand == .grok ? grok : trimmed.caseInsensitiveCompare(brand.displayName) == .orderedSame
                         Button {
                             if !reduceMotion { BojiHaptics.tick() }
                             withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78)) {
+                                grokSelected = brand == .grok
                                 name = brand.displayName
                             }
                         } label: {
@@ -937,7 +967,7 @@ struct AgentConnectEditor: View {
                     Text("自定义名称").font(AgentType.eyebrow).foregroundStyle(BojiStyle.graphite)
                     HStack(spacing: 10) {
                         AgentBrandGlyph(name: name, size: 34, circular: false)
-                        TextField("输入任意助手名字，例如 私人教练", text: $name)
+                        TextField("输入任意助手名字，例如 私人教练", text: Binding(get: { name }, set: { name = $0; grokSelected = false }))
                             .textInputAutocapitalization(.never)
                             .font(AgentType.body)
                             .accessibilityIdentifier("agentNameInput")
@@ -959,7 +989,7 @@ struct AgentConnectEditor: View {
                     }
                 }.buttonStyle(BojiPrimaryButtonStyle(tone: .signal))
                     .disabled(trimmed.isEmpty || trimmed.count > 60)
-                    .accessibilityIdentifier("agentInviteNext").agentDock()
+                    .accessibilityIdentifier("agentInviteNext").bojiStickyDock()
             }
     }
 
@@ -1027,6 +1057,8 @@ struct AgentConnectEditor: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 10) {
+                    Text("你同意将上面选中的资料提供给 \(trimmed) 及其第三方 AI 服务商，用于分析和回复。身体数据可能包含从 Apple 健康导入的体重。仅向信任的服务分享，撤销连接不会删除对方已保存的副本。")
+                        .font(.footnote).foregroundStyle(BojiStyle.graphite)
                     Text("操作权限").font(AgentType.sectionTitle)
                     HStack(spacing: 10) {
                         permissionChoiceCard(title: "只看给建议", subtitle: "仅读取资料与复盘，不改动记录", icon: "eye.fill", selected: !canWrite, id: "agentLinkReadOnly") {
@@ -1059,10 +1091,10 @@ struct AgentConnectEditor: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Button { Task { await create() } } label: {
-                    if saving { ProgressView() } else { Text(invite ? "生成专属邀请" : "生成受限链接") }
+                    if saving { ProgressView() } else { Text(invite ? "同意并生成专属邀请" : "同意并生成受限链接") }
                 }.buttonStyle(BojiPrimaryButtonStyle(tone: .signal))
                     .disabled(saving || trimmed.isEmpty || trimmed.count > 60 || kinds.isEmpty)
-                    .accessibilityIdentifier("agentLinkGenerate").agentDock()
+                    .accessibilityIdentifier("agentLinkGenerate").bojiStickyDock()
             }
     }
 
@@ -1108,12 +1140,68 @@ struct AgentConnectEditor: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    private var grokPermissions: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                progressBar(activeStep: 2)
+                Text("连接 Grokbot").font(AgentType.stepDisplay)
+                Text("只开放进行中或下一节待开始的训练。Grok 可以给出提案，你在聊天卡片点采纳后才会修改未完成的组。").font(AgentType.body)
+                Label("不开放饮食、身体数据和训练历史", systemImage: "lock")
+                Label("邀请 10 分钟有效，连接最长 90 天", systemImage: "clock")
+                Text("请使用自己的 Grok 账号。能使用这个连接的人也可以点采纳。你可以随时在波吉断开。")
+                    .font(AgentType.subbody).foregroundStyle(BojiStyle.graphite)
+                ErrorNotice(message: error)
+            }.padding(20)
+        }.agentCanvas()
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("返回") { step = 1; error = nil }.disabled(saving) } }
+        .safeAreaInset(edge: .bottom) {
+            Button { Task { await create() } } label: {
+                if saving { ProgressView() } else { Text("同意并生成一次性邀请") }
+            }.buttonStyle(BojiPrimaryButtonStyle()).padding(18).disabled(saving)
+                .accessibilityIdentifier("grokInviteCreate")
+        }
+    }
+
+    private func grokInvitation(_ url: String) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                progressBar(activeStep: 3)
+                Text("在 Grokbot 打开邀请").font(AgentType.stepDisplay)
+                Text("把邀请发给你自己的 Bot，按提示连接。核对数字后，在这台设备上确认一次。")
+                Text("只带入连接邀请，不会自动发送。请先设置默认 Bot 并清空输入框，或用下方分享按钮。").font(AgentType.subbody).foregroundStyle(BojiStyle.graphite)
+                TimelineView(.periodic(from: .now, by: 1)) { tick in
+                    if let deadline = grokExpiry, dateFromISO(deadline) > tick.date {
+                        Button("打开 Grokbot") {
+                            var parts = URLComponents(string: "grokbot://app/v1/prompt")
+                            parts?.queryItems = [URLQueryItem(name: "text", value: "请用 Grokbot 原生远程 MCP 连接波吉，保留完整的 OAuth 邀请地址 " + url)]
+                            guard let link = parts?.url else { return }
+                            openURL(link) { success in
+                                if !success { error = "无法打开 Grokbot。可以在已登录的设备上打开下方邀请。" }
+                            }
+                        }.buttonStyle(BojiPrimaryButtonStyle()).accessibilityIdentifier("grokOpenInvite")
+                        ShareLink(item: url) { Label("在另一台设备上打开邀请", systemImage: "square.and.arrow.up") }
+                            .frame(minHeight: 44)
+                    } else {
+                        Button("邀请已过期，重新生成") { Task { await create() } }.disabled(saving)
+                    }
+                }
+                ErrorNotice(message: error)
+            }.padding(20)
+        }.agentCanvas().toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+    }
+
     private func create() async {
         saving = true; defer { saving = false }
         let selected = kinds.count == AgentDataKind.allCases.count ? nil : AgentDataKind.allCases.filter { kinds.contains($0) }.map(\.rawValue)
         let body = AgentConnectBody(name: String(trimmed.prefix(60)), access: canWrite ? "write" : "read", kinds: selected, expiresInDays: expiry.days, includeExpiry: !invite)
         do {
-            createdURL = invite ? try await store.createAgentInvite(body).url : try await store.createAgentLink(body).url
+            if grok {
+                let created = try await store.createGrokInvite()
+                grokExpiry = created.invite.expiresAt
+                createdURL = created.url
+            } else {
+                createdURL = invite ? try await store.createAgentInvite(body).url : try await store.createAgentLink(body).url
+            }
             error = nil
         } catch { self.error = error.localizedDescription }
     }
@@ -1233,7 +1321,7 @@ struct AgentConnectEditor: View {
                             .font(AgentType.eyebrow).foregroundStyle(BojiStyle.graphite).multilineTextAlignment(.center)
                             .padding(.top, 2)
                     }
-                }.agentDock()
+                }.bojiStickyDock()
             }
     }
 
@@ -1249,8 +1337,8 @@ struct AgentConnectEditor: View {
             HStack(spacing: 12) {
                 AgentProfileAvatar(name: info.name, avatar: info.avatar, size: 40)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(info.writable ? "允许读取与微调" : "仅允许读取").font(AgentType.cardTitle)
-                    Text(info.kindsSummary).font(AgentType.eyebrow).foregroundStyle(BojiStyle.graphite).lineLimit(2)
+                    Text(info.isGrok ? "在卡片确认后才会修改" : info.writable ? "允许读取与微调" : "仅允许读取").font(AgentType.cardTitle)
+                    Text(info.isGrok ? "仅当前或下一节训练" : info.kindsSummary).font(AgentType.eyebrow).foregroundStyle(BojiStyle.graphite).lineLimit(2)
                 }
                 Spacer(minLength: 0)
             }.agentCard(18, inset: 14).padding(.horizontal, 6)
@@ -1297,6 +1385,29 @@ struct AgentApprovalView: View {
         guard store.isAccountLoggedIn else { return false }
         return approval.account == nil || approval.account?.accountID == store.accountIdentity?.accountID
     }
+    private var grokConfirmation: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("仅首次确认").font(AgentType.pill).padding(.horizontal, 10).padding(.vertical, 5)
+                .background(BojiStyle.signal, in: RoundedRectangle(cornerRadius: 7))
+            Text("请确认下方数字与 Grok 授权页一致。").font(AgentType.body)
+            HStack {
+                Text(approval.code).font(.system(size: 54, weight: .bold).monospacedDigit())
+                    .accessibilityIdentifier("grokApprovalCode")
+                Spacer()
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(approval.account?.email ?? approval.account?.displayName ?? "波吉账号")
+                        .font(AgentType.cardTitle).multilineTextAlignment(.trailing)
+                    Text(approval.origin ?? approval.client).font(AgentType.eyebrow).foregroundStyle(BojiStyle.graphite)
+                }
+            }.agentCard(22, inset: 16)
+            VStack(alignment: .leading, spacing: 12) {
+                Label("仅查看当前或下一节待开始的训练", systemImage: "checkmark")
+                Divider()
+                Label("在聊天里点采纳后才调整未完成的组", systemImage: "arrow.turn.down.right")
+            }.font(AgentType.body).agentCard(22, inset: 16)
+            Text("数字不一致或请求并非你发起，请拒绝。").font(AgentType.subbody).foregroundStyle(BojiStyle.graphite)
+        }
+    }
     private var sourceChanged: Bool { approval.reason == "source_changed" }
     private var canAllow: Bool {
         !busy && !loadingPhoto && accountMatches && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 60
@@ -1305,7 +1416,7 @@ struct AgentApprovalView: View {
         VStack(spacing: 0) {
             Capsule().fill(BojiStyle.line).frame(width: 34, height: 4).padding(.top, 10).accessibilityHidden(true)
             HStack {
-                Text("确认连接助手").font(AgentType.sectionTitle)
+                Text(approval.provider == "grok" ? "连接 Grokbot" : "确认连接助手").font(AgentType.sectionTitle)
                 Spacer()
                 Button("稍后") { store.deferredApprovals.insert(approval.id); onClose() }
                     .font(AgentType.pill).foregroundStyle(BojiStyle.graphite)
@@ -1313,10 +1424,16 @@ struct AgentApprovalView: View {
             }.padding(.horizontal, 18)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    AgentMascotIllustration(assetName: "AgentApprovalHandshake", maxWidth: 260, maxHeight: 144, cornerRadius: 20)
-                        .frame(maxWidth: .infinity)
-                    handshake
-                    permissionCard
+                    if approval.provider == "grok" {
+                        grokConfirmation
+                    } else {
+                        AgentMascotIllustration(assetName: "AgentApprovalHandshake", maxWidth: 260, maxHeight: 144, cornerRadius: 20)
+                            .frame(maxWidth: .infinity)
+                        handshake
+                        Text("确认后，此助手及其第三方 AI 服务商可为分析和回复处理下列授权资料。你可随时撤销后续访问。")
+                            .font(.footnote).foregroundStyle(BojiStyle.graphite)
+                        permissionCard
+                    }
                     if !accountMatches {
                         Text("当前账户与连接请求不一致，请切回对应账户。").font(AgentType.subbody)
                             .padding(10).background(BojiStyle.warn.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1330,7 +1447,7 @@ struct AgentApprovalView: View {
                         Label("已确认连接", systemImage: "checkmark").font(.system(size: 16, weight: .bold))
                     } else if busy { ProgressView() } else { Text("确认连接") }
                 }
-                    .buttonStyle(BojiPrimaryButtonStyle(tone: .signal)).disabled(!canAllow || approved)
+                    .buttonStyle(BojiPrimaryButtonStyle(tone: approval.provider == "grok" ? .ink : .signal)).disabled(!canAllow || approved)
                     .accessibilityIdentifier("agentApprovalAllow")
                 Button(role: .destructive) { Task { await decide(false) } } label: { Text("拒绝这次请求") }
                     .buttonStyle(.plain).font(.system(size: 14, weight: .medium)).foregroundStyle(BojiStyle.graphite)
@@ -1468,7 +1585,7 @@ struct AgentConnectionDetail: View {
     @State private var confirm = false
     @State private var error: String?
 
-    private var permissionShort: String { connection.canWrite ? "可读取与修改" : "只读" }
+    private var permissionShort: String { connection.isGrok ? "在聊天卡片确认后调整" : connection.canWrite ? "可读取与修改" : "只读" }
     private var expiryText: String {
         if let expiresAt = connection.expiresAt {
             return (connection.expired ? "已过期 · " : "至 ") + dateFromISO(expiresAt).formatted(date: .abbreviated, time: .shortened)
@@ -1531,11 +1648,11 @@ struct AgentConnectionDetail: View {
                         let hasPrompt = AgentCustomPromptStore.hasPrompt(for: connection.id)
                         HStack(spacing: 12) {
                             settingsIcon("text.bubble.fill", tint: Color(hex: 0x7C3AED))
-                            Text("权限与专属 Prompt")
+                            Text(connection.isGrok ? "连接权限" : "权限与专属 Prompt")
                                 .font(.body)
                                 .foregroundStyle(BojiStyle.ink)
                             Spacer(minLength: 8)
-                            Text(hasPrompt ? "已设置" : "未设置")
+                            Text(connection.isGrok ? "查看" : hasPrompt ? "已设置" : "未设置")
                                 .font(.subheadline)
                                 .foregroundStyle(hasPrompt ? BojiStyle.ink : BojiStyle.graphite)
                             Image(systemName: "chevron.right")
@@ -1553,7 +1670,7 @@ struct AgentConnectionDetail: View {
                 // 第 2 组：连接详情（Apple Settings 水平键值列表）
                 settingsGroup(
                     header: "连接信息",
-                    footer: connection.canWrite
+                    footer: connection.isGrok ? "只开放当前或下一节训练。你在聊天卡片点采纳后，才会调整未完成的组。" : connection.canWrite
                         ? "此助手可读取所选资料并按你的要求微调，所有修改均留痕且支持随时撤销。"
                         : "此助手仅可读取开放范围内的资料，不会改动你的训练或饮食记录。"
                 ) {
@@ -1696,7 +1813,7 @@ struct AgentInviteDetail: View {
                         .font(.system(size: 13)).foregroundStyle(BojiStyle.graphite)
                     AgentPill(title: "未使用")
                 }.agentCard()
-                Text("权限：" + (invite.access == "write" ? "可修改" : "只读") + "\n开放的资料：" + AgentDataKind.summary(invite.kinds))
+                Text("权限：" + (invite.provider == "grok" ? "在聊天卡片确认后调整未完成的组" : invite.access == "write" ? "可修改" : "只读") + "\n开放的资料：" + AgentDataKind.summary(invite.kinds))
                     .font(.system(size: 14)).foregroundStyle(BojiStyle.ink).agentCard()
                 Text("邀请地址不再显示。还没发出去或发错了，就撤销后重新邀请。").font(.footnote).foregroundStyle(BojiStyle.graphite)
                 Button(role: .destructive) { confirm = true } label: { Label("删除这个邀请", systemImage: "envelope.badge.shield.half.filled") }
@@ -1786,13 +1903,14 @@ enum AgentType {
 }
 
 enum AgentBrand: String, CaseIterable, Identifiable {
-    case claude, gemini, chatgpt, cursor, codex, antigravity, deepseek, mascot
+    case grok, claude, gemini, chatgpt, cursor, codex, antigravity, deepseek, mascot
     var id: String { rawValue }
 
     static let presets: [AgentBrand] = [.claude, .gemini, .chatgpt, .cursor, .codex, .antigravity]
 
     var displayName: String {
         switch self {
+        case .grok: "Grokbot"
         case .claude: "Claude"
         case .gemini: "Gemini"
         case .chatgpt: "ChatGPT"
@@ -1806,6 +1924,7 @@ enum AgentBrand: String, CaseIterable, Identifiable {
 
     var tagline: String {
         switch self {
+        case .grok: "在聊天中采纳调整"
         case .claude: "细腻复盘与计划"
         case .gemini: "多模态训练顾问"
         case .chatgpt: "全能对话助手"
@@ -1826,6 +1945,7 @@ enum AgentBrand: String, CaseIterable, Identifiable {
         case .codex: "AgentLogoCodex"
         case .antigravity: "AgentLogoAntigravity"
         case .deepseek: "AgentLogoDeepSeek"
+        case .grok: "AgentLogoGrokbot"
         case .mascot: nil
         }
     }
@@ -1839,6 +1959,7 @@ enum AgentBrand: String, CaseIterable, Identifiable {
         case .codex: Color(hex: 0x4F46E5)
         case .antigravity: Color.white
         case .deepseek: Color.white
+        case .grok: BojiStyle.ink
         case .mascot: Color(hex: 0xF4F3EE)
         }
     }
@@ -1852,12 +1973,14 @@ enum AgentBrand: String, CaseIterable, Identifiable {
         case .codex: Color.white
         case .antigravity: BojiStyle.ink
         case .deepseek: Color(hex: 0x4D6BFE)
+        case .grok: BojiStyle.signal
         case .mascot: BojiStyle.ink
         }
     }
 
     static func match(_ name: String) -> AgentBrand {
         let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower.contains("grok") { return .grok }
         if lower.contains("claude") { return .claude }
         if lower.contains("gemini") { return .gemini }
         if lower.contains("chatgpt") || lower.contains("openai") || lower.contains("gpt") { return .chatgpt }
@@ -1886,6 +2009,7 @@ struct AgentBrandGlyph: View {
         switch brand {
         case .gemini, .antigravity, .claude, .deepseek: 0.68
         case .chatgpt, .codex, .cursor: 0.62
+        case .grok: 0.7
         case .mascot: 1.0
         }
     }
@@ -2015,7 +2139,7 @@ struct AgentProfileEditor: View {
                 Button { Task { await save() } } label: { if busy { ProgressView() } else { Text("保存") } }
                     .buttonStyle(BojiPrimaryButtonStyle(tone: .signal))
                     .disabled(!loaded || busy || loadingPhoto || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 60)
-                    .accessibilityIdentifier("agentProfileSave").agentDock()
+                    .accessibilityIdentifier("agentProfileSave").bojiStickyDock()
             }
             .interactiveDismissDisabled(busy)
             .task {

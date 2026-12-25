@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, legacyDestination } from './ios-queue.js';
 import { Store } from '../service/store.js';
 import { createApp } from '../service/app.js';
 import { spawn } from 'node:child_process';
@@ -6,6 +7,9 @@ import { resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import { taskResultSchema } from '../service/schema.js';
+
+await acquireIOS();
+const destination = legacyDestination();
 
 const root=resolve('validation/model-ui-'+Date.now());mkdirSync(root,{recursive:true,mode:0o700});
 const store=new Store(resolve(root,'data')),app=createApp(store),owner=store.createClient('模型界面测试','owner'),worker=store.createClient('模型界面 Mac','worker');
@@ -19,7 +23,7 @@ let log='';for(const stream of [child.stdout,child.stderr])stream?.on('data',chu
 let test:ReturnType<typeof spawn>|null=null;
 try {
   console.log('开始手机界面测试：自动分档、手动选择、每组入口、真实 Luna 反馈。');
-  test=spawn('/usr/bin/xcodebuild',['-project','ios/Boji.xcodeproj','-scheme','Boji','-configuration','Debug','-destination','platform=iOS Simulator,id=E44A95E8-E874-496A-A2EE-A624DC240C42','-derivedDataPath','ios/build','-resultBundlePath',resolve(root,'ModelUITests.xcresult'),'-only-testing:BojiUITests/BojiUITests/testModelRoutingAndSetFeedback','CODE_SIGN_IDENTITY=-','test'],{cwd:resolve('.'),stdio:['ignore','pipe','pipe']});
+  test=spawn('/usr/bin/xcodebuild',[...simulatorFlags, '-project','ios/Boji.xcodeproj','-scheme','Boji','-configuration','Debug','-destination',destination,'-derivedDataPath','ios/build','-resultBundlePath',resolve(root,'ModelUITests.xcresult'),'-only-testing:BojiUITests/BojiUITests/testModelRoutingAndSetFeedback','CODE_SIGN_IDENTITY=-','test'],{cwd:resolve('.'),stdio:['ignore','pipe','pipe']});
   let output='';for(const stream of [test.stdout,test.stderr])stream?.on('data',chunk=>{output+=chunk.toString();writeFileSync(resolve(root,'uitest.log'),output,{mode:0o600});});
   const exitCode=await new Promise<number|null>((done,reject)=>{test!.once('exit',done);test!.once('error',reject);});assert.equal(exitCode,0,'模型界面测试未通过：'+root);
   const tasks=store.listTasks();assert.equal(tasks.length,1);assert.equal(tasks[0].model,'gpt-5.6-luna');assert.equal(tasks[0].status,'succeeded');

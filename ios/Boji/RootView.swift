@@ -8,16 +8,14 @@ struct RootView: View {
     @State private var gymSurface = false
     var body: some View {
         @Bindable var store = store
-        TabView(selection: $store.selectedTab) {
-            NavigationStack { TrainingView() }
-                .tabItem { Label("训练", systemImage: "dumbbell") }.tag(1)
-            NavigationStack { DietView() }
-                .tabItem { Label("饮食", systemImage: "fork.knife") }.tag(2)
-            NavigationStack { AgentHome() }
-                .tabItem { Label("Personal Agent", systemImage: "sparkles") }.tag(3)
-            NavigationStack { ProfileHome(presented: false) }
-                .tabItem { Label("我的", systemImage: "person.crop.circle") }.tag(4)
+        Group {
+            if store.showWelcome && store.pairingInvitation == nil && store.credentials == nil && store.openWorkoutSessions.isEmpty {
+                BasicsFlow(firstRun: true)
+            } else {
+                tabs
+            }
         }
+        .modifier(ReplyOverlay())
         .tint(BojiStyle.ink).preferredColorScheme(gymSurface ? .dark : .light)
         .onPreferenceChange(GymSurfacePreference.self) { gymSurface = $0 }
         .onOpenURL { url in
@@ -25,6 +23,7 @@ struct RootView: View {
             catch { store.notice = error.localizedDescription }
         }
         .sheet(item: $store.pairingInvitation) { invitation in PairingConfirmationView(invitation: invitation) }
+        // Mount only one primary surface, so initial setup cannot trigger training navigation.
         // Agent 请求连接时，无论在哪一页都浮出确认卡（点「稍后」的本次不再弹）。用覆盖层而不是 sheet：
         // 根视图上的 sheet 重新计算时会把下层已经打开的 sheet 关掉。
         .overlay(alignment: .bottom) {
@@ -50,6 +49,18 @@ struct RootView: View {
                 let args = ProcessInfo.processInfo.arguments
                 #if DEBUG
                 #if targetEnvironment(simulator)
+                if args.contains("-bojiResetSetReplyGuide") {
+                    UserDefaults.standard.removeObject(forKey: "bojiSetReplyGuideSeen")
+                }
+                if let data = ProcessInfo.processInfo.environment["BOJI_TEST_SESSION"]?.data(using: .utf8),
+                   let index = args.firstIndex(of: "-bojiServiceURL"), args.indices.contains(index + 1),
+                   args[index + 1].hasPrefix("http://127.0.0.1:"), store.credentials == nil, store.records.isEmpty {
+                    do {
+                        let base = try API.validateBaseURL(args[index + 1])
+                        let session = try JSONDecoder().decode(EmailSession.self, from: data)
+                        try await store.adoptEmailSession(session, baseURL: base)
+                    } catch { store.notice = "测试账号登录失败：\(error.localizedDescription)" }
+                }
                 if args.contains("-bojiDaySelectionValidation") {
                     do {
                         try store.prepareDaySelectionValidation(legacy: args.contains("-bojiLegacyDaySelection"))
@@ -100,7 +111,10 @@ struct RootView: View {
         }
         .task(id: store.credentials?.id) {
             store.inbox.bind(store.credentials?.id)
-            if store.credentials != nil { try? await store.loadAccountIdentity() }
+            if store.credentials != nil && !store.syncBusy { try? await store.loadAccountIdentity() }
+        }
+        .task(id: store.isAccountLoggedIn) {
+            if store.isAccountLoggedIn { await AgentBanner.prepare() }
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -116,7 +130,6 @@ struct RootView: View {
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            store.processWorkoutCommands()
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-bojiDisableSyncPolling") { return }
             #endif
@@ -125,12 +138,25 @@ struct RootView: View {
                 try? await Task.sleep(for: .seconds(store.tasks.contains(where: \.running) ? 3 : 12))
             }
         }
-        .task(id: "\(scenePhase)-\(store.credentials?.id ?? "")") {
+        .task(id: "\(scenePhase)-\(store.api?.credentials.id ?? "")") {
             guard scenePhase == .active else { return }
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-bojiDisableSyncPolling") { return }
             #endif
             await store.listenForUpdates()
+        }
+    }
+    private var tabs: some View {
+        @Bindable var store = store
+        return TabView(selection: $store.selectedTab) {
+            NavigationStack { TrainingView() }
+                .tabItem { Label("训练", systemImage: "dumbbell") }.tag(1)
+            NavigationStack { DietView() }
+                .tabItem { Label("饮食", systemImage: "fork.knife") }.tag(2)
+            NavigationStack { AgentHome().id(store.isAccountLoggedIn ? store.credentials?.id : nil) }
+                .tabItem { Label("Personal Agent", systemImage: "sparkles") }.badge(store.isAccountLoggedIn ? store.inbox.attention.count : 0).tag(3)
+            NavigationStack { ProfileHome(presented: false) }
+                .tabItem { Label("我的", systemImage: "person.crop.circle") }.tag(4)
         }
     }
 }
@@ -139,15 +165,13 @@ struct TrainingView: View {
 }
 struct DietView: View {
     @Environment(AppStore.self) var store
-    private var meals: [LocalRecord] {
-        store.today("meal").sorted { dateFromISO($0.decoded(Meal.self)?.occurredAt ?? "") < dateFromISO($1.decoded(Meal.self)?.occurredAt ?? "") }
-    }
-    private var eaten: [Meal] { meals.compactMap { $0.decoded(Meal.self) }.filter { $0.status == "eaten" } }
-    private var nutrition: DailyNutrition { DailyNutrition(meals: eaten) }
-    private var targets: NutritionTargets? { store.profile.nutritionTargets.flatMap { $0.hasValues ? $0 : nil } }
     var body: some View {
+        let meals = store.todayMeals.sorted { $0.date < $1.date }
+        let eaten = meals.map(\.meal).filter { $0.status == "eaten" }
+        let nutrition = DailyNutrition(meals: eaten)
+        let targets = store.profile.nutritionTargets.flatMap { $0.hasValues ? $0 : nil }
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            LazyVStack(alignment: .leading, spacing: 24) {
                 HStack {
                     Text("今日摄入").font(BojiType.caption.weight(.semibold))
                     Spacer()
@@ -189,7 +213,7 @@ struct DietView: View {
                         }.foregroundStyle(BojiStyle.ink).frame(minHeight: 44).accessibilityIdentifier("editNutritionTargets")
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
-                CollaborationEntry(source: "meal", context: .init(recordIDs: meals.map(\.id) + (store.record("profile") == nil ? [] : ["profile"])),
+                CollaborationEntry(source: "meal", context: .init(recordIDs: meals.map(\.record.id) + (store.record("profile") == nil ? [] : ["profile"])),
                     title: "分析今天饮食", suggestion: "请核对今天已吃的营养与目标，单列估算和未知。")
                 NavigationLink { NutritionPlanList() } label: { Label("饮食计划", systemImage: "calendar") }
                     .buttonStyle(BojiSecondaryButtonStyle()).accessibilityIdentifier("nutritionPlans")
@@ -197,30 +221,26 @@ struct DietView: View {
                 if meals.isEmpty {
                     EmptyCard(icon: "fork.knife", title: "还没有饮食记录", detail: "记下食物和份量就可以，营养数值可稍后补充。")
                 }
-                VStack(spacing: 0) {
-                    ForEach(meals) { record in
-                        if let meal = record.decoded(Meal.self) {
-                            timelineMealRow(meal, record: record)
-                        }
+                LazyVStack(spacing: 0) {
+                    ForEach(meals, id: \.record.id) { row in
+                        timelineMealRow(row.meal, record: row.record)
                     }
                 }
                 Button("查看以前的饮食") { store.showRecords("meal") }
                     .font(.subheadline).foregroundStyle(BojiStyle.ink).frame(minHeight: 44).accessibilityIdentifier("showMealRecords")
             }.padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 34)
-        }.pageCanvas(.diet).navigationTitle("饮食").navigationBarTitleDisplayMode(.inline).refreshable { await store.sync() }
+        }.pageCanvas().navigationTitle("饮食").navigationBarTitleDisplayMode(.inline).refreshable { await store.sync() }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                BojiGlassContainer(spacing: 14) {
-                    HStack(spacing: 10) {
-                        NavigationLink { MealEditor() } label: { Label("记录一餐", systemImage: "plus") }
-                            .buttonStyle(BojiPrimaryButtonStyle()).accessibilityIdentifier("newMeal")
-                        NavigationLink { MealEditor(startWithCamera: true) } label: {
-                            Image(systemName: "camera").font(.title3).foregroundStyle(BojiStyle.ink)
-                                .frame(width: 54, height: 54)
-                                .bojiLiquidGlass(.frost(interactive: true), in: Circle())
-                                .contentShape(Circle())
-                        }.buttonStyle(BojiPressStyle()).accessibilityLabel("拍照记录一餐").accessibilityIdentifier("newMealPhoto")
-                    }
-                }.foregroundStyle(BojiStyle.ink).padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 10)
+                HStack(spacing: 10) {
+                    NavigationLink { MealEditor() } label: { Label("记录一餐", systemImage: "plus") }
+                        .buttonStyle(BojiPrimaryButtonStyle()).accessibilityIdentifier("newMeal")
+                    NavigationLink { MealEditor(startWithCamera: true) } label: {
+                        Image(systemName: "camera").font(.title3).foregroundStyle(BojiStyle.ink)
+                            .frame(width: 54, height: 54)
+                            .bojiSurface(.card, in: Circle())
+                            .contentShape(Circle())
+                    }.buttonStyle(BojiPressStyle()).accessibilityLabel("拍照记录一餐").accessibilityIdentifier("newMealPhoto")
+                }.foregroundStyle(BojiStyle.ink).bojiStickyDock()
             }
     }
     private func nutrient(_ title: String, value: NutritionTotal, target: Double?) -> some View {
@@ -290,7 +310,7 @@ struct DietView: View {
                     if meal.hasEstimate { LabelPill(text: "含估算", color: BojiStyle.warn) }
                     Spacer(minLength: 4)
                     if meal.status != "eaten" {
-                        BojiDropletActionButton(
+                        BojiActionButton(
                             title: "确认已吃",
                             icon: "checkmark",
                             tone: .ink,
@@ -368,7 +388,7 @@ struct RecordsView: View {
                     }.buttonStyle(.plain).accessibilityIdentifier("record_" + record.id)
                 }
             }.padding(18)
-        }.pageCanvas(.profile).navigationTitle("全部记录").navigationBarTitleDisplayMode(.inline)
+        }.pageCanvas().navigationTitle("全部记录").navigationBarTitleDisplayMode(.inline)
             .refreshable { await store.sync() }
             .toolbar { if filter == "page" { ToolbarItem(placement: .topBarLeading) { NavigationLink("写笔记") { PageEditor() }.accessibilityIdentifier("newPage") } } }
     }

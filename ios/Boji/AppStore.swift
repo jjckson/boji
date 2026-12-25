@@ -4,11 +4,6 @@ import SwiftData
 
 @MainActor @Observable final class AppStore {
     let context: ModelContext
-    var records: [LocalRecord] = []
-    var recordsRevision: Int {
-        _ = records
-        return AppStoreRecordIndex.revision(owner: self)
-    }
     var programDrafts: [TrainingProgramDraft] = []
     var pending: [PendingMutation] = []
     var attachments: [LocalAttachment] = []
@@ -16,8 +11,13 @@ import SwiftData
     var changes: [Change] = []
     let inbox = CollaborationInbox()
     var credentials: Credentials? {
-        didSet { inbox.bind(credentials?.id) }
+        didSet {
+            verifiedOwner = nil
+            inbox.bind(credentials?.id)
+        }
     }
+    // Never authorize uploads with an identity restored from defaults or a pairing token alone.
+    var verifiedOwner: String?
     var accountIdentity: AccountIdentity?
     var serviceStatus: ServiceStatus?
     var syncBusy = false
@@ -30,7 +30,6 @@ import SwiftData
     private var receiptSupported = false
     private var pairingBusy = false
     var notice: String?
-    var agentDraft: TaskDraft?
     /// Agent 正在请求连接、等手机确认账户与授权的请求；有内容时全局弹出确认。
     var agentApprovals: [AgentApproval] = []
     /// Agent 对进行中训练发起的修改提案；由用户在训练页内一键点勾确认并自动与本机进度合并上传。
@@ -41,7 +40,7 @@ import SwiftData
     @ObservationIgnored var agentApprovalRevision = 0
     /// 本次打开 App 里点过「稍后」的请求，不再自动弹出。
     var deferredApprovals: Set<String> = []
-    var selectedTask: AgentTask?
+    var showWelcome = false
     var selectedTab = 1
     var recordFilter = "workout"
     /// 每次加一，「我的」页滚到记录部分。
@@ -68,46 +67,45 @@ import SwiftData
         workoutCommandObserver = NotificationCenter.default.addObserver(forName: .bojiCompleteSet, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.processWorkoutCommands(); self?.finishInactiveWorkouts() }
         }
-        Task { @MainActor [weak self] in self?.processWorkoutCommands(); self?.finishInactiveWorkouts() }
     }
     deinit { if let workoutCommandObserver { NotificationCenter.default.removeObserver(workoutCommandObserver) } }
-    var isAccountLoggedIn: Bool { credentials != nil && !(accountIdentity?.email?.isEmpty ?? true) }
-    var api: API? { credentials.map { API(credentials: $0) } }
+    var isAccountLoggedIn: Bool {
+        credentials != nil && verifiedOwner != nil && verifiedOwner == accountIdentity?.accountID &&
+        !(accountIdentity?.email?.isEmpty ?? true)
+    }
+    var api: API? { isAccountLoggedIn ? credentials.map { API(credentials: $0) } : nil }
     var conflicts: [LocalRecord] { records.filter { $0.conflict != nil } }
     var profile: Profile { record("profile")?.decoded(Profile.self) ?? Profile() }
     var activePlans: [LocalRecord] { visible("page").filter { $0.decoded(Page.self)?.active == true } }
     var syncLabel: String {
         if !conflicts.isEmpty { return "有 \(conflicts.count) 条修改需要合并" }
-        if credentials == nil {
-            return pending.isEmpty ? "记录保存在这台 iPhone" : "已保存本机 · \(pending.count) 条修改待连接后同步"
+        if !isAccountLoggedIn {
+            return pending.isEmpty ? "记录保存在这台 iPhone" : "已保存本机 · \(pending.count) 条修改待登录后同步"
         }
         if syncBusy { return "正在同步记录" }
         if !pending.isEmpty { return "已保存本机 · \(pending.count) 条修改尚未同步" }
         if !connectionMessage.isEmpty { return "连接中断 · 本地记录可用" }
         return lastSync == nil ? "已配对 · 尚未完成首次同步" : "记录已同步"
     }
+    private(set) var recordIndex = AppStoreRecordIndex()
+    var records: [LocalRecord] { recordIndex.records }
+    var recordsRevision: UUID { recordIndex.revision }
+    var analyticsEntries: [TrainingAnalytics.Entry] { recordIndex.entries }
+
     func reload() {
         do {
             programDrafts = try context.fetch(FetchDescriptor<TrainingProgramDraft>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))
-            records = try context.fetch(FetchDescriptor<LocalRecord>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))
-            AppStoreRecordIndex.rebuild(owner: self, records: records)
+            let records = try context.fetch(FetchDescriptor<LocalRecord>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))
+            recordIndex = AppStoreRecordIndex(records)
             pending = try context.fetch(FetchDescriptor<PendingMutation>(sortBy: [SortDescriptor(\.createdAt)]))
             attachments = try context.fetch(FetchDescriptor<LocalAttachment>())
         } catch { notice = "无法读取本地记录：\(error.localizedDescription)" }
     }
-    func visible(_ kind: String) -> [LocalRecord] {
-        _ = records
-        return AppStoreRecordIndex.visible(kind, owner: self, fallback: records)
-    }
-    func record(_ id: String) -> LocalRecord? {
-        _ = records
-        return AppStoreRecordIndex.record(id, owner: self, fallback: records)
-    }
-    func today(_ kind: String) -> [LocalRecord] {
-        visible(kind).filter {
-            let occurredAt = kind == "workout" ? $0.decoded(Workout.self)?.occurredAt : $0.decoded(Meal.self)?.occurredAt
-            return occurredAt.map { Calendar.current.isDateInToday(dateFromISO($0)) } ?? false
-        }
+    func visible(_ kind: String) -> [LocalRecord] { recordIndex.visibleByKind[kind] ?? [] }
+    func record(_ id: String) -> LocalRecord? { recordIndex.byID[id] }
+    var todayMeals: [(record: LocalRecord, meal: Meal, date: Date)] {
+        let calendar = Calendar.current
+        return recordIndex.meals.filter { calendar.isDateInToday($0.date) }
     }
     func isPending(_ id: String) -> Bool { pending.contains { $0.recordID == id } }
     func ensureUnchanged(id: String?, original: Data?) throws {
@@ -119,6 +117,15 @@ import SwiftData
     }
 
     @discardableResult func save<T: RecordPayload>(_ payload: T, id: String? = nil, removingProgramDraft draftID: String? = nil) throws -> String {
+        let id = try stageRecord(payload, id: id)
+        if let draftID, let draft = programDrafts.first(where: { $0.id == draftID }) { context.delete(draft) }
+        do { try context.save() } catch { context.rollback(); reload(); throw error }
+        reload()
+        Task { await sync() }
+        return id
+    }
+    /// Allows the initial goal and first measurement to commit in one local transaction.
+    @discardableResult func stageRecord<T: RecordPayload>(_ payload: T, id: String? = nil) throws -> String {
         let id = id ?? (T.kind == "profile" ? "profile" : newID())
         let existing = record(id)
         let value = try encodePreservingUnknownFields(payload, existing: existing)
@@ -136,10 +143,6 @@ import SwiftData
         } else {
             context.insert(try LocalRecord(RecordEnvelope(id: id, kind: T.kind, data: value, version: 0, archived: false, createdAt: isoDate(), updatedAt: isoDate())))
         }
-        if let draftID, let draft = programDrafts.first(where: { $0.id == draftID }) { context.delete(draft) }
-        do { try context.save() } catch { context.rollback(); reload(); throw error }
-        reload()
-        Task { await sync() }
         return id
     }
     func saveProgramDraft(id: String, payload: Data) throws {
@@ -196,6 +199,7 @@ import SwiftData
         let switching = credentials != nil && credentials?.baseURL != newCredentials.baseURL
         if switching {
             try WorkoutCommandJournal.shared.reset()
+            LocalBasics.clear()
             programDrafts.forEach { context.delete($0) }
             records.forEach { context.delete($0) }; attachments.forEach { context.delete($0) }
             tasks = []; changes = []; try context.save(); reload()
@@ -285,6 +289,8 @@ import SwiftData
     }
     /// 清空本机缓存的记录、照片、任务与历史（账号删除或切换服务时使用）。
     func clearLocalData() {
+        LocalBasics.clear()
+        try? FileManager.default.removeItem(at: taskCache)
         inbox.clear()
         try? WorkoutCommandJournal.shared.reset()
         programDrafts.forEach { context.delete($0) }
@@ -293,7 +299,23 @@ import SwiftData
         tasks = []; changes = []; workoutProposals = []; try? context.save(); reload()
         cursor = 0; UserDefaults.standard.set(0, forKey: "syncCursor")
     }
+    /// Another edit can be queued while the first upload is awaiting a response.
+    /// Commit the acknowledgment and the server version in one local transaction.
+    func commitAcknowledgement(_ envelope: RecordEnvelope, for operation: PendingMutation) throws {
+        let hasOtherEdits = pending.contains { $0.recordID == envelope.id && $0.requestID != operation.requestID }
+        if hasOtherEdits { record(envelope.id)?.serverVersion = envelope.version }
+        try apply(envelope, replacePending: !hasOtherEdits)
+        context.delete(operation)
+        try context.save()
+        reload()
+    }
+
     private func apply(_ envelope: RecordEnvelope, replacePending: Bool = false) throws {
+        var receiptIDs: Set<String>?
+        try apply(envelope, replacePending: replacePending, receiptIDs: &receiptIDs)
+    }
+
+    private func apply(_ envelope: RecordEnvelope, replacePending: Bool = false, receiptIDs: inout Set<String>?) throws {
         if !replacePending && isPending(envelope.id) {
             // 本机仍有待上传修改时不覆盖 payload，但若已标记冲突，必须同步刷新冲突快照到云端最新版本，
             // 避免同步游标越过后续版本（如 v23）后导致冲突快照永久滞留在旧版本（如 v22）。
@@ -312,13 +334,16 @@ import SwiftData
         } else { context.insert(try LocalRecord(envelope)) }
         if receiptSupported, let clientID = credentials?.id {
             let id = clientID + ":" + envelope.id + ":" + String(envelope.version)
-            if !(try context.fetch(FetchDescriptor<PendingPhoneReceipt>())).contains(where: { $0.id == id }) {
+            if receiptIDs == nil {
+                receiptIDs = Set(try context.fetch(FetchDescriptor<PendingPhoneReceipt>()).map(\.id))
+            }
+            if receiptIDs?.insert(id).inserted == true {
                 context.insert(PendingPhoneReceipt(clientID: clientID, recordID: envelope.id, version: envelope.version))
             }
         }
     }
     func sync() async {
-        guard var api, !pairingBusy else { return }
+        guard let current = credentials, current.loginAccountID != "", !pairingBusy else { return }
         if syncBusy { syncAgain = true; return }
         syncBusy = true
         defer {
@@ -326,23 +351,8 @@ import SwiftData
             if syncAgain { syncAgain = false; Task { await sync() } }
         }
         do {
-            #if DEBUG
-            let migrateLegacyAddress = !ProcessInfo.processInfo.arguments.contains("-bojiDisableCloudMigration")
-            #else
-            let migrateLegacyAddress = true
-            #endif
-            if migrateLegacyAddress, let oldURL = URL(string: api.credentials.baseURL),
-               oldURL.scheme == "http", let host = oldURL.host?.lowercased(),
-               host.hasSuffix(".local") || host == "localhost" || host == "127.0.0.1" || host.hasPrefix("192.168.") || host.hasPrefix("10.") {
-                var migrated = api.credentials
-                migrated.baseURL = "https://getboji.com/phone"
-                let cloud = API(credentials: migrated)
-                // Only commit the address after the existing credential is accepted.
-                _ = try await cloud.get("/v1/status", as: ServiceStatus.self)
-                try AppKeychain.save(migrated)
-                credentials = migrated
-                api = cloud
-            }
+            if !isAccountLoggedIn { try await loadAccountIdentity() }
+            guard let api else { return }
             if receiptClientID != api.credentials.id {
                 do {
                     let enrollmentKey = "bojiReceiptEnrollment." + api.credentials.id
@@ -362,12 +372,14 @@ import SwiftData
                 receiptClientID = api.credentials.id
             }
             for attachment in attachments.filter({ !$0.uploaded }) {
+                guard self.api?.credentials.id == api.credentials.id else { return }
                 // Photos are uploaded before any record referencing them.
                 _ = try await api.raw("/v1/attachments/" + attachment.id, method: "PUT", body: attachment.bytes, contentType: "image/jpeg")
                 attachment.uploaded = true; try context.save()
             }
             var blocked = Set<String>()
             for operation in pending {
+                guard self.api?.credentials.id == api.credentials.id else { return }
                 if blocked.contains(operation.recordID) || record(operation.recordID)?.conflict != nil { continue }
                 if operation.failure != nil { blocked.insert(operation.recordID); continue }
                 do {
@@ -378,9 +390,7 @@ import SwiftData
                         let value = try JSONDecoder().decode(JSONValue.self, from: operation.payload)
                         envelope = try await api.send("/v1/records", body: SaveBody(id: operation.recordID, kind: operation.kind, data: value, expectedVersion: operation.expectedVersion, requestID: operation.requestID), as: RecordEnvelope.self)
                     }
-                    context.delete(operation); try context.save(); reload()
-                    record(envelope.id)?.serverVersion = envelope.version
-                    try apply(envelope); try context.save(); reload()
+                    try commitAcknowledgement(envelope, for: operation)
                 } catch let error as APIError where error.status == 409 && error.latest != nil {
                     let latest = error.latest!
                     if operation.kind == Workout.kind, !operation.archive,
@@ -425,7 +435,8 @@ import SwiftData
             while more {
                 let response = try await api.get("/v1/sync?after=\(cursor)", as: SyncResponse.self)
                 if !response.records.isEmpty {
-                    for envelope in response.records { try apply(envelope) }
+                    var receiptIDs: Set<String>?
+                    for envelope in response.records { try apply(envelope, receiptIDs: &receiptIDs) }
                     try context.save(); reload()
                 }
                 if response.cursor != cursor {
@@ -450,8 +461,10 @@ import SwiftData
             await refreshWorkoutProposals(api)
             Task { [api] in await inbox.refresh(self, api: api) }
         } catch {
-            context.rollback(); reload()
-            connectionMessage = (error as? APIError)?.message ?? "暂时无法连接，修改已保存在本机。"
+            if (error as? APIError)?.status == 401 { verifiedOwner = nil }
+            if context.hasChanges { context.rollback(); reload() }
+            let message = (error as? APIError)?.message ?? "暂时无法连接，修改已保存在本机。"
+            if connectionMessage != message { connectionMessage = message }
         }
     }
     private func flushPhoneReceipts(_ api: API) async {
@@ -495,6 +508,17 @@ import SwiftData
     }
     func resolveConflict(_ record: LocalRecord, keepLocal: Bool) throws {
         guard let bytes = record.conflict, let remote = try? JSONDecoder().decode(RecordEnvelope.self, from: bytes) else { return }
+        if record.kind == Workout.kind {
+            let localTimer = record.decoded(Workout.self)?.runningSet
+            let remoteTimer = try JSONDecoder().decode(Workout.self, from: JSONEncoder().encode(remote.data)).runningSet
+            // Two offline starts require an explicit choice; neither may be auto-merged.
+            let retained = keepLocal ? localTimer : remoteTimer
+            let discarded = keepLocal ? remoteTimer : localTimer
+            guard !inbox.resolving.contains(record.id), !inbox.dirtyWorkouts.contains(record.id),
+                  discarded == nil || retained != nil else {
+                throw APIError(message: "这项选择会覆盖正在进行的组或未保存的修改，请保留相应版本。")
+            }
+        }
         pending.filter { $0.recordID == record.id }.forEach { context.delete($0) }
         if keepLocal {
             context.insert(PendingMutation(recordID: record.id, kind: record.kind, payload: record.payload, archive: record.archived, expectedVersion: remote.version))
@@ -519,6 +543,8 @@ import SwiftData
     @discardableResult
     func resolveServerWorkoutProposal(_ proposal: WorkoutProposal, accept: Bool, localDraft: Workout) async throws -> WorkoutMergeResult? {
         guard let api else { throw APIError(message: "当前未连接资料服务，请连网后再确认。") }
+        try inbox.beginResolution([proposal.recordID], store: self, rejecting: !accept)
+        defer { inbox.endResolution([proposal.recordID]) }
         if !accept {
             _ = try await api.send("/v1/workout-proposals/" + proposal.id + "/resolve",
                                    body: ResolveWorkoutProposalBody(decision: "reject", expectedVersion: nil, requestID: nil, mergedData: nil),
@@ -526,14 +552,15 @@ import SwiftData
             workoutProposals.removeAll { $0.id == proposal.id }
             return nil
         }
+        guard localDraft.runningSet == nil else { throw APIError(message: "请先完成或停止当前组。") }
+        guard proposal.isCurrent(in: self) else {
+            await sync()
+            throw APIError(message: "训练进度已变化，请重新核对调整。")
+        }
         guard let proposedWorkout = proposal.decodedWorkout else { throw APIError(message: "无法解析 Agent 修改内容。") }
         guard let record = record(proposal.recordID), !record.archived else { throw APIError(message: "训练记录不存在或已归档。") }
         guard !syncBusy, record.conflict == nil else { throw APIError(message: "正在同步或有未解决冲突，请稍后核对再试。") }
-        let queued = pending.filter { $0.recordID == record.id }
-        let baseData = queued.isEmpty ? record.payload : queued.first?.basePayload
-        guard record.serverVersion == proposal.baseVersion,
-              queued.first.map({ $0.expectedVersion == proposal.baseVersion }) ?? true,
-              let baseData, let base = try? JSONDecoder().decode(Workout.self, from: baseData) else {
+        guard let base = record.decoded(Workout.self) else {
             throw APIError(message: "训练版本已变化，请让 Agent 根据最新记录重新提议。")
         }
         let merge = mergeWorkouts(base: base, local: localDraft, remote: proposedWorkout)
@@ -549,12 +576,11 @@ import SwiftData
             as: ResolveWorkoutProposalResponse.self
         )
         guard credentials?.id == api.credentials.id, self.record(record.id)?.payload == snapshot,
-              pending.filter({ $0.recordID == record.id }).map(\.requestID) == queued.map(\.requestID),
+              !isPending(record.id),
               let committed = response.record, response.proposal.status == "accepted" else {
             throw APIError(message: "确认时本机记录有变化，已保留本机修改，请同步后核对。")
         }
         do {
-            queued.forEach { context.delete($0) }
             try apply(committed, replacePending: true)
             try context.save(); reload()
         } catch { context.rollback(); reload(); throw error }
@@ -566,6 +592,9 @@ import SwiftData
     @discardableResult
     func resolveWorkoutAgentProposal(recordID: String, acceptRemote: Bool, localDraft: Workout) async throws -> WorkoutMergeResult? {
         guard let record = record(recordID), !record.archived else { return nil }
+        try inbox.beginResolution([recordID], store: self, rejecting: !acceptRemote)
+        defer { inbox.endResolution([recordID]) }
+        let snapshot = record.payload, account = credentials?.id
         let conflictEnvelope = record.conflict.flatMap { try? JSONDecoder().decode(RecordEnvelope.self, from: $0) }
         let liveEnvelope = await { () -> RecordEnvelope? in
             guard let api else { return nil }
@@ -579,11 +608,17 @@ import SwiftData
             case (nil, nil): return nil
             }
         }()
+        guard account == credentials?.id, snapshot == self.record(recordID)?.payload else {
+            throw APIError(message: "训练已更新，请重新核对。")
+        }
         if let remote = freshestEnvelope {
             let baseBytes = pending.first(where: { $0.recordID == record.id })?.basePayload
             let baseWorkout = baseBytes.flatMap { try? JSONDecoder().decode(Workout.self, from: $0) }
             let remoteBytes = try JSONEncoder().encode(remote.data)
             let remoteWorkout = try? JSONDecoder().decode(Workout.self, from: remoteBytes)
+            guard remoteWorkout?.runningSet == nil, !acceptRemote || (localDraft.runningSet == nil && !inbox.blocked(recordID, store: self)) else {
+                throw APIError(message: "请先完成或停止当前组，再处理调整。")
+            }
             if acceptRemote, let remoteWorkout {
                 let merge = mergeWorkouts(base: baseWorkout, local: localDraft, remote: remoteWorkout, preferRemoteOnConflict: true)
                 try merge.merged.checkProposalPreserves(localDraft)
@@ -626,51 +661,6 @@ import SwiftData
             await sync()
             return nil
         }
-    }
-    func ask(_ contextIDs: [String] = [], prompt: String = "", intent: String? = nil, focus: TrainingSetFocus? = nil) {
-        guard isAccountLoggedIn else { selectedTab = 3; return }
-        agentDraft = TaskDraft(contextIDs: contextIDs, prompt: prompt, intent: intent, focus: focus) }
-    func startTask(draft: TaskDraft, presentConversation: Bool = true) async throws -> AgentTask {
-        guard isAccountLoggedIn else { throw APIError(message: "请先登录波吉，再使用 Agent。") }
-        guard let api else { throw APIError(message: "请先连接 Personal Agent。") }
-        for _ in 0..<100 where syncBusy { try await Task.sleep(for: .milliseconds(100)) }
-        await sync()
-        guard pending.isEmpty else { throw APIError(message: "请先同步修改或处理冲突，让 Agent 看到最新记录。") }
-        let task = try await api.send("/v1/tasks", body: NewTaskBody(prompt: draft.prompt, contextIDs: draft.contextIDs, requestID: draft.id, intent: draft.intent, modelTier: draft.modelChoice == .automatic ? nil : draft.modelChoice.rawValue, focus: draft.focus, conversationID: draft.conversationID), as: AgentTask.self)
-        tasks.insert(task, at: 0)
-        if presentConversation { agentDraft = nil; selectedTask = task }
-        return task
-    }
-    func followup(_ task: AgentTask, prompt: String, requestID: String, modelChoice: AgentModelChoice = .automatic) async throws -> AgentTask {
-        guard isAccountLoggedIn else { throw APIError(message: "请先登录波吉，再使用 Agent。") }
-        guard let api else { throw APIError(message: "请先连接 Personal Agent。") }
-        await sync()
-        guard pending.isEmpty else { throw APIError(message: "请先同步修改或处理冲突。") }
-        let next = try await api.send("/v1/tasks/" + task.id + "/messages", body: FollowupBody(prompt: prompt, requestID: requestID, modelTier: modelChoice == .automatic ? nil : modelChoice.rawValue), as: AgentTask.self)
-        tasks.insert(next, at: 0); return next
-    }
-    func identifyEquipment(photoID: String) async throws -> AgentTask {
-        guard let api else { throw APIError(message: "先在设置中配对 Mac，就可以让 Agent 看器械照片。") }
-        for _ in 0..<100 where syncBusy { try await Task.sleep(for: .milliseconds(100)) }
-        await sync()
-        guard attachments.first(where: { $0.id == photoID })?.uploaded == true else {
-            throw APIError(message: "照片还未上传，请检查 Mac 连接后再试。")
-        }
-        let task = try await api.send("/v1/tasks", body: NewTaskBody(prompt: "识别这张照片中的器械，读取标牌，并匹配动作库；不确定时给出候选或请我重拍。", contextIDs: [], purpose: "identify_equipment", attachmentIDs: [photoID]), as: AgentTask.self)
-        tasks.insert(task, at: 0)
-        return task
-    }
-    func refreshTask(_ id: String) async throws -> AgentTask {
-        guard let api else { throw APIError(message: "请先连接 Mac。") }
-        let task = try await api.get("/v1/tasks/" + id, as: AgentTask.self)
-        if let index = tasks.firstIndex(where: { $0.id == id }) { tasks[index] = task }
-        else { tasks.insert(task, at: 0) }
-        return task
-    }
-    func cancel(_ task: AgentTask) async throws {
-        guard let api else { return }
-        _ = try await api.send("/v1/tasks/" + task.id + "/cancel", body: EmptyBody(), as: AgentTask.self)
-        await sync()
     }
     func pauseAgent(_ paused: Bool) async throws {
         guard let api else { throw APIError(message: "请先连接 Personal Agent。") }
@@ -724,7 +714,14 @@ import SwiftData
         await sync()
         guard pending.isEmpty else { throw APIError(message: "请先同步本机修改，再撤销 Agent 的修改。") }
         if let taskID = group.taskID {
-            do { _ = try await api.send("/v1/tasks/" + taskID + "/undo", body: TaskUndoBody(), as: EmptyResponse.self); await sync(); return }
+            let ids = Set(group.changes.filter { !$0.undone }.map(\.recordID))
+            guard credentials?.id == api.credentials.id, !syncBusy else { throw APIError(message: "请同步后重新核对。") }
+            do {
+                try inbox.beginResolution(ids, store: self, undo: true)
+                defer { inbox.endResolution(ids) }
+                _ = try await api.send("/v1/tasks/" + taskID + "/undo", body: TaskUndoBody(), as: EmptyResponse.self)
+                await sync(); return
+            }
             catch let error as APIError where error.status == 404 {}
             let taskChanges = try await loadChanges(taskID: taskID)
             guard taskChanges.count < 500 else {
@@ -732,25 +729,26 @@ import SwiftData
             }
             let history = try await loadChanges()
             let undone = Set(history.compactMap { $0.reason.hasPrefix("undo:") ? String($0.reason.dropFirst(5)) : nil })
-            let ids = taskChanges.filter { $0.actorRole != "owner" && !$0.reason.hasPrefix("undo:") && !undone.contains($0.id) }.map(\.id)
-            guard !ids.isEmpty else { throw APIError(message: "这项任务没有可撤销的修改。") }
-            guard ids.count <= 200 else {
+            let selected = taskChanges.filter { $0.actorRole != "owner" && !$0.reason.hasPrefix("undo:") && !undone.contains($0.id) }
+            guard !selected.isEmpty else { throw APIError(message: "这项任务没有可撤销的修改。") }
+            guard selected.count <= 200 else {
                 throw APIError(message: "旧版资料服务一次最多撤销 200 项修改，请先升级服务后再整批撤销。")
             }
-            try await undo(ids)
+            guard credentials?.id == api.credentials.id else { throw APIError(message: "工作区已切换。") }
+            try await undo(selected.map(\.id), recordIDs: Set(selected.map(\.recordID)))
             return
         }
-        try await undo(group.changes.filter { !$0.undone }.map(\.id))
+        let selected = group.changes.filter { !$0.undone }
+        try await undo(selected.map(\.id), recordIDs: Set(selected.map(\.recordID)))
     }
-    func events(_ task: AgentTask) async throws -> [TaskEvent] {
-        guard let api else { return [] }
-        return try await api.get("/v1/tasks/" + task.id + "/events", as: EventsResponse.self).events
-    }
-    func undo(_ changeIDs: [String]) async throws {
+    func undo(_ changeIDs: [String], recordIDs: Set<String>) async throws {
         guard let api else { return }
         for _ in 0..<100 where syncBusy { try await Task.sleep(for: .milliseconds(100)) }
         await sync()
         guard pending.isEmpty else { throw APIError(message: "请先同步本机修改，再撤销历史修改。") }
+        guard credentials?.id == api.credentials.id, !syncBusy else { throw APIError(message: "请同步后重新核对。") }
+        try inbox.beginResolution(recordIDs, store: self, undo: true)
+        defer { inbox.endResolution(recordIDs) }
         _ = try await api.send("/v1/changes/undo", body: UndoBody(changeIDs: changeIDs), as: EmptyResponse.self)
         await sync(); _ = try await loadChanges()
     }

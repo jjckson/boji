@@ -1,3 +1,4 @@
+import { configureReviews,reviewPreference } from './review-policy.js';
 import {agentProfileMap,agentProfile,updateAgentProfile} from './agent-profile.js';
 import { agentSummary } from './agent-summary.js';
 import Fastify, { type FastifyRequest } from 'fastify';
@@ -12,10 +13,14 @@ import { inferIntent, modelTierSchema, taskIntentSchema } from './model-policy.j
 import { agentContract } from './agent-data.js';
 import { invitationSchema, invitationURL, pairSchema, receiptBatchSchema, deliveryQuerySchema } from './connection-schema.js';
 import { registerImportExport } from './import-export.js';
+import { registerAgentChecks } from './agent-check.js';
 import { AgentHooks, changesSince, type AgentHookOptions } from './agent-feed.js';
 import type {PairingAccount} from './agent-access.js';
 import {agentProfileInput} from './agent-profile.js';
-import { accessLog, accessTotals, claimInvite, clientFingerprint, createInvite, decideApproval, inviteStatus, kindsSchema, linkGate, listApprovals, listInvites, revokeInvite } from './agent-access.js';
+import {DotEvents} from './dot-events.js';
+import {replyProvider} from './reply-channel.js';
+import {handleGrokMCP} from './grok-mcp.js';
+import { accessLog, accessTotals, claimInvite, clientFingerprint, createInvite, decideApproval, inviteStatus, isGrokClient, kindsSchema, linkGate, listApprovals, listInvites, revokeInvite } from './agent-access.js';
 
 const ID=z.object({id:idSchema});
 /** Where Agent links point. publicBase is the public gateway root (the OAuth issuer, e.g. https://host/boji); null when none is set up. */
@@ -24,6 +29,7 @@ const agentLinkSchema=z.object({name:z.string().trim().min(1).max(60),access:z.e
 export const inviteClaimSchema=z.object({token:z.string().min(20).max(300),clientName:z.string().trim().min(1).max(100).default('外部 Agent'),origin:z.string().max(300).nullable().default(null)}).strict();
 export const inviteStatusSchema=z.object({token:z.string().min(20).max(300),approvalID:idSchema}).strict();
 export function createApp(store:Store,options:{pairingAccount?:()=>PairingAccount|null;hosted?:boolean;hooks?:AgentHookOptions|false;agentLinks?:AgentLinkOptions}={}) {
+  const dotEvents=new DotEvents(store);
   const hooks=options.hooks===false?null:new AgentHooks(store,options.hooks).start();
   const app=Fastify({logger:false,bodyLimit:25*1024*1024,requestTimeout:30000});
   app.addContentTypeParser(['image/jpeg','image/png'],{parseAs:'buffer'},(_request,body,done)=>done(null,body));
@@ -118,8 +124,18 @@ export function createApp(store:Store,options:{pairingAccount?:()=>PairingAccoun
   const owner=(req:FastifyRequest)=>actor(req,['owner']);
   app.get('/v1/collaboration/capabilities',async req=>{
     owner(req);
-    return {version:1,paused:store.paused,recipients:collab.recipients(),hooks:hooks?.list().map(({id,name})=>({id,name}))??[]};
+    // Older clients treat any hook ID as ready for automatic pickup.
+    const staged=new Set(store.db.prepare('SELECT hook_id FROM grok_pending_hooks').all().map(r=>r.hook_id));
+    const recipients=collab.recipients().map(r=>staged.has(r.hookID)?{...r,hookID:null}:r);
+    return {version:1,liveWorkout:true,paused:store.paused,recipients,
+      hooks:hooks?.list().filter(h=>!staged.has(h.id)).map(({id,name})=>({id,name}))??[]};
   });
+  app.get('/v1/collaboration/review-policy',async req=>{
+    owner(req);
+    return {...reviewPreference(store),lastError:JSON.parse(store.getSetting('lastReviewError')??'null')};
+  });
+  app.put('/v1/collaboration/review-policy',async req=>{owner(req);return configureReviews(store,req.body);});
+  app.post('/v1/collaboration/preview',async req=>collab.preview(req.body,owner(req)));
   app.post('/v1/collaboration/delivery',async req=>{owner(req);return collab.bind(req.body);});
   app.get('/v1/collaboration/requests',async req=>{
     const {after,...query}=req.query as Record<string,string>;
@@ -208,6 +224,17 @@ export function createApp(store:Store,options:{pairingAccount?:()=>PairingAccoun
   app.delete('/v1/agent/links/:id',async(request)=>{actor(request,['owner']);store.revokeAgentLink(ID.parse(request.params).id);return {ok:true};});
   app.get('/v1/agent/links/:id/access',async(request)=>{actor(request,['owner']);return accessLog(store,ID.parse(request.params).id);});
   // 邀请：一次性链接，Agent 走 OAuth 时要在手机上确认账户后批准。
+  app.post('/v1/agent/reply-invites',async(request)=>{
+    actor(request,['owner']);
+    const base=requireBase(),{provider}=z.object({provider:z.enum(['dot','grok'])}).strict().parse(request.body);
+    return store.transaction(()=>{
+      const {token,invite}=createInvite(store,{name:provider==='dot'?'ChatGPT Dot':'Grok Bot',access:'write',kinds:['workout']});
+      const expiresAt=new Date(Date.now()+30*60000).toISOString();
+      store.db.prepare('UPDATE agent_invites SET expires_at=? WHERE id=?').run(expiresAt,invite.id);
+      store.db.prepare('INSERT INTO reply_invites(invite_id,provider) VALUES(?,?)').run(invite.id,provider);
+      return {invite:{...invite,expiresAt},url:base+'/i/'+(options.agentLinks?.tokenPrefix??'')+token+'/mcp'};
+    });
+  });
   app.post('/v1/agent/invites',async(request)=>{
     actor(request,['owner']);
     const base=requireBase(),{token,invite}=createInvite(store,request.body);
@@ -216,8 +243,9 @@ export function createApp(store:Store,options:{pairingAccount?:()=>PairingAccoun
   app.delete('/v1/agent/invites/:id',async(request)=>{actor(request,['owner']);revokeInvite(store,ID.parse(request.params).id);return {ok:true};});
   app.get('/v1/agent/approvals',async(request)=>{actor(request,['owner']);return {approvals:listApprovals(store).map(a=>({...a,account:options.pairingAccount?.()??null}))};});
   app.post('/v1/agent/approvals/:id',async(request)=>{
-    actor(request,['owner']);const {decision,profile}=z.object({decision:z.enum(['allow','deny']),profile:agentProfileInput.optional()}).strict().parse(request.body);
-    return decideApproval(store,ID.parse(request.params).id,decision==='allow',profile);
+    const who=actor(request,['owner']);
+    const {decision,profile,confirmedCode}=z.object({decision:z.enum(['allow','deny']),profile:agentProfileInput.optional(),confirmedCode:z.string().regex(/^\d{2}$/).optional()}).strict().parse(request.body);
+    return decideApproval(store,ID.parse(request.params).id,decision==='allow',profile,who,confirmedCode);
   });
   // Gateway-only: the invite token itself authenticates these two calls (hosted mode routes them in the hub).
   app.post('/v1/agent/invites/claim',async(request)=>{const input=inviteClaimSchema.parse(request.body);return {...claimInvite(store,input.token,input),account:options.pairingAccount?.()??null};});
@@ -318,8 +346,13 @@ export function createApp(store:Store,options:{pairingAccount?:()=>PairingAccoun
     return store.publicTask(store.finish(ID.parse(request.params).id,body.leaseToken,who,body.status,body.result,body.error));
   });
   registerImportExport(app,store,actor);
+  registerAgentChecks(app,store,hooks,owner);
   app.post('/mcp',async(request,reply)=>{
     const value=context(request);
+    const provider=replyProvider(store,value.actor),msg=request.body as {method?:string};
+    if(provider==='dot'&&(msg?.method==='server/discover'||String(msg?.method).startsWith('events/')))
+      return dotEvents.rpc(value.actor,msg);
+    if(provider||isGrokClient(store,value.actor))return handleGrokMCP(store,value.actor,request,reply,provider);
     // The public gateway passes the caller's client product as x-boji-client; a link waits for approval on first use or a new source.
     const pending=linkGate(store,value.actor,clientFingerprint((request.headers['x-boji-client'] as string|undefined)??request.headers['user-agent']));
     if(pending)value.actor={...value.actor,pendingApproval:pending};
@@ -327,6 +360,6 @@ export function createApp(store:Store,options:{pairingAccount?:()=>PairingAccoun
   });
   app.get('/mcp',async(_request,reply)=>reply.code(405).send({error:'method_not_allowed'}));
   app.delete('/mcp',async(_request,reply)=>reply.code(405).send({error:'method_not_allowed'}));
-  app.addHook('onClose',async()=>{hooks?.stop();store.close();});
+  app.addHook('onClose',async()=>{dotEvents.stop();hooks?.stop();store.close();});
   return app;
 }

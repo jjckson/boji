@@ -4,6 +4,19 @@ import SwiftData
 @main struct ValidatePlanLogic {
     @MainActor static func main() throws {
         precondition(ExerciseCatalog.entries.count == 86)
+        for entry in ExerciseCatalog.entries {
+            precondition(ExerciseCatalog.find(id: entry.id, name: "未知")?.id == entry.id)
+            for name in [entry.name] + entry.aliases {
+                let key = ExerciseCatalog.normalize(name)
+                let expected = ExerciseCatalog.entries.first { candidate in
+                    ([candidate.name] + candidate.aliases).contains { ExerciseCatalog.normalize($0) == key }
+                }
+                precondition(ExerciseCatalog.find(id: nil, name: name)?.id == expected?.id)
+                precondition(ExerciseCatalog.find(id: "missing-id", name: name)?.id == expected?.id)
+            }
+        }
+        precondition(ExerciseCatalog.find(id: nil, name: "未收录的自定义动作") == nil)
+        print("Exercise lookup passed: IDs, normalized names, aliases and legacy fallback")
         func item(_ id: String) -> Exercise { ExerciseCatalog.entries.first { $0.id == id }!.exercise }
         var strength = TemplateExercise(exercise: item("barbell-squat"))
         strength.setCount = 4; strength.targetWeightKg = 40; strength.targetReps = 8
@@ -47,6 +60,8 @@ import SwiftData
         }
         try seedOldDatabase()
         let schema = Schema([LocalRecord.self, PendingMutation.self, LocalAttachment.self, PendingPhoneReceipt.self, TrainingProgramDraft.self])
+        try verifyWorkoutIndex(schema)
+        try verifyAcknowledgement(schema)
         func open() throws -> ModelContainer { try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url)) }
         var draft = TrainingProgramDraftContent(page: payload, program: program, path: [day.id])
         func writeDraft() throws {
@@ -133,6 +148,66 @@ import SwiftData
         print("Plan checks passed: target cleanup, load modes, validation, schema migration, disk reopen, draft-only writes, conflict retention, atomic promotion, discard")
     }
 
+    @MainActor private static func verifyAcknowledgement(_ schema: Schema) throws {
+        let db = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let store = AppStore(db.mainContext)
+        store.credentials = .init(id: "fixture")
+        store.receiptSupported = true
+        var workout = Workout(title: "first", occurredAt: isoDate())
+        let id = try store.save(workout, id: "upload")
+        let first = store.pending[0]
+        var envelope = try RecordEnvelope(id: id, kind: "workout", data: JSONValue.value(workout), version: 1,
+                                          archived: false, createdAt: isoDate(), updatedAt: isoDate())
+        workout.title = "newer local edit"
+        try store.save(workout, id: id)
+        try store.commitAcknowledgement(envelope, for: first)
+        precondition(store.record(id)?.serverVersion == 1 && store.record(id)?.decoded(Workout.self) == workout)
+        precondition(store.pending.count == 1 && store.pending[0].expectedVersion == 1)
+        envelope.version = 2
+        envelope.data = try JSONValue.value(workout)
+        try store.commitAcknowledgement(envelope, for: store.pending[0])
+        let reopened = AppStore(ModelContext(db))
+        let receipts = try reopened.context.fetch(FetchDescriptor<PendingPhoneReceipt>())
+        precondition(reopened.pending.isEmpty && reopened.record(id)?.serverVersion == 2)
+        precondition(reopened.record(id)?.decoded(Workout.self) == workout)
+        precondition(receipts.map(\.version) == [2])
+        print("Atomic acknowledgment passed: newer local edit survives, final receipt persisted")
+    }
+
+    @MainActor private static func verifyWorkoutIndex(_ schema: Schema) throws {
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let store = AppStore(container.mainContext)
+        var workout = Workout(occurredAt: isoDate())
+        let id = try store.save(workout, id: "first")
+        let revision = store.recordsRevision
+        precondition(store.recordIndex.workouts.first?.workout == workout)
+        precondition(store.analyticsEntries.first?.workout == workout)
+        workout.title = "同一条记录本机编辑"
+        try store.save(workout, id: id)
+        precondition(store.recordsRevision != revision)
+        precondition(store.recordIndex.workouts.first?.workout == workout)
+        precondition(store.analyticsEntries.first?.workout == workout)
+        let second = try store.save(Workout(occurredAt: isoDate()), id: "second")
+        precondition(store.recordIndex.workouts.map(\.id) == store.visible("workout").map(\.id))
+        let other = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let empty = AppStore(other.mainContext)
+        precondition(empty.analyticsEntries.isEmpty && empty.recordIndex.workouts.isEmpty)
+        store.record(id)!.archived = true
+        try container.mainContext.save()
+        store.reload()
+        precondition(store.recordIndex.workouts.map(\.id) == [second])
+        precondition(store.analyticsEntries.first { $0.id == id }?.archived == true)
+        var meal = Meal(occurredAt: isoDate(Date().addingTimeInterval(-172_800)))
+        let mealID = try store.save(meal, id: "meal")
+        precondition(store.todayMeals.isEmpty && store.recordIndex.meals.count == 1)
+        meal.occurredAt = isoDate()
+        meal.status = "eaten"
+        try store.save(meal, id: mealID)
+        precondition(store.todayMeals.map(\.record.id) == [mealID] && store.todayMeals.first?.meal.status == "eaten")
+        precondition(store.recordIndex.reviewRecordIDs == [id, second, mealID])
+        print("Workout index passed: local edit, order, archive, store isolation and meal date change")
+    }
+
     static func verifyHomeSelection() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
@@ -192,11 +267,22 @@ import SwiftData
         let estimate = WorkoutPreFlightEstimate(draft: draft, history: history, latestWeightKg: 80, setRestSeconds: 120,
                                               exerciseRestSeconds: 210, now: now, calendar: calendar)
         precondition(estimate.minutes == 40 && estimate.historicalSessions == 3 && estimate.lastPracticeDays == 0)
+        precondition(estimate.timeHistory.map(\.value) == [40, 50, 30])
+        precondition(estimate.movements[0].seconds.reduce(0,+) == 2400)
+        precondition(estimate.movements[0].history.count == 3 && estimate.movements[0].setRPE[1] == nil)
+        precondition(abs((estimate.movements[0].predictedRPE ?? 0) - 8.2) < 0.001)
+        precondition(estimate.recoveries.first?.hoursSinceLast == 0)
+        let shortDraft = Workout(exercises: [Exercise(name: "深蹲", sets: [TrainingSet(), TrainingSet(), TrainingSet()], catalogID: "barbell-squat")], planID: "program", planDayID: "day")
+        let short = WorkoutPreFlightEstimate(draft: shortDraft, history: history, latestWeightKg: nil, setRestSeconds: 120, exerciseRestSeconds: 210, now: now, calendar: calendar)
+        precondition(short.movements[0].lastRPE == [8.2, nil, nil])
+        precondition(short.movements[0].workSeconds == [45,45,45])
+        precondition(short.movements[0].seconds == [165, 165, 45] && short.unallocatedSeconds == 2025)
         precondition(estimate.calories == 220...310 && !estimate.assumedWeight && estimate.intensity == .hard)
         precondition(estimate.intensityBasis.contains("8.2") && estimate.muscles == [.legs])
         let cardio = Workout(exercises: [Exercise(kind: "cardio", sets: [TrainingSet(), TrainingSet()])], planID: "unique")
         let fallback = WorkoutPreFlightEstimate(draft: cardio, history: history, latestWeightKg: nil, setRestSeconds: 90,
                                                exerciseRestSeconds: 180, now: now, calendar: calendar)
+        precondition(fallback.movements[0].seconds == [900, 900] && fallback.movements[0].predictedRPE == nil)
         precondition(fallback.minutes == 30 && fallback.assumedWeight && fallback.calories == 210...280 && fallback.lastPracticeDays == nil)
         func entry(_ id: String, _ workout: Workout, archived: Bool = false) -> TrainingAnalytics.Entry {
             .init(id: id, version: 1, archived: archived, workout: workout)

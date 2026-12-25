@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, readySimulator } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -6,6 +7,8 @@ import { execFileSync, spawn } from 'node:child_process';
 import Fastify from 'fastify';
 import { AccountHub, createHostedApp } from '../service/hub.js';
 import { claimInvite } from '../service/agent-access.js';
+
+await acquireIOS();
 
 // Agent 栏验收：隔离资料库里由一个外部 Agent 登记任务、写一条笔记并交回结果；
 // App 在 Agent 栏看到连接与动态，撤销这次修改并暂停写入。只用合成资料，不连接个人工作区。
@@ -96,12 +99,12 @@ try {
     assert.equal(activity.groups?.[0]?.taskID, task.id, '服务端 Agent 动态没有返回外部任务。');
   }
   assert.ok(store.listClients().find((client: any) => client.id === agent.id)?.lastSeenAt, '外部 Agent 的最近使用时间没有记录。');
-  if (device.state !== 'Booted') execFileSync('/usr/bin/xcrun', ['simctl', 'boot', simulatorID]);
+  readySimulator(simulatorID, device.state === 'Shutdown');
   try { execFileSync('/usr/bin/xcrun', ['simctl', 'uninstall', simulatorID, 'com.jakksey.boji.fitness'], {stdio: 'pipe'}); }
   catch (error: any) { if (!String(error.stderr).includes('not installed')) throw error; }
-  runner = spawn('/usr/bin/xcodebuild', ['-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID,
+  runner = spawn('/usr/bin/xcodebuild', [...simulatorFlags, '-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID,
     '-derivedDataPath', '/private/tmp/boji-training-ui-build', '-resultBundlePath', resolve(root, 'AgentReview.xcresult'),
-    '-parallel-testing-enabled', 'NO', '-only-testing:BojiUITests/BojiUITests/testAgentTab', ...(process.env.BOJI_SKIP_TEST_DIAGNOSTICS === '1' ? ['-collect-test-diagnostics', 'never'] : []), 'CODE_SIGN_IDENTITY=-', 'test'], {stdio: ['ignore', 'pipe', 'pipe']});
+    '-only-testing:BojiUITests/BojiUITests/testAgentTab', ...(process.env.BOJI_SKIP_TEST_DIAGNOSTICS === '1' ? ['-collect-test-diagnostics', 'never'] : []), 'CODE_SIGN_IDENTITY=-', 'test'], {stdio: ['ignore', 'pipe', 'pipe']});
   let log = ''; for (const stream of [runner.stdout, runner.stderr]) stream?.on('data', b => {log += b; writeFileSync(resolve(root, 'uitest.log'), log, {mode: 0o600});});
   assert.equal(await new Promise((done, reject) => {runner!.on('exit', done); runner!.on('error', reject);}), 0, 'Agent 栏验收失败：' + root);
   assert.equal(store.getRecord('agent-note').archived, true, '撤销 Agent 新建的笔记后应归档。');

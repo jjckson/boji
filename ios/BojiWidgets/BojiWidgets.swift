@@ -65,16 +65,14 @@ struct WorkoutLiveActivityWidget: Widget {
                 if let elapsed = state.pausedElapsed {
                     Text(sessionClock(elapsed)).font(.numeral(16, weight: .semibold)).foregroundStyle(Iron.warn)
                         .lineLimit(1).minimumScaleFactor(0.7)
-                } else if resting {
-                    Text(timerInterval: Date()...max(state.restEndsAt ?? Date(), Date()), countsDown: true)
-                        .font(.numeral(16, weight: .semibold)).foregroundStyle(Iron.signal).frame(maxWidth: 44).multilineTextAlignment(.trailing)
+                } else if resting, let end = state.restEndsAt {
+                    RestCountdown(end: end, minimal: false)
                 } else {
                     Text("\(state.completedSets)/\(state.totalSets)").font(.numeral(16, weight: .semibold)).foregroundStyle(Iron.chalk)
                 }
             } minimal: {
-                if resting, let start = state.restStartedAt, let end = state.restEndsAt {
-                    ProgressView(timerInterval: start...end, countsDown: true) { EmptyView() } currentValueLabel: { Image(systemName: "timer") }
-                        .progressViewStyle(.circular).tint(Iron.signal)
+                if resting, let end = state.restEndsAt {
+                    RestCountdown(end: end, minimal: true)
                 } else {
                     Image(systemName: state.pausedElapsed == nil ? "dumbbell.fill" : "pause.fill")
                         .foregroundStyle(state.pausedElapsed == nil ? Iron.chalk : Iron.warn)
@@ -82,6 +80,22 @@ struct WorkoutLiveActivityWidget: Widget {
             }
             .keylineTint(Iron.signal)
         }
+    }
+}
+
+/// Let the system run the numeric clock even when another activity shares the island.
+private struct RestCountdown: View {
+    let end: Date
+    let minimal: Bool
+
+    var body: some View {
+        let now = Date()
+        Text(timerInterval: now...max(now, end), countsDown: true, showsHours: false)
+            .font(.numeral(minimal ? 14 : 16, weight: .semibold))
+            .monospacedDigit().foregroundStyle(Iron.signal)
+            .lineLimit(1).minimumScaleFactor(0.65)
+            .multilineTextAlignment(minimal ? .center : .trailing)
+            .frame(width: minimal ? 30 : 44)
     }
 }
 
@@ -252,10 +266,10 @@ private struct RestButtons: View {
             HStack(spacing: 5) {
                 Button(intent: ReduceRestIntent(recordID: target.recordID, restID: restID)) {
                     Text("−30s").font((compact ? Font.caption : Font.subheadline).weight(.semibold)).lineLimit(1).fixedSize()
-                }.tint(Iron.plate)
+                }.accessibilityLabel("−30 秒").tint(Iron.plate)
                 Button(intent: ExtendRestIntent(recordID: target.recordID, restID: restID)) {
                     Text("+30s").font((compact ? Font.caption : Font.subheadline).weight(.semibold)).lineLimit(1).fixedSize()
-                }.tint(Iron.plate)
+                }.accessibilityLabel("+30 秒").tint(Iron.plate)
                 Button(intent: SkipRestIntent(recordID: target.recordID, restID: restID)) {
                     Text("跳过").font((compact ? Font.caption : Font.subheadline).weight(.semibold)).lineLimit(1).fixedSize()
                 }.tint(Iron.signal).foregroundStyle(Iron.iron)

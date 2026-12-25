@@ -4,9 +4,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
+import { registerComputers } from './computers.js';
+import { reviewAccess } from './review-access.js';
 import { Store, DomainError } from './store.js';
 import { createApp, inviteClaimSchema, inviteStatusSchema } from './app.js';
-import { claimInvite, inviteStatus } from './agent-access.js';
+import { claimInvite, createGrokInvite, inviteStatus } from './agent-access.js';
 import type { IdentityVerifier } from './apple-identity.js';
 import type { PublicAuth } from './public-auth.js';
 import type { Actor } from './schema.js';
@@ -80,8 +82,8 @@ export class AccountHub {
     const id=this.accountIDFor(subject),subjectHash=hash(subject),timestamp=now();
     const existing=this.db.prepare('SELECT * FROM accounts WHERE id=?').get(id) as any;
     if(existing&&existing.deleted_at){
-      // A deleted account that signs in again starts empty; the old directory was removed on deletion.
-      this.db.prepare('UPDATE accounts SET deleted_at=NULL,created_at=?,last_login_at=? WHERE id=?').run(timestamp,timestamp,id);
+      if(existsSync(this.directory(id)))throw new DomainError(409,'deletion_pending','旧资料尚未清除，请联系支持。');
+      this.db.prepare('UPDATE accounts SET deleted_at=NULL,email=NULL,avatar=NULL,display_name=NULL,label=NULL,created_at=?,last_login_at=? WHERE id=?').run(timestamp,timestamp,id);
       return {id,newAccount:true};
     }
     if(existing){this.db.prepare('UPDATE accounts SET last_login_at=? WHERE id=?').run(timestamp,id);return {id,newAccount:false};}
@@ -136,9 +138,19 @@ export class AccountHub {
   async deleteAccount(id:string){
     if(id===this.legacyAccountID)throw new DomainError(409,'legacy_account_preserved','此账号包含迁移前的资料与连接，暂不支持直接删除。');
     const tenant=this.tenants.get(id);
+    // Remove outstanding login codes and account metadata before closing the workspace.
+    // Keep a disabled row only while storage removal is pending.
+    this.db.exec('BEGIN IMMEDIATE');
+    try{
+      if(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='email_challenges'").get()){
+        this.db.prepare('DELETE FROM email_challenges WHERE email=(SELECT email FROM accounts WHERE id=?) OR binding LIKE ?').run(id,id+':%');
+      }
+      this.db.prepare('UPDATE accounts SET deleted_at=?,email=NULL,display_name=NULL,avatar=NULL,label=NULL WHERE id=?').run(now(),id);
+      this.db.exec('COMMIT');
+    }catch(error){this.db.exec('ROLLBACK');throw error;}
     if(tenant){this.tenants.delete(id);await tenant.app.close();}
-    this.db.prepare('UPDATE accounts SET deleted_at=? WHERE id=?').run(now(),id);
     if(existsSync(this.directory(id)))rmSync(this.directory(id),{recursive:true,force:true});
+    this.db.prepare('DELETE FROM accounts WHERE id=? AND deleted_at IS NOT NULL').run(id);
     this.requests.delete(id);
   }
   async close(){
@@ -166,7 +178,8 @@ const agentCodeSchema=z.object({name:z.string().min(1).max(100).default('外部 
 
 export function createHostedApp(hub:AccountHub,options:HostedOptions) {
   const requireHuman=options.requireHumanVerification??true;
-  const emailIdentity=new EmailIdentity(hub.db,hub.root,options.emailSender,options.emailClock,requireHuman,options.humanDifficulty??14);
+  const review=reviewAccess(hub.db,hub.root,options.emailClock);
+  const emailIdentity=new EmailIdentity(hub.db,hub.root,options.emailSender,options.emailClock,requireHuman,options.humanDifficulty??14,review);
   const app=Fastify({logger:false,bodyLimit:25*1024*1024,requestTimeout:30000,trustProxy:options.trustProxy??false});
   app.setErrorHandler((error,_request,reply)=>{
     if(error instanceof DomainError){
@@ -179,10 +192,12 @@ export function createHostedApp(hub:AccountHub,options:HostedOptions) {
     return reply.code(500).send({error:'internal',message:'服务暂时无法处理，请稍后重试。'});
   });
   const hubPaths=new Set(['/health','/v1/accounts/apple','/v1/accounts/self','/v1/accounts/agent-code','/v1/accounts/email/start','/v1/accounts/email/verify','/v1/accounts/human-challenge','/v1/accounts/capabilities','/v1/accounts/logout','/v1/pair','/v1/pairing','/v1/agent/invites/claim','/v1/agent/invites/status']);
+  hubPaths.add('/v1/agent/grok/invites');
+  if(review){hubPaths.add(review.route);review.register(app)}
   // Everything that is not a hub route belongs to exactly one account and is answered by that account's app.
   app.addHook('onRequest',async(request,reply)=>{
     if(request.url.startsWith('/v1/accounts/'))reply.header('Cache-Control','no-store');
-    if(request.headers.origin)return reply.code(403).send({error:'origin_not_allowed',message:'请通过已配对的 App 或 Agent 访问。'});
+    if(request.headers.origin&&!(review&&request.url===review.route&&request.headers.origin===review.origin))return reply.code(403).send({error:'origin_not_allowed',message:'请通过已配对的 App 或 Agent 访问。'});
     const path=request.url.split('?')[0]!;
     if(hubPaths.has(path))return;
     const header=request.headers.authorization;
@@ -203,7 +218,17 @@ export function createHostedApp(hub:AccountHub,options:HostedOptions) {
     hub.consumeRequest(credential.accountID);
     return {tenant,actor,accountID:credential.accountID};
   }
+  registerComputers(app,hub,hubPaths,owner);
   app.get('/health',async()=>({ok:true,service:'boji-hosted',version:'0.1.0'}));
+  app.post('/v1/agent/grok/invites',async(request,reply)=>{
+    reply.header('Cache-Control','no-store');
+    const {tenant,accountID,actor}=owner(request);
+    if(!options.publicAuth?.grokInvites)throw new DomainError(503,'grok_unavailable','暂时无法连接 Grok Bot。');
+    z.object({allowProposalDecisions:z.literal(true)}).strict().parse(request.body);
+    tenant.store.assertResourceQuota();
+    const {token,invite}=createGrokInvite(tenant.store,actor);
+    return {invite,url:options.publicAuth.inviteResource('grok.'+accountID+'.'+token)};
+  });
   app.get('/v1/accounts/capabilities',async()=>({emailEnabled:!!options.emailSender,humanVerificationRequired:!!options.emailSender&&requireHuman}));
   app.post('/v1/accounts/human-challenge',async(request)=>{
     if(!options.emailSender)throw new DomainError(503,'email_unavailable','邮箱登录尚未开放，现有资料与 Agent 连接不受影响。');
@@ -307,6 +332,21 @@ export function createHostedApp(hub:AccountHub,options:HostedOptions) {
     if(!credential)throw new DomainError(404,'invite_invalid','这个邀请无效或已过期，请在波吉 App 的 Agent 页重新生成。');
     hub.consumeRequest(credential.accountID);
     return {tenant:hub.tenant(credential.accountID),secret:credential.secret,accountID:credential.accountID};
+  };
+  // Only this in-process path may exchange a Grok invitation. Neither the generic
+  // REST endpoints nor the MCP client can fetch the underlying Agent credential.
+  if(options.publicAuth)options.publicAuth.grokInvites={
+    async claim(token,info){
+      const {tenant,secret}=inviteTenant(token.slice('grok.'.length));
+      await tenant.ready;
+      return claimInvite(tenant.store,secret,info,true);
+    },
+    async status(token,id){
+      const {tenant,secret,accountID}=inviteTenant(token.slice('grok.'.length));
+      await tenant.ready;
+      const state=inviteStatus(tenant.store,secret,id,true);
+      return state.status==='approved'?{...state,credential:accountID+'.'+state.credential}:state;
+    },
   };
   app.post('/v1/agent/invites/claim',async(request)=>{
     const input=inviteClaimSchema.parse(request.body),{tenant,secret,accountID}=inviteTenant(input.token);

@@ -67,6 +67,7 @@ export class EmailIdentity {
     readonly clock=Date.now,
     readonly requireHumanVerification=true,
     readonly humanDifficulty=14,
+    private readonly review?:{publish(to:string,id:string,code:string,expires:number):void},
   ){
     const file=resolve(root,'email-signing.key');
     if(!existsSync(file))writeFileSync(file,randomBytes(32),{mode:0o600,flag:'wx'});
@@ -131,6 +132,7 @@ export class EmailIdentity {
       throw new DomainError(503,'email_delivery_failed','验证码暂时无法发送，请稍后重试。');
     }
     this.db.prepare('UPDATE email_challenges SET ready=1 WHERE id=?').run(id);
+    if(!binding)this.review?.publish(email,id,code,at+600000);
     return {challengeID:id,expiresAt:new Date(at+600000).toISOString(),retryAfter:60};
   }
   verify(id:string,code:string,binding:string){

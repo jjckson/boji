@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, readySimulator } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -6,6 +7,9 @@ import { resolve } from 'node:path';
 import Fastify from 'fastify';
 import {AccountHub,createHostedApp} from '../service/hub.js';
 import { claimInvite, decideApproval, recordAccess } from '../service/agent-access.js';
+
+await acquireIOS();
+
 const out=resolve('validation/agent-flow-'+Date.now());mkdirSync(out,{recursive:true});
 const hub=new AccountHub(resolve(out,'hub'),{agentLinkBase:'https://agent-test.invalid/boji'});
 const account=hub.createInvitedAccount('测试账户');
@@ -38,9 +42,9 @@ try{
  const port=(app.server.address() as any).port,controlPort=(control.server.address() as any).port;
  writeFileSync(config,JSON.stringify({baseURL:'http://localhost:'+port,code:account.accountID+'.'+pair.code,validationURL:'http://localhost:'+controlPort+'/claim',triggerToken:secret,agentID:agent.id}));
  sim=run(['simctl','create','Boji Agent Flow UI '+randomUUID().slice(0,8),'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro','com.apple.CoreSimulator.SimRuntime.iOS-27-0']);
- run(['simctl','boot',sim]);run(['simctl','bootstatus',sim,'-b']);
+ readySimulator(sim);
  const log=createWriteStream(resolve(out,'uitest.log'));
- runner=spawn('xcodebuild',['-project',resolve(source,'Boji.xcodeproj'),'-scheme','Boji','-destination','platform=iOS Simulator,id='+sim,'-derivedDataPath','/private/tmp/boji-agent-flow-build','-resultBundlePath',resolve(out,'AgentFlow.xcresult'),'-parallel-testing-enabled','NO','-collect-test-diagnostics','never','-only-testing:BojiUITests/BojiUITests/testAgentPairingReturnAndOverview','CODE_SIGN_IDENTITY=-','test'],{stdio:['ignore','pipe','pipe']});
+ runner=spawn('xcodebuild',[...simulatorFlags, '-project',resolve(source,'Boji.xcodeproj'),'-scheme','Boji','-destination','platform=iOS Simulator,id='+sim,'-derivedDataPath','/private/tmp/boji-agent-flow-build','-resultBundlePath',resolve(out,'AgentFlow.xcresult'),'-collect-test-diagnostics','never','-only-testing:BojiUITests/BojiUITests/testAgentPairingReturnAndOverview','CODE_SIGN_IDENTITY=-','test'],{stdio:['ignore','pipe','pipe']});
  runner.stdout!.pipe(log);runner.stderr!.pipe(log);
  const result=await new Promise<number|null>((done,reject)=>{runner!.once('error',reject);runner!.once('exit',done);});
  assert.equal(result,0,'Native UI test failed: '+out);

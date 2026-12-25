@@ -35,18 +35,18 @@ struct BodyWeightCard: View {
 private struct BodyTrendSummary: View {
     var latest: BodyTrend.Point
     var trend: BodyTrend
-    static func kg(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) }
-    static func changeText(_ change: Double) -> String { (change > 0 ? "+" : "") + kg(change) + " kg · 30 天" }
+    static func kg(_ value: Double) -> String { value.displayMass.formatted(.number.precision(.fractionLength(1))) }
+    static func changeText(_ change: Double) -> String { (change > 0 ? "+" : "") + kg(change) + " " + BojiMass.current.rawValue + " · 30 天" }
     static func spokenLabel(latest: BodyTrend.Point, change: Double?) -> String {
-        let base = "最新体重 " + kg(latest.weightKg) + " 公斤"
+        let base = "最新体重 " + kg(latest.weightKg) + " " + BojiMass.current.spoken
         guard let change else { return base }
-        return base + "，30 天变化 " + kg(change) + " 公斤"
+        return base + "，30 天变化 " + kg(change) + " " + BojiMass.current.spoken
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .lastTextBaseline, spacing: 6) {
                 Text(Self.kg(latest.weightKg)).font(.numeral(44)).foregroundStyle(BojiStyle.ink)
-                Text("KG").font(.bojiLabel).foregroundStyle(BojiStyle.graphite)
+                Text(BojiMass.current.rawValue.uppercased()).font(.bojiLabel).foregroundStyle(BojiStyle.graphite)
                 Spacer()
                 if let change = trend.change30Days {
                     Text(Self.changeText(change)).font(.subheadline).foregroundStyle(BojiStyle.graphite).accessibilityIdentifier("bodyChange")
@@ -59,8 +59,8 @@ private struct BodyTrendSummary: View {
     }
     private var chart: some View {
         Chart(trend.points, id: \.date) { point in
-            LineMark(x: .value("日期", point.date), y: .value("体重", point.weightKg)).foregroundStyle(BojiStyle.ink)
-            PointMark(x: .value("日期", point.date), y: .value("体重", point.weightKg)).foregroundStyle(BojiStyle.ink).symbolSize(14)
+            LineMark(x: .value("日期", point.date), y: .value("体重", point.weightKg.displayMass)).foregroundStyle(BojiStyle.ink)
+            PointMark(x: .value("日期", point.date), y: .value("体重", point.weightKg.displayMass)).foregroundStyle(BojiStyle.ink).symbolSize(14)
         }
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXAxis(.hidden).chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) }
@@ -80,9 +80,9 @@ struct BodyEntryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                BojiSectionCard(title: "体测数据", footer: "体重与体脂至少填一项。会同步到你的资料服务，你自己的 Agent 可以读取。") {
+                BojiSectionCard(title: "体测数据", footer: "体重与体脂至少填一项。登录后同步，已授权的助手可读取。") {
                     VStack(spacing: 12) {
-                        OptionalNumberField(title: "体重", suffix: "kg", value: $weight)
+                        OptionalNumberField(title: "体重", suffix: BojiMass.current.rawValue, value: $weight)
                         Divider()
                         OptionalNumberField(title: "体脂", suffix: "%", value: $bodyFat)
                         Divider()
@@ -105,8 +105,9 @@ struct BodyEntryView: View {
     }
     private func save() {
         do {
+            let weight = self.weight.map(BojiMass.current.kilograms)
             guard weight != nil || bodyFat != nil else { throw APIError(message: "体重与体脂至少填写一项。") }
-            if let weight, !(weight > 0 && weight <= 500) { throw APIError(message: "体重需要在 0 到 500 kg 之间。") }
+            if let weight, !(weight > 0 && weight <= 500) { throw APIError(message: "体重需要在 0 到 \(BojiMass.current.label(500)) 之间。") }
             if let bodyFat, !(bodyFat >= 1 && bodyFat <= 75) { throw APIError(message: "体脂需要在 1% 到 75% 之间。") }
             try store.save(BodyMeasurement(occurredAt: isoDate(date), weightKg: weight, bodyFatPercent: bodyFat, source: "user",
                                            notes: String(notes.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000))))
@@ -143,15 +144,15 @@ struct BodyHistoryView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(alignment: .lastTextBaseline, spacing: 6) {
                                 if let w = m.weightKg {
-                                    Text(w.formatted(.number.precision(.fractionLength(1))))
+                                    Text(w.displayMass.formatted(.number.precision(.fractionLength(1))))
                                         .font(.numeral(26, weight: .bold))
                                         .foregroundStyle(BojiStyle.ink)
-                                    Text("kg")
+                                    Text(BojiMass.current.rawValue)
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(BojiStyle.graphite)
                                 }
                                 if let delta, abs(delta) >= 0.05 {
-                                    Text((delta > 0 ? "+" : "") + delta.formatted(.number.precision(.fractionLength(1))))
+                                    Text((delta > 0 ? "+" : "") + delta.displayMass.formatted(.number.precision(.fractionLength(1))))
                                         .font(.system(size: 10.5, weight: .bold))
                                         .monospacedDigit()
                                         .foregroundStyle(delta > 0 ? BojiStyle.warn : BojiStyle.ink)
@@ -207,7 +208,7 @@ struct BodyHistoryView: View {
             }
             .padding(18)
         }
-        .pageCanvas(.profile)
+        .pageCanvas()
         .navigationTitle("体重记录")
         .navigationBarTitleDisplayMode(.inline)
     }

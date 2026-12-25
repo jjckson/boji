@@ -5,7 +5,9 @@ import { BlockList, isIP } from 'node:net';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { recordKindSchema } from './schema.js';
 import { DomainError, Store } from './store.js';
+import { reviewPreference } from './review-policy.js';
 import { units } from './agent-data.js';
+import { checkDeliveryID, ensureAgentChecks } from './agent-check.js';
 
 // 常驻 personal agent（Grok Bot、Muse、dots、Claude Duet）会定时回来读资料。
 // 这里提供两样东西：按修改序号的增量读取，以及用户自己的记录有新进展时主动通知 agent 的 webhook。
@@ -92,7 +94,8 @@ export interface WebhookDelivery { url:string; headers:Record<string,string>; bo
 export type WebhookSender=(delivery:WebhookDelivery)=>Promise<{status:number}>;
 
 /** 只连接公网地址：DNS 解析结果在连接时再检查一次，避免解析到内网。不跟随跳转。 */
-export const httpsSender:WebhookSender=(delivery)=>new Promise((resolvePromise,reject)=>{
+export const httpsSender:WebhookSender=(delivery)=>postWebhook(delivery,false);
+export const postWebhook=(delivery:WebhookDelivery,readChallenge:boolean):Promise<{status:number;body?:string}>=>new Promise((resolvePromise,reject)=>{
   const url=new URL(delivery.url);
   const lookup=(hostname:string,options:any,callback:any)=>dnsLookup(hostname,{...options,all:true},(error,addresses)=>{
     if(error)return callback(error);
@@ -102,7 +105,11 @@ export const httpsSender:WebhookSender=(delivery)=>new Promise((resolvePromise,r
     callback(null,list[0].address,list[0].family);
   });
   const req=httpsRequest(url,{method:'POST',headers:{...delivery.headers,'content-length':String(Buffer.byteLength(delivery.body))},lookup,timeout:10000},res=>{
-    res.resume();res.on('end',()=>resolvePromise({status:res.statusCode??0}));
+    let body='';
+    res.on('error',reject);
+    if(readChallenge)res.setEncoding('utf8').on('data',part=>{body+=part;if(body.length>4096)res.destroy(new Error('oversize'));});
+    else res.resume();
+    res.on('end',()=>resolvePromise({status:res.statusCode??0,...(readChallenge?{body}:{})}));
   });
   req.on('timeout',()=>req.destroy(new Error('webhook_timeout')));
   req.on('error',reject);
@@ -122,21 +129,82 @@ export class AgentHooks {
   private readonly send:WebhookSender;
   private readonly now:()=>number;
   private readonly onUpdate=()=>{
-    const inbox=this.store.db.prepare("SELECT 1 FROM collaboration_requests r JOIN collaboration_delivery d ON d.actor_id=r.assigned WHERE d.hook_id IS NOT NULL AND r.status='queued' AND r.notified=0 AND attempts=0").get();
-    this.schedule(inbox?0:this.quietMs);
+    const inbox=this.store.db.prepare("SELECT 1 FROM collaboration_requests r JOIN collaboration_delivery d ON d.actor_id=r.assigned WHERE d.hook_id IS NOT NULL AND r.status='queued' AND r.notified=0 AND attempts<=? LIMIT 1").get(this.retryMs.length);
+    if(inbox)this.scheduleDispatch(0);
+    this.schedule(this.quietMs);
   };
   constructor(private store:Store,options:AgentHookOptions={}) {
+    ensureAgentChecks(store);
     this.quietMs=options.quietMs??60000;this.retryMs=options.retryMs??[15000,60000,300000];
     this.send=options.send??httpsSender;this.now=options.now??Date.now;
     store.db.exec('CREATE TABLE IF NOT EXISTS agent_webhooks (id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,secret TEXT,kinds TEXT NOT NULL,instruction TEXT,created_at TEXT NOT NULL,last_cursor INTEGER NOT NULL,last_attempt_at TEXT,last_delivered_at TEXT,last_status TEXT,last_error TEXT,attempts INTEGER NOT NULL DEFAULT 0)');
   }
-  start() { this.store.updates.on('update',this.onUpdate); this.schedule(this.quietMs); return this; }
-  stop() { this.stopped=true; this.store.updates.off('update',this.onUpdate); if(this.timer)clearTimeout(this.timer); this.timer=null; }
+  start() { this.store.updates.on('update',this.onUpdate); this.schedule(this.quietMs); this.scheduleDispatch(0); return this; }
+  stop() { this.stopped=true; if(this.dispatchTimer)clearTimeout(this.dispatchTimer); this.dispatchDue=Infinity; this.store.updates.off('update',this.onUpdate); if(this.timer)clearTimeout(this.timer); this.timer=null; }
   private schedule(delay:number) {
     if(this.stopped)return;
     if(this.timer)clearTimeout(this.timer);
     this.timer=setTimeout(()=>{this.timer=null;void this.flush();},delay);
     this.timer.unref?.();
+  }
+  // Keep collaboration wake-ups independent of the record debounce and its retries.
+  private dispatchTimer?:NodeJS.Timeout;
+  private dispatchDue=Infinity;
+  private dispatching=false;
+  private dispatchAgain=false;
+  private scheduleDispatch(delay:number){
+    if(this.stopped)return;
+    if(this.dispatching){this.dispatchAgain=true;return;}
+    const due=Date.now()+delay;
+    if(this.dispatchDue<=due)return;
+    if(this.dispatchTimer)clearTimeout(this.dispatchTimer);
+    this.dispatchDue=due;
+    this.dispatchTimer=setTimeout(()=>{
+      this.dispatchDue=Infinity;
+      void this.dispatch();
+    },delay);
+    this.dispatchTimer.unref();
+  }
+  private async dispatch(){
+    if(this.stopped||this.store.paused)return;
+    this.dispatching=true;
+    let next=Infinity;
+    try{
+      for(const row of this.rows()){
+        if(this.stopped||this.store.paused)return;
+        for(const item of this.store.collaboration.notifications(row.id,this.retryMs.length)){
+          if(this.stopped||this.store.paused)return;
+          const retryAt=Number(item.retryAt);
+          if(retryAt>Date.now()){next=Math.min(next,retryAt);continue;}
+          const current=this.store.db.prepare(`SELECT (EXISTS(SELECT 1 FROM reply_invites WHERE client_id=r.assigned)
+            OR EXISTS(SELECT 1 FROM grok_grants WHERE client_id=r.assigned)) specialized FROM collaboration_requests r
+            JOIN clients c ON r.assigned=c.id JOIN collaboration_delivery d ON d.actor_id=r.assigned
+            WHERE r.id=? AND r.revision=? AND r.status='queued' AND c.revoked=0 AND d.hook_id=?
+            AND (c.expires_at IS NULL OR c.expires_at>?) AND (r.expires IS NULL OR r.expires>?)`)
+            .get(item.id,item.revision,row.id,new Date().toISOString(),new Date().toISOString());
+          if(!current)continue;
+          const sentAt=new Date(this.now()).toISOString(),attempt=Number(item.attempts)+1;
+          this.store.db.prepare(`INSERT OR REPLACE INTO collaboration_dispatch
+            (request_id,revision,attempt,queued,sent) VALUES (?,?,?,?,?)`)
+            .run(item.id,item.revision,attempt,item.queued,sentAt);
+          const result=await this.deliver(row,{event:'boji.request.queued',deliveryID:checkDeliveryID(this.store,row.id,String(item.id),Number(item.revision))??item.id+'-'+item.revision,
+            requestID:item.id,revision:item.revision,sentAt,
+            message:current.specialized?'调用 boji_pickup 传 requestID 和 revision，再用返回的 taskID 和 baseVersion 调用 boji_reply。仅在波吉待用户确认，空或失效时停止。':'先调用 claim_request，id=requestID，expectedRevision=revision，requestID=deliveryID。成功后按 request.mode 处理 request.question，练中求助先用 task.id 调用 get_context(view="live")。训练提案优先用 propose_workout_change 精简提交，data.finish=true 成功即已交回。其他结果用 task.id 调用 finish_external_task。已领取或版本不匹配则停止。'});
+          if(this.stopped)return;
+          const retry=!result.ok&&attempt<=this.retryMs.length?Date.now()+this.retryMs[attempt-1]:null;
+          this.store.db.prepare(`UPDATE collaboration_dispatch SET responded=?,http_status=?,retry_at=?
+            WHERE request_id=? AND revision=? AND attempt=?`)
+            .run(new Date(this.now()).toISOString(),result.status,retry,item.id,item.revision,attempt);
+          this.store.db.prepare('UPDATE collaboration_requests SET notified=?,attempts=? WHERE id=? AND revision=?')
+            .run(Number(result.ok),attempt,item.id,item.revision);
+          if(retry!==null)next=Math.min(next,retry);
+        }
+      }
+    }finally{
+      this.dispatching=false;
+      if(this.dispatchAgain){this.dispatchAgain=false;this.scheduleDispatch(0);}
+      else if(Number.isFinite(next))this.scheduleDispatch(Math.max(0,next-Date.now()));
+    }
   }
   private rows() { return this.store.db.prepare('SELECT * FROM agent_webhooks ORDER BY created_at').all() as unknown as HookRow[]; }
   private row(id:string) {
@@ -152,6 +220,7 @@ export class AgentHooks {
   list() { return this.rows().map(row=>this.publicRow(row)); }
   add(raw:unknown) {
     const input=webhookInputSchema.parse(raw),url=validateWebhookURL(input.url);
+    if(input.kinds.includes('followup')&&reviewPreference(this.store).policy)throw new DomainError(409,'review_duplicate','请先关闭已配置的自动复盘。');
     if(input.kinds.includes('collaboration')&&input.kinds.length!==1)throw new DomainError(422,'hook_scope','协作专用推送不能同时订阅记录。');
     if(this.rows().length>=MAX_WEBHOOKS)throw new DomainError(409,'webhook_limit',`最多添加 ${MAX_WEBHOOKS} 个推送。`);
     const id=randomUUID(),createdAt=new Date(this.now()).toISOString();
@@ -162,13 +231,19 @@ export class AgentHooks {
   }
   setFollowup(id:string,enabled:boolean) {
     const kinds=new Set<string>(JSON.parse(this.row(id).kinds));
+    if(enabled&&reviewPreference(this.store).policy)throw new DomainError(409,'review_duplicate','请先关闭已配置的自动复盘。');
     if(enabled&&kinds.has('collaboration'))throw new DomainError(422,'hook_scope','请为训练简报单独配置推送。');
     if(enabled)kinds.add('followup');else kinds.delete('followup');
     this.store.db.prepare('UPDATE agent_webhooks SET kinds=? WHERE id=?').run(JSON.stringify([...kinds]),id);
     this.schedule(this.quietMs);
     return this.publicRow(this.row(id));
   }
-  remove(id:string) { this.row(id); this.store.db.prepare('UPDATE collaboration_delivery SET hook_id=NULL WHERE hook_id=?').run(id); this.store.db.prepare('DELETE FROM agent_webhooks WHERE id=?').run(id); }
+  remove(id:string) {
+    this.row(id);
+    this.store.db.prepare('DELETE FROM grok_pending_hooks WHERE hook_id=?').run(id);
+    this.store.db.prepare('UPDATE collaboration_delivery SET hook_id=NULL WHERE hook_id=?').run(id);
+    this.store.db.prepare('DELETE FROM agent_webhooks WHERE id=?').run(id);
+  }
   async test(id:string) {
     const row=this.row(id);
     const payload={event:'boji.test',webhookID:row.id,deliveryID:randomUUID(),sentAt:new Date(this.now()).toISOString(),
@@ -196,6 +271,7 @@ export class AgentHooks {
       if(after.kind==='workout'){
         const closed=(w:any)=>w.status==='completed'&&(!w.startedAt||!!w.endedAt);
         if(!closed(data)||closed(prior)||!fresh)continue;
+        if(kinds.includes('followup')&&this.store.db.prepare('SELECT 1 FROM automatic_reviews WHERE workout_id=?').get(after.id))continue;
         const sets=(data.exercises??[]).flatMap((exercise:any)=>exercise.sets??[]).filter((set:any)=>!set.skipped);
         const completedCount=sets.filter((set:any)=>set.completed).length;
         if(completedCount===0)continue;
@@ -261,15 +337,6 @@ export class AgentHooks {
     try {
       for(const row of this.rows()) {
         if(this.stopped)break;
-        if(!this.store.paused)for(const item of this.store.collaboration.notifications(row.id,this.retryMs.length)){
-          if(this.stopped||this.store.paused)break;
-          const current=this.store.db.prepare("SELECT 1 FROM collaboration_requests r JOIN clients c ON r.assigned=c.id JOIN collaboration_delivery d ON d.actor_id=c.id WHERE r.id=? AND r.revision=? AND r.status='queued' AND c.revoked=0 AND d.hook_id=? AND (c.expires_at IS NULL OR c.expires_at>?) AND (r.expires IS NULL OR r.expires>?)").get(item.id,item.revision,row.id,new Date().toISOString(),new Date().toISOString());
-          if(!current)continue;
-          const result=await this.deliver(row,{event:'boji.request.queued',deliveryID:item.id+'-'+item.revision,
-            requestID:item.id,revision:item.revision,sentAt:new Date(this.now()).toISOString()});
-          this.store.db.prepare('UPDATE collaboration_requests SET notified=?,attempts=attempts+1 WHERE id=? AND revision=?').run(Number(result.ok),item.id,item.revision);
-          if(!result.ok&&Number(item.attempts)<this.retryMs.length)retry=Math.min(retry??Infinity,this.retryMs[Number(item.attempts)]);
-        }
         if(!this.store.paused&&JSON.parse(row.kinds).includes('followup')){
           const answers=this.store.db.prepare('SELECT task_id,answer_event FROM routine_followups WHERE hook_id=? AND answer_event IS NOT NULL AND delivered=0 AND resumed=0 AND attempts<=?').all(row.id,this.retryMs.length);
           for(const answer of answers){

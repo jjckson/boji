@@ -101,6 +101,28 @@ test('P6 live merge protects new progress before submission and confirmation, bl
   assert.throws(()=>s.undoTaskChanges(taskID,uid(),phone),{code:'undo_conflict'});
 });
 
+test('Accepted target changes prefill untouched sets only, preserving progress and manual entry',async t=>{
+  const {s,w,save,api,create,claim,propose,finish,phone}=await fixture(t);
+  const ex=w.exercises[0];
+  Object.assign(ex,{targets:{weightKg:60,reps:10}});
+  Object.assign(ex.sets[0],{weightKg:60,reps:10});
+  Object.assign(ex.sets[3],{useTargetValues:false});
+  Object.assign(ex.sets[4],{weightKg:57.5});
+  save(w,1);
+  const r=await create(),taskID=await claim(r);
+  const next=structuredClone(w);
+  Object.assign(next.exercises[0],{targets:{weightKg:55,reps:10}});
+  const p=(await propose(taskID,next,2)).proposal;
+  await finish(taskID);
+  assert.deepEqual(s.getRecord('w').data,w);
+  const result=await api('/v1/workout-proposals/'+p.id+'/resolve',{expectedVersion:2,decision:'accept',requestID:uid()});
+  const changed=result.record.data.exercises[0];
+  assert.equal(changed.targets.weightKg,55);
+  assert.deepEqual(changed.sets,ex.sets.map((set,i)=>i===2?{...set,useTargetValues:true}:set));
+  s.undoTaskChanges(taskID,uid(),phone);
+  assert.deepEqual(s.getRecord('w').data,w);
+});
+
 test('P6 data collision, new user message, rejection, cancel and revocation never discard facts',async t=>{
   const {s,a,phone,w,save,create,api,claim,propose,finish}=await fixture(t);
   const r=await create(),taskID=await claim(r),draft=structuredClone(w);
@@ -247,7 +269,7 @@ test('P6 collaboration-only hook, incremental owner list and stable CLI claim op
   await api('/v1/collaboration/delivery',{actorID:a.id,hookID:hook.id});
   const r=await create();
   for(let i=0;i<60&&!sent.length;i++)await new Promise(resolve=>setTimeout(resolve,10));
-  assert.deepEqual(Object.keys(sent[0]).sort(),['deliveryID','event','requestID','revision','sentAt']);
+  assert.deepEqual(Object.keys(sent[0]).sort(),['deliveryID','event','message','requestID','revision','sentAt']);
   const cursor=(await api(path)).cursor;
   assert.deepEqual((await api(path+'?after='+cursor)).requests,[]);
   const cmd=['inbox','claim',r.id],options={provider:'codex','request-id':uid()};
@@ -261,3 +283,59 @@ test('P6 collaboration-only hook, incremental owner list and stable CLI claim op
   assert.equal(s.taskRows().length,1);
 });
 
+
+test('queued event permits claim first, keeps the question private and exposes timings only to owner',async t=>{
+  const {a,api,sent,m,create}=await fixture(t);
+  const hook=(await api('/v1/agent/webhooks',{name:'Private',url:'https://example.com/hook',kinds:['collaboration']})).webhook;
+  await api('/v1/collaboration/delivery',{actorID:a.id,hookID:hook.id});
+  const r=await create(a,'advice');
+  for(let i=0;i<100&&!sent.length;i++)await new Promise(resolve=>setTimeout(resolve,10));
+  const event=sent[0];
+  assert.match(event.message,/claim_request/);
+  assert.doesNotMatch(JSON.stringify(event),/SECRET/);
+  const args={id:event.requestID,expectedRevision:event.revision,requestID:event.deliveryID};
+  const claim=await m('claim_request',args);
+  assert.equal(claim.request.question,'SECRET_25_MINUTES');
+  assert.equal(claim.request.mode,'advice');
+  assert.deepEqual(await m('claim_request',args),claim);
+  assert.equal((await m('get_request',{id:r.id})).dispatch,undefined);
+  const detail=await api(path+'/'+r.id);
+  assert.equal(detail.dispatch.length,1);
+  const [d]=detail.dispatch;
+  assert.equal(d.httpStatus,200);
+  assert.ok(d.sent>=d.queued && d.responded>=d.sent);
+  assert.ok(d.firstRead>=d.sent && detail.runs[0].claimed>=d.firstRead);
+});
+
+test('a second notification during an in-flight send does not wait for the record debounce or bypass retry backoff',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'boji-hook-')),s=new Store(root);
+  const owner=s.createClient('owner','owner'),a=s.createClient('test','agent');
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve});
+  const calls:{id:string,at:number}[]=[];
+  const app=createApp(s,{hooks:{quietMs:60000,retryMs:[180],send:async d=>{
+    calls.push({id:JSON.parse(d.body).requestID,at:Date.now()});
+    if(calls.length===1){await gate;return {status:503};}
+    return {status:202};
+  }}});
+  t.after(async()=>{release();await app.close();rmSync(root,{recursive:true,force:true});});
+  const headers={authorization:'Bearer '+owner.token};
+  async function post(url:string,payload:object){
+    const out=await app.inject({method:'POST',url,headers,payload});assert.equal(out.statusCode,200);return out.json();
+  }
+  const {webhook}=await post('/v1/agent/webhooks',{name:'sink',url:'https://example.org/webhook',kinds:['collaboration']});
+  await post('/v1/collaboration/delivery',{actorID:a.id,hookID:webhook.id});
+  const send=()=>post(path,{requestID:uid(),assignedActorID:a.id,mode:'advice',source:'agent',prompt:'PING',context:{timeZone:'Asia/Taipei'}});
+  const first=await send();
+  const wait=async(n:number)=>{for(let i=0;i<200&&calls.length<n;i++)await new Promise(r=>setTimeout(r,10));assert.equal(calls.length,n);};
+  await wait(1);
+  const second=await send();
+  await new Promise(r=>setTimeout(r,40));
+  const at=Date.now();release();
+  await wait(3);
+  assert.deepEqual(calls.map(x=>x.id),[first.id,second.id,first.id]);
+  assert.ok(calls[1].at-at<1000);
+  assert.ok(calls[2].at-at>=180);
+  const result=(await app.inject({url:path+'/'+first.id,headers})).json();
+  assert.deepEqual(result.dispatch.map((d:any)=>d.httpStatus),[503,202]);
+});

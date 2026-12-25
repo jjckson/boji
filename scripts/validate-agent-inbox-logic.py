@@ -34,6 +34,8 @@ let sections = AgentFeedDay.sections(items, now: now) { item in reads += 1; retu
 require(reads == items.count, "Read each timestamp once")
 let ordered = AgentFeedDay.allCases.flatMap { sections[$0] ?? [] }.map(\.id)
 require(ordered == ["b", "a", "c"], "Preserve descending id for timestamp ties")
+let page = AgentFeedDay.sections(items.reversed().map { $0 }, now: now, limit: 1) { $0.date }
+require(page.count == 1 && page[.today]?.first?.id == "b", "Apply the page limit after sorting, before grouping")
 print("Agent inbox logic passed: plain and structured summaries, linked records, decimal sentence boundaries and local day/week grouping")
 '''
 with TemporaryDirectory(prefix="boji-agent-inbox-logic-") as folder:

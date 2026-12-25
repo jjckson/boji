@@ -70,7 +70,6 @@ struct TrainingPlanContent {
         flush()
     }
     var schedule: Section? { sections.first { ["安排", "日程", "循环"].contains(where: $0.title.contains) } }
-    var reminders: [Section] { sections.filter(\.isReminder) }
     var notes: [Section] { sections.filter { !$0.isReminder } }
 }
 
@@ -89,20 +88,8 @@ extension TemplateExercise {
 extension Page {
     var planExercises: [TemplateExercise] { trainingProgram?.days.flatMap { $0.template.exercises } ?? trainingTemplate?.exercises ?? [] }
     var planExerciseCount: Int { planExercises.count }
-    var planSetCount: Int { planExercises.reduce(0) { $0 + $1.setCount } }
-    var planBodyParts: [BodyPart] {
-        var result: [BodyPart] = []
-        for part in planExercises.compactMap(\.planBodyPart) where !result.contains(part) { result.append(part) }
-        return result
-    }
     var planShortTitle: String {
         let prefix = title.components(separatedBy: "｜").first ?? title
         return prefix.count <= 12 ? prefix : title
-    }
-    var planScheduleLabel: String {
-        if let program = trainingProgram { return program.schedule == "cycle" ? "\(program.days.count) 天循环" : "按星期安排" }
-        let weekdays = Set(trainingTemplate?.weekdays ?? [])
-        if !weekdays.isEmpty { return "每周 \(weekdays.count) 天" }
-        return TrainingPlanContent(page: self).schedule?.body.contains("循环") == true ? "循环训练" : "自主安排"
     }
 }

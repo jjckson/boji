@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, readySimulator } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -7,6 +8,9 @@ import Fastify from 'fastify';
 import { Store } from '../service/store.js';
 import { createApp } from '../service/app.js';
 import { claimInvite, decideApproval, recordAccess } from '../service/agent-access.js';
+
+await acquireIOS();
+
 const out=resolve('validation/diet-flow-'+Date.now());mkdirSync(out,{recursive:true});
 const store=new Store(resolve(out,'data'));
 const app=createApp(store,{hooks:false,agentLinks:{publicBase:()=> 'https://agent-test.invalid/boji'}});
@@ -34,9 +38,9 @@ try{
  const port=(app.server.address() as any).port,controlPort=(control.server.address() as any).port;
  writeFileSync(config,JSON.stringify({baseURL:'http://localhost:'+port,code:pair.code,validationURL:'http://localhost:'+controlPort+'/claim',triggerToken:secret,agentID:agent.id}));
  sim=run(['simctl','create','Boji Diet Flow UI '+randomUUID().slice(0,8),'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro','com.apple.CoreSimulator.SimRuntime.iOS-27-0']);
- run(['simctl','boot',sim]);run(['simctl','bootstatus',sim,'-b']);
+ readySimulator(sim);
  const log=createWriteStream(resolve(out,'uitest.log'));
- runner=spawn('xcodebuild',['-project','ios/Boji.xcodeproj','-scheme','Boji','-destination','platform=iOS Simulator,id='+sim,'-derivedDataPath','/private/tmp/boji-diet-flow-build','-resultBundlePath',resolve(out,'DietFlow.xcresult'),'-parallel-testing-enabled','NO','-collect-test-diagnostics','never','-only-testing:BojiUITests/BojiUITests/testNutritionPlanAndDailyExecution','CODE_SIGN_IDENTITY=-','test'],{stdio:['ignore','pipe','pipe']});
+ runner=spawn('xcodebuild',[...simulatorFlags, '-project','ios/Boji.xcodeproj','-scheme','Boji','-destination','platform=iOS Simulator,id='+sim,'-derivedDataPath','/private/tmp/boji-diet-flow-build','-resultBundlePath',resolve(out,'DietFlow.xcresult'),'-collect-test-diagnostics','never','-only-testing:BojiUITests/BojiUITests/testNutritionPlanAndDailyExecution','CODE_SIGN_IDENTITY=-','test'],{stdio:['ignore','pipe','pipe']});
  runner.stdout!.pipe(log);runner.stderr!.pipe(log);
  const result=await new Promise<number|null>((done,reject)=>{runner!.once('error',reject);runner!.once('exit',done);});
  assert.equal(result,0,'Native UI test failed: '+out);

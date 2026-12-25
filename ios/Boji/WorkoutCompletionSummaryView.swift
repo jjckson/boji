@@ -63,7 +63,7 @@ struct WorkoutCompletionSummaryView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
                     if let duration = summary.duration { metric("总用时", sessionClock(duration)) }
                     metric("完成组数", "\(summary.workout.completedSets) / \(summary.workout.totalSets)")
-                    if summary.volume > 0 { metric("总容量 · kg", summary.volume.short) }
+                    if summary.volume > 0 { metric("总容量 · " + BojiMass.current.rawValue, summary.volume.massNumber) }
                     else {
                         if summary.reps > 0 { metric("总次数", "\(summary.reps)") }
                         if summary.distance > 0 { metric("总距离 · km", summary.distance.short) }

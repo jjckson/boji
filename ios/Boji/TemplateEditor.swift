@@ -106,7 +106,9 @@ struct TemplateEditor: View {
                 if exercise.wrappedValue.kind == "cardio" {
                     PlanTargetNumberField(title: "目标距离", suffix: "km", value: exercise.targetDistanceKm)
                 } else if !exercise.wrappedValue.optionalWeight || addingWeight.contains(index) || exercise.wrappedValue.targetWeightKg != nil {
-                    PlanTargetNumberField(title: exercise.wrappedValue.loadMode == "assisted" ? "辅助重量" : exercise.wrappedValue.optionalWeight ? "附加重量" : "目标重量", suffix: "kg", value: exercise.targetWeightKg)
+                    PlanTargetNumberField(title: exercise.wrappedValue.loadMode == "assisted" ? "辅助重量" : exercise.wrappedValue.optionalWeight ? "附加重量" : "目标重量", suffix: BojiMass.current.rawValue, value: Binding(
+                        get: { exercise.wrappedValue.targetWeightKg?.displayMass },
+                        set: { exercise.wrappedValue.targetWeightKg = $0.map(BojiMass.current.kilograms) }))
                     if exercise.wrappedValue.optionalWeight {
                         Button("不加负重") { exercise.wrappedValue.targetWeightKg = nil; addingWeight.remove(index) }.font(.caption).accessibilityIdentifier("removeTemplateLoad")
                     }
@@ -151,5 +153,5 @@ private struct PlanTargetNumberField: View {
             if !suffix.isEmpty { Text(suffix).font(.caption).foregroundStyle(BojiStyle.graphite) }
         }
     }
-    private var formatted: String { value.map { integer ? (Int(exactly: $0).map(String.init) ?? "") : $0.formatted(.number.grouping(.never).precision(.fractionLength(0...8)).locale(Locale(identifier: "en_US_POSIX"))) } ?? "" }
+    private var formatted: String { value.map { integer ? (Int(exactly: $0).map(String.init) ?? "") : $0.formatted(.number.grouping(.never).precision(.fractionLength(0...(suffix == "lb" ? 2 : 8))).locale(Locale(identifier: "en_US_POSIX"))) } ?? "" }
 }

@@ -5,7 +5,7 @@ root = Path(__file__).resolve().parents[1]
 editors = (root/'ios/Boji/Editors.swift').read_text()
 history = (root/'ios/Boji/HistoryViews.swift').read_text()
 domain = (root/'ios/Boji/Domain.swift').read_text()
-code = 'import Foundation\n' + domain[domain.index('enum JSONValue:'):domain.index('func newID()')]
+code = domain[:domain.index('func newID()')].replace('import SwiftData', '')
 code += '\nstruct RecordEnvelope { var data: JSONValue; var archived = false }\nextension Double { var short: String { formatted(.number.precision(.fractionLength(0...1))) } }\n'
 code += editors[editors.index('struct PreferenceText {'):editors.index('struct PreferenceTagEditor:')]
 code += history[history.index('struct ReviewField:'):history.index('struct ChangeDetail:')]

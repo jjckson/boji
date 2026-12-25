@@ -1,4 +1,5 @@
 import ActivityKit
+import OSLog
 import AppIntents
 import Foundation
 import UserNotifications
@@ -120,9 +121,16 @@ struct WorkoutCommandError: LocalizedError {
     }
     var url: URL
     var writer: ((Data, URL) throws -> Void)? = nil
+    // The app and Live Activity may write independently. Always read the current bytes.
+    // Keep only the last successful decode of the shared journal, including across atomic replaces.
+    private static var lastRead: (bytes: Data, contents: Contents)?
     func read() throws -> Contents {
         guard FileManager.default.fileExists(atPath: url.path) else { return Contents() }
-        return try JSONDecoder().decode(Contents.self, from: Data(contentsOf: url))
+        let bytes = try Data(contentsOf: url)
+        if let cached = Self.lastRead, cached.bytes == bytes { return cached.contents }
+        let contents = try JSONDecoder().decode(Contents.self, from: bytes)
+        if url == Self.shared.url { Self.lastRead = (bytes, contents) }
+        return contents
     }
     private func write(_ value: Contents) throws {
         let bytes = try JSONEncoder().encode(value)
@@ -332,9 +340,14 @@ extension Notification.Name {
 
 @MainActor enum WorkoutLiveActivity {
     typealias State = WorkoutActivityAttributes.ContentState
-    static var current: Activity<WorkoutActivityAttributes>? { Activity<WorkoutActivityAttributes>.activities.first }
+    private static let log = Logger(subsystem: "com.jakksey.boji.fitness", category: "LiveActivity")
+    static var current: Activity<WorkoutActivityAttributes>? {
+        Activity<WorkoutActivityAttributes>.activities.first {
+            $0.activityState == .active || $0.activityState == .stale
+        }
+    }
 
-    /// 有状态则开始或更新实时活动；nil 表示训练已结束或离开训练页。
+    /// 有状态则开始或更新实时活动；nil 表示该训练没有需要展示的计时。
     static func sync(title: String, state: State?, recordID: String? = nil) async {
         guard var state else { await end(recordID: recordID); return }
         if let activity = current, activity.attributes.recordID != recordID { await endAll() }
@@ -363,9 +376,15 @@ extension Notification.Name {
         } catch { state.completionTarget = nil; state.completionStatus = "failed"; state.completionFailure = error.localizedDescription }
         let content = ActivityContent(state: state, staleDate: state.staleDate)
         if let activity = current {
-            if activity.content.state != state { await activity.update(content) }
+            if activity.activityState == .stale || activity.content.state != state { await activity.update(content) }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
-            _ = try? Activity.request(attributes: WorkoutActivityAttributes(title: title, recordID: recordID), content: content)
+            do {
+                _ = try Activity.request(attributes: WorkoutActivityAttributes(title: title, recordID: recordID), content: content)
+            } catch {
+                log.error("Live Activity request failed: \(String(describing: error), privacy: .private)")
+            }
+        } else if state.resting {
+            log.notice("Live Activities are disabled during rest")
         }
         RestReminder.schedule(at: state.restEndsAt, exercise: state.exercise, nextSet: state.nextSetNumber)
     }

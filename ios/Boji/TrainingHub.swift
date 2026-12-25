@@ -2,11 +2,8 @@ import SwiftUI
 
 @MainActor
 private enum TrainingHubCache {
-    static var calendarKey: (rev: Int, dayStart: TimeInterval)?
+    static var calendarKey: (rev: UUID, dayStart: TimeInterval)?
     static var calendarModel: TrainingCalendarModel?
-
-    static var preFlightKey: String?
-    static var preFlightValue: WorkoutPreFlightEstimate?
 
     static func calendar(store: AppStore, now: Date) -> TrainingCalendarModel {
         let dayStart = Calendar.current.startOfDay(for: now).timeIntervalSinceReferenceDate
@@ -21,9 +18,17 @@ private enum TrainingHubCache {
     }
 }
 
+private struct ScheduledStartIntent: Identifiable {
+    let item: ScheduledWorkout
+    let closing: Set<String>
+    var id: String { item.id }
+}
+
 struct TrainingHub: View {
     @Environment(AppStore.self) private var store
-    @State private var scheduledPreview: ScheduledWorkout?
+    @State private var scheduledPreview: ScheduledStartIntent?
+    @State private var confirmedSchedule: ScheduledStartIntent?
+    @State private var scheduledEstimate = PreFlightCache()
     @State private var scheduledRoute: PlannedWorkoutRoute?
     @State private var scheduleError: String?
     @State private var showTemplates = false
@@ -41,30 +46,32 @@ struct TrainingHub: View {
     @State private var pendingLibraryExercise: Exercise?
     @State private var libraryExercise: Exercise?
     private var plans: [LocalRecord] { store.visible("page").filter { $0.decoded(Page.self)?.category == "training_plan" } }
-    private var primary: LocalRecord? { plans.first { $0.id == store.profile.activeTrainingProgramID } }
-    private var legacy: [LocalRecord] { legacyTrainingPlans(plans) }
-    private var legacySelection: TrainingHomeSelection {
-        TrainingHomeSelection.resolve(plans: legacy.compactMap { record in record.decoded(Page.self).map { (record.id, $0) } },
-                                      workouts: trainingHomeWorkouts(store), now: Date(), calendar: .current, lastOpenedID: lastOpenedWorkout)
-    }
-    private var featured: LocalRecord? {
-        if let primary { return primary }
-        if let chosen = legacy.first(where: { $0.id == selectedLegacyID }) { return chosen }
-        if let scheduled = legacy.first(where: { $0.id == legacySelection.planID }) { return scheduled }
-        let activePlans = plans.filter { $0.decoded(Page.self)?.active == true }
-        let recent = store.record(lastOpenedWorkout)?.decoded(Workout.self) ?? store.visible("workout").first?.decoded(Workout.self)
-        return activePlans.first { $0.id == recent?.planID } ?? legacy.first ?? activePlans.first
-    }
     var body: some View {
+        let plans = self.plans
+        let activeID = store.profile.activeTrainingProgramID
+        let primary = plans.first { $0.id == activeID }
+        let legacy = primary == nil ? legacyTrainingPlans(plans) : []
+        let progress = legacy.isEmpty ? nil : TrainingHomeSelection.resolve(
+            plans: legacy.compactMap { record in record.decoded(Page.self).map { (record.id, $0) } },
+            workouts: store.recordIndex.workouts, now: Date(), calendar: .current, lastOpenedID: lastOpenedWorkout)
+        let featured: LocalRecord? = {
+            if let primary { return primary }
+            if let chosen = legacy.first(where: { $0.id == selectedLegacyID }) { return chosen }
+            if let scheduled = legacy.first(where: { $0.id == progress?.planID }) { return scheduled }
+            let activePlans = plans.filter { $0.decoded(Page.self)?.active == true }
+            let recent = store.record(lastOpenedWorkout)?.decoded(Workout.self) ?? store.visible("workout").first?.decoded(Workout.self)
+            return activePlans.first { $0.id == recent?.planID } ?? legacy.first ?? activePlans.first
+        }()
         let calendar = TrainingHubCache.calendar(store: store, now: now)
         let currentDate = selectedCalendarDate ?? calendar.today
-        let scheduled = ScheduledWorkout.on(currentDate, calendar: calendar.calendar, workouts: trainingHomeWorkouts(store))
+        let scheduled = ScheduledWorkout.on(currentDate, calendar: calendar.calendar, workouts: store.recordIndex.workouts)
         VStack(alignment: .leading, spacing: 0) {
             if !scheduled.isEmpty && (currentDate == calendar.tomorrow || (currentDate == calendar.today && !showTemplates)) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         if currentDate == calendar.today {
                             ForEach(store.openWorkoutSessions, id: \.id) { item in
+                                WorkoutReplyEntry(workoutID: item.id)
                                 NavigationLink { WorkoutEditor(record: item) } label: {
                                     Label("继续训练 · " + item.title, systemImage: "play.fill")
                                 }.buttonStyle(BojiPrimaryButtonStyle())
@@ -82,16 +89,16 @@ struct TrainingHub: View {
                 }
             } else if currentDate != calendar.today {
                 if currentDate == calendar.tomorrow {
-                    tomorrowView(calendar)
+                    tomorrowView(calendar, records: legacy.isEmpty ? featured.map { [$0] } ?? [] : legacy)
                 } else {
                     TrainingCalendarHistoryDay(date: currentDate, data: calendar.days[currentDate]) { selectedCalendarDate = nil }
                 }
             } else {
                 if !scheduled.isEmpty { Button("返回今日单次安排") { showTemplates = false } }
-                if primary == nil, legacy.count > 1 {
+                if legacy.count > 1, let progress {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
-                            ForEach(legacy) { record in legacyChoice(record) }
+                            ForEach(legacy) { record in legacyChoice(record, selected: featured?.id == record.id, progress: progress) }
                         }.padding(.horizontal, 18).padding(.top, 8)
                     }.scrollIndicators(.hidden)
                 }
@@ -102,13 +109,14 @@ struct TrainingHub: View {
                 if !lastOpenedWorkout.isEmpty, let free = store.record(lastOpenedWorkout),
                    free.kind == "workout", !free.archived, let workout = free.decoded(Workout.self),
                    !workout.sessionIsClosed, workout.status != "planned", workout.planID == nil, workout.startedAt != nil {
+                    WorkoutReplyEntry(workoutID: free.id).padding(.horizontal, 18)
                     NavigationLink { WorkoutEditor(record: free) } label: {
                         Label("继续训练 · " + workout.title, systemImage: "play.fill")
                     }.buttonStyle(BojiSecondaryButtonStyle()).accessibilityIdentifier("resumeFreeWorkout")
                         .padding(.horizontal, 18).padding(.vertical, 6)
                 }
                 if let featured {
-                    TrainingDayContent(recordID: featured.id, legacyPlans: primary == nil ? legacy : [], now: now,
+                    TrainingDayContent(recordID: featured.id, legacyPlans: legacy, now: now,
                                        programTitle: featured.title,
                                        onOpenLibrary: { showLibrary = true },
                                        onSelectLegacy: { selectedLegacyID = $0 })
@@ -127,7 +135,7 @@ struct TrainingHub: View {
                     Spacer()
                 }
             }
-        }.pageCanvas(.trainingReady).navigationTitle("训练").navigationBarTitleDisplayMode(.inline)
+        }.pageCanvas().navigationTitle("训练").navigationBarTitleDisplayMode(.inline)
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = Date() }
             .onChange(of: scenePhase) { _, phase in if phase == .active { now = Date() } }
             .onChange(of: Calendar.current.startOfDay(for: now)) { _, _ in
@@ -157,7 +165,7 @@ struct TrainingHub: View {
                             Text(currentDate == calendar.today ? currentDate.formatted(.dateTime.month().day()) + " · 日历" : currentDate.formatted(.dateTime.month().day()))
                                 .font(.caption.weight(.semibold)).foregroundStyle(BojiStyle.ink)
                         }.padding(.horizontal, 11).frame(minHeight: 34)
-                            .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                            .bojiSurface(.card, in: Capsule())
                     }.buttonStyle(BojiPressStyle()).accessibilityIdentifier("openFullCalendar")
                 }
             }
@@ -170,19 +178,16 @@ struct TrainingHub: View {
                 CollaborationSheet(source: "training_home", context: .init(workoutID: item?.id, planID: item?.workout.planID ?? featured?.id,
                     planDayID: item?.workout.planDayID), suggestion: "请帮我安排下一次训练。", proposal: true)
             }
-            .sheet(item: $scheduledPreview) { item in
-                let open = Set(store.openWorkoutSessions.map(\.id))
-                TrainingStartPreviewSheet(draft: item.workout, closesOldSessions: !open.isEmpty) {
+            .sheet(item: $scheduledPreview, onDismiss: startConfirmedSchedule) { intent in
+                TrainingStartPreviewSheet(draft: intent.item.workout, cache: scheduledEstimate, sourceID: intent.id,
+                                          closesOldSessions: !intent.closing.isEmpty) {
+                    guard scheduledPreview?.id == intent.id, confirmedSchedule == nil else { return }
+                    confirmedSchedule = intent
                     scheduledPreview = nil
-                    do {
-                        let id = try store.startScheduled(item, closing: open)
-                        lastOpenedWorkout = id
-                        scheduledRoute = PlannedWorkoutRoute(recordID: id)
-                    } catch { scheduleError = error.localizedDescription }
                 }
             }
             .navigationDestination(item: $scheduledRoute) { route in
-                if let id = route.recordID, let item = store.record(id) { WorkoutEditor(record: item) }
+                if let item = store.record(route.recordID) { WorkoutEditor(record: item) }
             }
             .alert("暂时无法开始", isPresented: Binding(get: { scheduleError != nil }, set: { if !$0 { scheduleError = nil } })) {
                 Button("知道了") { scheduleError = nil }
@@ -220,20 +225,32 @@ struct TrainingHub: View {
             CollaborationEntry(source: "training_home", context: .init(workoutID: item.id, planID: workout.planID, planDayID: workout.planDayID),
                 title: "调整本次安排", suggestion: "请只调整本次训练。", proposal: true)
             if today {
-                Button("开始本次训练") { scheduledPreview = item }
+                Button("开始本次训练") {
+                    guard scheduledPreview == nil, confirmedSchedule == nil else { return }
+                    scheduledPreview = ScheduledStartIntent(item: item, closing: Set(store.openWorkoutSessions.map(\.id)))
+                }
                     .buttonStyle(BojiPrimaryButtonStyle()).accessibilityIdentifier("startScheduledWorkout_" + item.id)
             }
         }.padding(16).background(BojiStyle.card, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func startConfirmedSchedule() {
+        guard let intent = confirmedSchedule else { return }
+        confirmedSchedule = nil
+        do {
+            let id = try store.startScheduled(intent.item, closing: intent.closing)
+            lastOpenedWorkout = id
+            scheduledRoute = PlannedWorkoutRoute(recordID: id)
+        } catch { scheduleError = error.localizedDescription }
     }
 
     private func selectCalendarDate(_ date: Date, model: TrainingCalendarModel) {
         selectedCalendarDate = date == model.today ? nil : date
     }
 
-    private func tomorrowView(_ model: TrainingCalendarModel) -> some View {
-        let records = primary == nil && !legacy.isEmpty ? legacy : featured.map { [$0] } ?? []
+    private func tomorrowView(_ model: TrainingCalendarModel, records: [LocalRecord]) -> some View {
         let pages = records.compactMap { record in record.decoded(Page.self).map { (id: record.id, page: $0) } }
-        let finished = trainingHomeWorkouts(store).filter { $0.workout.sessionIsClosed }
+        let finished = store.recordIndex.workouts.filter { $0.workout.sessionIsClosed }
         let next = TrainingHomeSelection.resolve(plans: pages, workouts: finished, now: model.tomorrow, calendar: model.calendar)
         let day = pages.first { $0.id == next.planID }?.page.trainingDays.first { $0.id == next.dayID }
         return ScrollView {
@@ -258,10 +275,8 @@ struct TrainingHub: View {
             }.padding(18)
         }
     }
-    private func legacyChoice(_ record: LocalRecord) -> some View {
+    private func legacyChoice(_ record: LocalRecord, selected: Bool, progress: TrainingHomeSelection) -> some View {
         let title: String = record.decoded(Page.self)?.planShortTitle ?? record.title
-        let selected = featured?.id == record.id
-        let progress = legacySelection
         let completed: Bool = if case .completedToday = progress.state { progress.planID == record.id } else { false }
         return Button { selectedLegacyID = record.id } label: {
             HStack(spacing: 5) {
@@ -276,16 +291,15 @@ struct TrainingHub: View {
 
 }
 
-@MainActor private func latestAgentPreWorkoutMemo(_ store: AppStore, draft: Workout) -> WorkoutPreFlightEstimate.PreWorkoutMemo? {
-    let recent = store.tasks
+private func latestAgentPreWorkoutMemo(_ tasks: [AgentTask], workouts: [String: Workout], draft: Workout, now: Date) -> WorkoutPreFlightEstimate.PreWorkoutMemo? {
+    let recent = tasks
         .filter { $0.status == "succeeded" && $0.purpose != "identify_equipment" && ($0.result?.isEmpty == false) }
         .sorted { $0.updatedAt > $1.updatedAt }
     for task in recent.prefix(12) {
         guard let result = AgentEditorialResult(task.result),
-              dateFromISO(task.updatedAt) >= Date().addingTimeInterval(-14 * 86400),
+              dateFromISO(task.updatedAt) >= now.addingTimeInterval(-14 * 86400),
               result.recordIDs.contains(where: { id in
-                  guard let record = store.record(id), !record.archived, record.kind == "workout",
-                        let source = record.decoded(Workout.self) else { return false }
+                  guard let source = workouts[id] else { return false }
                   if source.status == "planned" { return source == draft }
                   return draft.planID != nil && source.planID == draft.planID && source.planDayID == draft.planDayID
               }) else { continue }
@@ -297,8 +311,95 @@ struct TrainingHub: View {
     return nil
 }
 
-@MainActor func trainingHomeWorkouts(_ store: AppStore) -> [(id: String, workout: Workout)] {
-    store.visible("workout").compactMap { record in record.decoded(Workout.self).map { (record.id, $0) } }
+/// This cache belongs to one screen. The sheet can join the home page's pending
+/// computation, but a confirmation always uses its own fresh draft and session IDs.
+@MainActor @Observable private final class PreFlightCache {
+    struct Key: Equatable {
+        let revision: UUID
+        let mass = BojiMass.current
+        let sourceID: String
+        let dayID: String?
+        let tasks: [AgentTask]
+        let setRest: Int
+        let exerciseRest: Int
+        let minute: Int
+        let calendar: Calendar
+    }
+
+    private var result: (key: Key, value: WorkoutPreFlightEstimate)?
+    private(set) var unavailable: Key?
+    @ObservationIgnored private var pending: (key: Key, task: Task<WorkoutPreFlightEstimate?, Never>)?
+
+    func estimate(for key: Key) -> WorkoutPreFlightEstimate? {
+        result?.key == key ? result?.value : nil
+    }
+
+    func prepare(_ key: Key, in store: AppStore, draft: () -> Workout?) async {
+        guard pending?.key != key, !Task.isCancelled,
+              key.revision == store.recordsRevision else { return }
+        pending?.task.cancel()
+        pending = nil
+        guard estimate(for: key) == nil else { return }
+        guard let draft = draft(), !draft.exercises.isEmpty else {
+            unavailable = key
+            return
+        }
+        unavailable = nil
+        let entries = store.analyticsEntries
+        let weights = store.visible("body").map(\.payload)
+        let now = Date()
+        let task = Task.detached(priority: .userInitiated) { () -> WorkoutPreFlightEstimate? in
+            let decoder = JSONDecoder()
+            let latest = weights.lazy.compactMap { data -> (Date, Double)? in
+                guard let reading = try? decoder.decode(BodyMeasurement.self, from: data),
+                      let weight = reading.weightKg else { return nil }
+                let date = dateFromISO(reading.occurredAt)
+                return date != .distantPast && date <= now ? (date, weight) : nil
+            }.max { $0.0 < $1.0 }
+            let visible = entries.filter { !$0.archived }
+            let workouts = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0.workout) })
+            let memo = latestAgentPreWorkoutMemo(key.tasks, workouts: workouts, draft: draft, now: now)
+            guard !Task.isCancelled else { return nil }
+            return WorkoutPreFlightEstimate(draft: draft, history: visible.map(\.workout), entries: entries,
+                agentMemo: memo, latestWeightKg: latest?.1, setRestSeconds: key.setRest,
+                exerciseRestSeconds: key.exerciseRest, now: now, calendar: key.calendar)
+        }
+        pending = (key, task)
+        let value = await task.value
+        guard !task.isCancelled, pending?.key == key else { return }
+        pending = nil
+        if let value, key.revision == store.recordsRevision {
+            result = (key, value)
+        }
+    }
+}
+
+private struct PreFlightSection<Content: View>: View {
+    @Environment(AppStore.self) private var store
+    @AppStorage("bojiRestSeconds") private var setRest = RestPresets.defaultSets
+    @AppStorage("bojiExerciseRestSeconds") private var exerciseRest = RestPresets.defaultExercises
+    let cache: PreFlightCache
+    let sourceID: String
+    let dayID: String?
+    let draft: () -> Workout?
+    @ViewBuilder var content: (WorkoutPreFlightEstimate) -> Content
+
+    var body: some View {
+        let key = PreFlightCache.Key(revision: store.recordsRevision, sourceID: sourceID, dayID: dayID,
+            tasks: store.tasks, setRest: RestPresets.sets.contains(setRest) ? setRest : RestPresets.defaultSets,
+            exerciseRest: RestPresets.exercises.contains(exerciseRest) ? exerciseRest : RestPresets.defaultExercises,
+            minute: Int(Date().timeIntervalSince1970 / 60), calendar: .current)
+        Group {
+            if let estimate = cache.estimate(for: key) {
+                content(estimate)
+            } else if cache.unavailable == key {
+                Text("暂时无法生成简报，请检查训练计划。").font(.caption).foregroundStyle(BojiStyle.graphite)
+            } else {
+                ProgressView("正在准备训练简报").font(.caption).frame(maxWidth: .infinity, minHeight: 96)
+            }
+        }
+        .task(id: key) { await cache.prepare(key, in: store, draft: draft) }
+    }
 }
 
 /// Old standalone days remain separate records. The selector only groups them for browsing.
@@ -322,14 +423,16 @@ private struct TrainingDaySelection {
 
 private struct PlannedWorkoutRoute: Identifiable, Hashable {
     let id = UUID()
-    var recordID: String? = nil
-    var draft: Workout? = nil
-    var closingSessionIDs: Set<String> = []
+    let recordID: String
     var focus: Int? = nil
     var opensReview = false
+}
 
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
-    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+private struct TrainingStartIntent: Identifiable {
+    let id = UUID()
+    let draft: Workout
+    let sourcePayload: Data
+    let closingSessionIDs: Set<String>
 }
 
 struct TrainingDayContent: View {
@@ -337,25 +440,51 @@ struct TrainingDayContent: View {
     var recordID: String
     var legacyPlans: [LocalRecord] = []
     var now = Date()
-    var showsPlanStrip = true
     var programTitle: String? = nil
     var onOpenLibrary: (() -> Void)? = nil
     var onSelectLegacy: ((String) -> Void)? = nil
+    @AppStorage("bojiLastOpenedWorkout") private var lastOpenedWorkout = ""
+
+    var body: some View {
+        let page = store.record(recordID)?.decoded(Page.self)
+        let selection = TrainingHomeSelection.resolve(
+            plans: page.map { [(recordID, $0)] } ?? [], workouts: store.recordIndex.workouts,
+            now: Date(), calendar: .current, lastOpenedID: lastOpenedWorkout)
+        TrainingDayPanel(recordID: recordID, legacyPlans: legacyPlans, now: now, programTitle: programTitle,
+                         onOpenLibrary: onOpenLibrary, onSelectLegacy: onSelectLegacy, page: page, selection: selection)
+    }
+}
+
+/// Changing the selected day or opening an exercise must not re-scan the entire workout history.
+private struct TrainingDayPanel: View {
+    @Environment(AppStore.self) private var store
+    let recordID: String
+    let legacyPlans: [LocalRecord]
+    let now: Date
+    let programTitle: String?
+    var onOpenLibrary: (() -> Void)?
+    var onSelectLegacy: ((String) -> Void)?
+    let page: Page?
+    let selection: TrainingHomeSelection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .caption) private var dayStripHeight: CGFloat = 68
     @State private var selectedDayID: String?
-    @AppStorage("bojiLastOpenedWorkout") private var lastOpenedWorkout = ""
     @State private var pendingStart: (() -> Void)?
     @State private var confirmedWorkoutIDs: Set<String> = []
-    private var otherSessions: [LocalRecord] { store.openWorkoutSessions.filter { $0.id != ongoing?.id } }
+    private var otherSessions: [LocalRecord] {
+        let currentID = ongoing?.id
+        return store.openWorkoutSessions.filter { $0.id != currentID }
+    }
     private func confirmStart(_ action: @escaping () -> Void) {
         confirmedWorkoutIDs = ongoing == nil ? Set(otherSessions.map(\.id)) : []
         if confirmedWorkoutIDs.isEmpty { action() }
         else { pendingStart = action }
     }
     @State private var workoutRoute: PlannedWorkoutRoute?
-    @State private var startPreview: PlannedWorkoutRoute?
+    @State private var startPreview: TrainingStartIntent?
+    @State private var confirmedStart: TrainingStartIntent?
+    @State private var preFlight = PreFlightCache()
     @State private var error: String?
     @State private var expandedExercise: Int?
     @State private var expandedDayID: String?
@@ -365,16 +494,12 @@ struct TrainingDayContent: View {
     @State private var scrollRequest = UUID()
     @State private var scrollExercise: Int?
     @State private var planReplacement: PlanReplacement?
-    @AppStorage("bojiSwipeReplaceLearned") private var swipeLearned = false
     private var record: LocalRecord? { store.record(recordID) }
-    private var page: Page? { record?.decoded(Page.self) }
-    private var selection: TrainingHomeSelection {
-        TrainingHomeSelection.resolve(plans: page.map { [(recordID, $0)] } ?? [], workouts: trainingHomeWorkouts(store),
-                                      now: Date(), calendar: .current, lastOpenedID: lastOpenedWorkout)
-    }
     private var day: TrainingDay? {
         let days = page?.trainingDays ?? []
-        return days.first { $0.id == selectedDayID } ?? days.first { $0.id == selection.dayID }
+        if let selectedDayID, let chosen = days.first(where: { $0.id == selectedDayID }) { return chosen }
+        let currentID = selection.dayID
+        return days.first { $0.id == currentID }
     }
     private var completedTodayID: String? {
         if case let .completedToday(id) = selection.state { return id }
@@ -422,16 +547,21 @@ struct TrainingDayContent: View {
     }
     private var ongoing: LocalRecord? {
         guard let day else { return nil }
-        if case let .ongoing(id) = selection.state, selection.dayID == day.id { return store.record(id) }
-        return store.visible("workout").first { record in
-            guard let workout = record.decoded(Workout.self) else { return false }
-            return workout.planID == recordID && workout.planDayID == (page?.trainingProgram != nil ? day.id : nil)
-                && workout.isOngoingTraining(on: Date(), calendar: .current)
-        }
+        let current = selection
+        if case let .ongoing(id) = current.state, current.dayID == day.id { return store.record(id) }
+        let target = page?.trainingProgram != nil ? day.id : nil
+        let now = Date(), calendar = Calendar.current
+        return store.recordIndex.workouts.first {
+            $0.workout.planID == recordID && $0.workout.planDayID == target
+                && $0.workout.isOngoingTraining(on: now, calendar: calendar)
+        }.flatMap { store.record($0.id) }
     }
     var body: some View {
         Group {
         if let page, let day {
+            let ongoing = self.ongoing
+            let prescriptions = page.trainingProgram == nil ? TrainingPlanContent(page: page).prescriptions : [:]
+            VStack(spacing: 0) {
             ScrollViewReader { proxy in
             ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -450,10 +580,10 @@ struct TrainingDayContent: View {
                         Label(dayOverviewTitle, systemImage: "list.bullet")
                             .font(.caption.weight(.semibold)).foregroundStyle(BojiStyle.ink)
                             .padding(.horizontal, 11).frame(minHeight: 34)
-                            .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                            .bojiSurface(.card, in: Capsule())
                     }.buttonStyle(BojiPressStyle()).accessibilityIdentifier("trainingDayOverview")
                 }
-                if showsPlanStrip, let program = page.trainingProgram { dayStrip(program, selected: day) }
+                if let program = page.trainingProgram { dayStrip(program, selected: day) }
                 if isViewingCompletedDay, let id = completedTodayID, let workout = store.record(id)?.decoded(Workout.self) {
                     StampedSessionReceiptCard(recordID: id, workout: workout) { workoutRoute = PlannedWorkoutRoute(recordID: id, opensReview: true) }
                         .id(id).transition(.opacity)
@@ -473,8 +603,11 @@ struct TrainingDayContent: View {
                     }
                     if day.rest {
                         Text("留出恢复的时间").font(.subheadline).foregroundStyle(BojiStyle.graphite)
-                    } else if let preview = homePreFlightEstimate {
-                        readinessBento(preview)
+                    } else if !day.template.exercises.isEmpty {
+                        PreFlightSection(cache: preFlight, sourceID: recordID, dayID: page.trainingProgram == nil ? nil : day.id,
+                                         draft: { try? makeDraft() }) { estimate in
+                            ReadinessCards(estimate: estimate, dayName: day.title, previewStart: previewStart)
+                        }
                     }
                     if let workout = ongoing?.decoded(Workout.self) {
                         SetTicks(completed: workout.completedSets, total: workout.totalSets)
@@ -503,10 +636,10 @@ struct TrainingDayContent: View {
                         }.buttonStyle(BojiSecondaryButtonStyle())
                     }
                 } else {
-                    VStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         Text("今日动作").font(BojiType.eyebrow).foregroundStyle(BojiStyle.graphite).padding(.bottom, 4)
                         ForEach(Array(day.template.exercises.enumerated()), id: \.offset) { index, exercise in
-                            exerciseCard(exercise, number: index, day: day)
+                            exerciseCard(exercise, number: index, day: day, prescription: prescriptions[index])
                                 .id("exercise-\(index)")
                         }
                     }
@@ -525,29 +658,32 @@ struct TrainingDayContent: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isViewingCompletedDay, let id = completedTodayID {
-                    receiptDock(id: id, day: day)
-                } else if !day.rest && !day.template.exercises.isEmpty {
-                    BojiDropletActionButton(
-                        title: ongoing == nil ? "开始训练" : "继续训练",
-                        icon: "play.fill",
-                        tone: .ink,
-                        height: 54
-                    ) { previewStart() }
-                    .accessibilityIdentifier("workoutFromPlan")
-                    .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 10)
+            }
+            // The day scroll view can still be settling when the next day is selected.
+            // Keep its pan gesture independent from the action bar.
+            Group {
+                if isViewingCompletedDay || (!day.rest && !day.template.exercises.isEmpty) {
+                    VStack(spacing: 9) {
+                        if isViewingCompletedDay, let id = completedTodayID {
+                            receiptDock(id: id, day: day).transition(.identity)
+                        } else {
+                            if let ongoing { WorkoutReplyEntry(workoutID: ongoing.id) }
+                            BojiActionButton(title: ongoing == nil ? "开始训练" : "继续当前训练",
+                                             icon: "play.fill") { previewStart() }
+                                .accessibilityIdentifier("workoutFromPlan")
+                                .transition(.identity)
+                        }
+                    }
+                    .frame(minHeight: 52)
+                    .bojiStickyDock()
                 }
             }
+            .animation(nil, value: isViewingCompletedDay)
             }
         } else if let program = page?.trainingProgram, selection.state == .unscheduledRest {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if showsPlanStrip { dayStrip(program, selected: nil) }
-                    else {
-                        Button("训练日总览", systemImage: "list.bullet") { showDayOverview = true }
-                            .buttonStyle(BojiSecondaryButtonStyle()).accessibilityIdentifier("trainingDayOverview")
-                    }
+                    dayStrip(program, selected: nil)
                     EmptyCard(icon: "leaf.fill", title: "今天未安排训练", detail: "好好恢复，也可以从上方选择任意一天加练。")
                         .accessibilityIdentifier("trainingUnscheduledRest")
                 }.padding(.horizontal, 18).padding(.bottom, 24)
@@ -580,198 +716,57 @@ struct TrainingDayContent: View {
                     }
                 }.paperSheet()
             }
-            .sheet(item: $startPreview) { route in
-                if let draft = route.draft {
-                    TrainingStartPreviewSheet(draft: draft, closesOldSessions: !route.closingSessionIDs.isEmpty) {
-                        BojiHaptics.tap()
-                        startPreview = nil
-                        workoutRoute = route
-                    }
+            .sheet(item: $startPreview, onDismiss: startConfirmedPlan) { intent in
+                TrainingStartPreviewSheet(draft: intent.draft, cache: preFlight, sourceID: recordID,
+                                          closesOldSessions: !intent.closingSessionIDs.isEmpty) {
+                    guard startPreview?.id == intent.id, confirmedStart == nil else { return }
+                    confirmedStart = intent
+                    startPreview = nil
                 }
             }
             .navigationDestination(item: $workoutRoute) { route in
-                if let id = route.recordID, let record = store.record(id) {
-                    if route.opensReview { WorkoutReviewView(recordID: id) }
+                if let record = store.record(route.recordID) {
+                    if route.opensReview { WorkoutReviewView(recordID: route.recordID) }
                     else { WorkoutEditor(record: record, exerciseIndex: route.focus) }
-                } else if let draft = route.draft {
-                    WorkoutEditor(exerciseIndex: route.focus, planDraft: draft, closingSessionIDs: route.closingSessionIDs, autoStart: true)
                 }
             }
     }
     private func receiptDock(id: String, day: TrainingDay) -> some View {
-        BojiGlassContainer(spacing: 12) {
-            HStack(spacing: 8) {
-                Button("完整回顾") { workoutRoute = PlannedWorkoutRoute(recordID: id, opensReview: true) }
-                    .lineLimit(1)
-                    .padding(.horizontal, 14).frame(minHeight: 46).foregroundStyle(BojiStyle.chalk)
-                    .bojiLiquidGlass(.inkTint(interactive: true), in: Capsule())
-                    .accessibilityIdentifier("reviewCompletedWorkout")
-                if let next = adjacentDay(to: day, offset: 1) {
-                    Button {
-                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { select(next) }
-                    } label: {
-                        Label("预览下一天 · " + next.day.title, systemImage: "arrow.right")
-                            .lineLimit(1).minimumScaleFactor(0.82)
-                            .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 46)
-                            .foregroundStyle(BojiStyle.iron)
-                            .bojiLiquidGlass(.signalTint(interactive: true), in: Capsule())
-                    }.accessibilityIdentifier("previewNextTrainingDay")
-                    if !day.rest {
-                        Button { previewStart() } label: {
-                            Image(systemName: "arrow.counterclockwise")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(BojiStyle.chalk)
-                                .frame(width: 46, height: 46)
-                                .bojiLiquidGlass(.inkTint(interactive: true), in: Circle())
-                                .contentShape(Circle())
-                        }.accessibilityLabel("重新开始今天训练").accessibilityIdentifier("restartTodayTraining")
-                    }
-                } else if !day.rest {
+        HStack(spacing: 8) {
+            Button("完整回顾") { workoutRoute = PlannedWorkoutRoute(recordID: id, opensReview: true) }
+                .lineLimit(1)
+                .padding(.horizontal, 14).frame(minHeight: 46).foregroundStyle(BojiStyle.chalk)
+                .bojiSurface(.ink, in: Capsule())
+                .accessibilityIdentifier("reviewCompletedWorkout")
+            if let next = adjacentDay(to: day, offset: 1) {
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { select(next) }
+                } label: {
+                    Label("预览下一天 · " + next.day.title, systemImage: "arrow.right")
+                        .lineLimit(1).minimumScaleFactor(0.82)
+                        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(BojiStyle.iron)
+                        .bojiSurface(.signal, in: Capsule())
+                }.accessibilityIdentifier("previewNextTrainingDay")
+                if !day.rest {
                     Button { previewStart() } label: {
-                        Text("再练一次").padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 46)
-                            .foregroundStyle(BojiStyle.iron)
-                            .bojiLiquidGlass(.signalTint(interactive: true), in: Capsule())
-                    }.accessibilityIdentifier("workoutFromPlan")
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(BojiStyle.chalk)
+                            .frame(width: 46, height: 46)
+                            .bojiSurface(.ink, in: Circle())
+                            .contentShape(Circle())
+                    }.accessibilityLabel("重新开始今天训练").accessibilityIdentifier("restartTodayTraining")
                 }
-            }
-            .font(.subheadline.weight(.bold)).buttonStyle(BojiPressStyle())
-        }
-        .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 10)
-    }
-    private var homePreFlightEstimate: WorkoutPreFlightEstimate? {
-        let dayStart = Calendar.current.startOfDay(for: now).timeIntervalSinceReferenceDate
-        let taskSig = "\(store.tasks.count):\(store.tasks.first?.id ?? ""):\(store.tasks.first?.updatedAt ?? "")"
-        let restSig = "\(Int(RestPresets.seconds(betweenExercises: false)))-\(Int(RestPresets.seconds(betweenExercises: true)))"
-        let cacheKey = "\(store.recordsRevision)|\(recordID)|\(day?.id ?? "")|\(taskSig)|\(restSig)|\(Int(dayStart))"
-        if TrainingHubCache.preFlightKey == cacheKey {
-            return TrainingHubCache.preFlightValue
-        }
-        guard let draft = try? makeDraft(), !draft.exercises.isEmpty else {
-            TrainingHubCache.preFlightKey = cacheKey
-            TrainingHubCache.preFlightValue = nil
-            return nil
-        }
-        let bodyWeight = store.visible("body").compactMap { $0.decoded(BodyMeasurement.self) }
-            .filter { $0.weightKg != nil && dateFromISO($0.occurredAt) <= now && dateFromISO($0.occurredAt) != .distantPast }
-            .max { dateFromISO($0.occurredAt) < dateFromISO($1.occurredAt) }?.weightKg
-        let computed = WorkoutPreFlightEstimate(
-            draft: draft,
-            history: trainingHomeWorkouts(store).map(\.workout),
-            entries: store.analyticsEntries,
-            agentMemo: latestAgentPreWorkoutMemo(store, draft: draft),
-            latestWeightKg: bodyWeight,
-            setRestSeconds: Int(RestPresets.seconds(betweenExercises: false)),
-            exerciseRestSeconds: Int(RestPresets.seconds(betweenExercises: true)),
-            now: now
-        )
-        TrainingHubCache.preFlightKey = cacheKey
-        TrainingHubCache.preFlightValue = computed
-        return computed
-    }
-
-    /// 首页高点击感战前状态 Bento 双卡 + 精致练前备忘胶囊。
-    @ViewBuilder private func readinessBento(_ estimate: WorkoutPreFlightEstimate) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-        VStack(alignment: .leading, spacing: 9) {
-            layout {
-                // 左卡：墨黑本次计划容量 / 预计用时卡
+            } else if !day.rest {
                 Button { previewStart() } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(estimate.battle?.targetVolumeKg != nil ? "本次计划容量" : "本次训练预估")
-                                .font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.ash)
-                            Spacer(minLength: 4)
-                            Image(systemName: "arrow.up.right").font(.caption2.bold())
-                                .foregroundStyle(BojiStyle.signal)
-                                .frame(width: 22, height: 22)
-                                .background(BojiStyle.signal.opacity(0.16), in: Circle())
-                        }
-                        if let battle = estimate.battle, let target = battle.targetVolumeKg {
-                            HStack(alignment: .lastTextBaseline, spacing: 3) {
-                                Text(target.formatted(.number.precision(.fractionLength(0)))).font(.numeral(28)).foregroundStyle(BojiStyle.chalk)
-                                    .minimumScaleFactor(0.7).lineLimit(1)
-                                Text("kg").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.ash)
-                            }
-                            Text("上次 \(battle.volumeKg.formatted(.number.precision(.fractionLength(0))))" + (battle.averageRPE.map { " · RPE \($0.short)" } ?? ""))
-                                .font(.caption2).foregroundStyle(BojiStyle.ash).lineLimit(1)
-                        } else {
-                            HStack(alignment: .lastTextBaseline, spacing: 3) {
-                                Text("~\(estimate.minutes)").font(.numeral(28)).foregroundStyle(BojiStyle.chalk)
-                                Text("分钟").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.ash)
-                            }
-                            Text(estimate.intensity.rawValue).font(.caption2).foregroundStyle(BojiStyle.ash).lineLimit(1)
-                        }
-                        if let prHint = estimate.battle?.prHint {
-                            Text(prHint).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(BojiStyle.signal)
-                                .lineLimit(1).padding(.horizontal, 6).padding(.vertical, 3)
-                                .background(BojiStyle.signal.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
-                        }
-                    }.frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
-                        .bojiFocusGlassCard(radius: 18, inset: 12, dark: true, tint: BojiStyle.ink.opacity(0.80), interactive: true)
-                }.buttonStyle(BojiPressStyle())
-
-                // 右卡：暖白目标肌群恢复度环形仪
-                Button { previewStart() } label: {
-                    let lead = estimate.recoveries.first
-                    let others = Array(estimate.recoveries.dropFirst().prefix(2))
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("恢复估算").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
-                            Spacer(minLength: 4)
-                            Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(BojiStyle.graphite)
-                                .frame(width: 22, height: 22).background(BojiStyle.sunk, in: Circle())
-                        }
-                        if let lead {
-                            HStack(spacing: 9) {
-                                ZStack {
-                                    Circle().stroke(BojiStyle.sunk, lineWidth: 4)
-                                    Circle().trim(from: 0, to: Double(lead.meter) / 100)
-                                        .stroke(lead.isFatigued ? BojiStyle.warn : BojiStyle.ink, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                                        .rotationEffect(.degrees(-90))
-                                    Text(lead.percentText).font(.system(size: 10, weight: .bold)).monospacedDigit()
-                                        .foregroundStyle(BojiStyle.ink).minimumScaleFactor(0.75).lineLimit(1)
-                                }.frame(width: 42, height: 42)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(lead.title).font(.caption.bold()).foregroundStyle(BojiStyle.ink).lineLimit(1)
-                                    Text("\(lead.statusText) · \(lead.weeklySets)/\(lead.weeklyTarget) 组").font(.caption2).foregroundStyle(BojiStyle.graphite).lineLimit(1)
-                                }
-                            }
-                            if !others.isEmpty {
-                                HStack(spacing: 6) {
-                                    ForEach(others) { item in
-                                        HStack(spacing: 3) {
-                                            Circle().fill(item.isFatigued ? BojiStyle.warn : BojiStyle.ink).frame(width: 5, height: 5)
-                                            Text("\(item.title) \(item.percentText)").font(.system(size: 10, weight: .semibold))
-                                                .foregroundStyle(BojiStyle.graphite).lineLimit(1).minimumScaleFactor(0.8)
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            Text("暂无记录").font(.subheadline.bold()).foregroundStyle(BojiStyle.ink)
-                            Text("点击查看战前简报").font(.caption2).foregroundStyle(BojiStyle.graphite)
-                        }
-                    }.frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
-                        .bojiFocusGlassCard(radius: 18, inset: 12, dark: false, interactive: true)
-                }.buttonStyle(BojiPressStyle())
-            }
-
-            if let memo = estimate.memo {
-                Button { previewStart() } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: memo.isAgent ? "sparkles" : "note.text")
-                            .font(.caption.bold()).foregroundStyle(BojiStyle.ink)
-                            .frame(width: 26, height: 26).background(BojiStyle.sunk, in: RoundedRectangle(cornerRadius: 8))
-                        Text(memo.text).font(.caption.weight(.medium)).foregroundStyle(BojiStyle.ink)
-                            .lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(BojiStyle.graphite)
-                    }.padding(.horizontal, 12).padding(.vertical, 9)
-                        .bojiLiquidGlass(.frost(tint: BojiStyle.card.opacity(0.58), interactive: true), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }.buttonStyle(BojiPressStyle())
+                    Text("再练一次").padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(BojiStyle.iron)
+                        .bojiSurface(.signal, in: Capsule())
+                }.accessibilityIdentifier("workoutFromPlan")
             }
         }
+        .font(.subheadline.weight(.bold)).buttonStyle(BojiPressStyle())
     }
     private func dayStrip(_ program: TrainingProgram, selected: TrainingDay?) -> some View {
         let progress = selection
@@ -805,7 +800,6 @@ struct TrainingDayContent: View {
 
     private func dayStripRow(_ program: TrainingProgram, selectedID: String?, progressID: String?, completedID: String?,
                              collapsedWidth: CGFloat, expandedWidth: CGFloat) -> some View {
-        BojiGlassContainer(spacing: 10) {
         HStack(spacing: 6) {
             ForEach(Array(program.days.enumerated()), id: \.element.id) { index, day in
                 let selected = day.id == selectedID
@@ -846,7 +840,7 @@ struct TrainingDayContent: View {
                     }.padding(.horizontal, 8).padding(.vertical, 8)
                         .frame(width: selected ? expandedWidth : collapsedWidth, height: dayStripHeight, alignment: .topLeading)
                         .clipped().foregroundStyle(selected ? BojiStyle.chalk : BojiStyle.ink)
-                        .bojiLiquidGlass(selected ? .inkTint(interactive: true) : .frost(tint: BojiStyle.card.opacity(0.62), interactive: true), in: tileShape)
+                        .bojiSurface(selected ? .ink : .card, in: tileShape)
                         .contentShape(tileShape)
                 }.buttonStyle(BojiPressStyle(haptic: false, strength: 0.95)).id(day.id)
                     .accessibilityIdentifier("trainingDay_" + day.id)
@@ -854,13 +848,12 @@ struct TrainingDayContent: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        }
     }
-    private func exerciseCard(_ exercise: TemplateExercise, number: Int, day: TrainingDay) -> some View {
+    private func exerciseCard(_ exercise: TemplateExercise, number: Int, day: TrainingDay, prescription: TrainingPlanContent.Prescription?) -> some View {
         let choiceID = TrainingDayChoice(recordID: recordID, day: day).id
         let expanded = expandedDayID == choiceID && expandedExercise == number
         return TrainingActionCard(exercise: exercise, number: number,
-                           prescription: page?.trainingProgram == nil ? page.map { TrainingPlanContent(page: $0).prescriptions[number] } ?? nil : nil,
+                           prescription: prescription,
                            expanded: expanded,
                            onOpen: { start(focus: number) },
                            onExpand: {
@@ -869,12 +862,11 @@ struct TrainingDayContent: View {
                                    expandedExercise = expanded ? nil : number
                                }
                            },
-                           onReplace: { openReplacement(number) }, showSwipeHint: number == 0 && !swipeLearned)
+                           onReplace: { openReplacement(number) })
     }
     /// 在计划页直接打开换动作，不先进入训练页。确认后才建立（或沿用）这次训练并换掉对应动作，然后进入训练、定位到新动作。
     private func openReplacement(_ index: Int) {
         guard let template = day?.template.exercises[safe: index] else { return }
-        swipeLearned = true
         let current = ongoing?.decoded(Workout.self)?.exercises.first { $0.sourceExerciseIndex == index && $0.sets.contains { !$0.completed && $0.skipped != true } }
         let others = Set(day?.template.exercises.enumerated().filter { $0.offset != index }.compactMap(\.element.catalogID) ?? [])
         planReplacement = PlanReplacement(index: index, exercise: current ?? template.asExercise, excluded: others, planID: recordID, dayID: day?.id)
@@ -900,47 +892,74 @@ struct TrainingDayContent: View {
         guard let record else { throw APIError(message: "来源计划已找不到，请返回训练主页。") }
         return try store.workoutDraft(from: record, dayID: page?.trainingProgram == nil ? nil : day?.id)
     }
+    private func startIntent() throws -> TrainingStartIntent {
+        guard let record else { throw APIError(message: "来源计划已找不到，请返回训练主页。") }
+        return TrainingStartIntent(draft: try makeDraft(), sourcePayload: record.payload,
+                                   closingSessionIDs: Set(otherSessions.map(\.id)))
+    }
+
     private func previewStart() {
+        guard startPreview == nil, confirmedStart == nil else { return }
         if let ongoing { workoutRoute = PlannedWorkoutRoute(recordID: ongoing.id); return }
+        do { startPreview = try startIntent() }
+        catch { self.error = error.localizedDescription }
+    }
+
+    private func startConfirmedPlan() {
+        guard let intent = confirmedStart else { return }
+        confirmedStart = nil
+        startPlan(intent)
+    }
+
+    // Present the running record once. Opening a draft and auto-starting it in
+    // onAppear would lay out the toolbar, timer and visible sets twice.
+    private func startPlan(_ intent: TrainingStartIntent, focus: Int? = nil) {
+        guard let record, record.id == intent.draft.planID, !record.archived,
+              record.conflict == nil, record.payload == intent.sourcePayload else {
+            error = "计划已变化，请重新确认。"
+            return
+        }
         do {
-            startPreview = PlannedWorkoutRoute(draft: try makeDraft(), closingSessionIDs: Set(otherSessions.map(\.id)))
+            let epoch = isoDate()
+            var workout = intent.draft
+            workout.occurredAt = epoch
+            workout.startedAt = epoch
+            workout.lastInteractionAt = epoch
+            try workout.validateForSaving()
+            let id = try store.createWorkout(workout, closing: intent.closingSessionIDs)
+            UserDefaults.standard.set(id, forKey: "bojiLastOpenedWorkout")
+            try? WorkoutCommandJournal.shared.touch(recordID: id, epoch: epoch)
+            RestReminder.schedule(at: nil, exercise: "", nextSet: nil)
+            workoutRoute = PlannedWorkoutRoute(recordID: id, focus: focus)
         } catch { self.error = error.localizedDescription }
     }
+
     private func start(focus: Int) {
         if let ongoing { workoutRoute = PlannedWorkoutRoute(recordID: ongoing.id, focus: focus); return }
         do {
-            let route = PlannedWorkoutRoute(draft: try makeDraft(), closingSessionIDs: Set(otherSessions.map(\.id)), focus: focus)
-            confirmStart { workoutRoute = route }
+            let intent = try startIntent()
+            confirmStart { startPlan(intent, focus: focus) }
         } catch { self.error = error.localizedDescription }
     }
 }
 
 private struct TrainingStartPreviewSheet: View {
-    @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     let draft: Workout
+    let cache: PreFlightCache
+    let sourceID: String
     let closesOldSessions: Bool
     let onStart: () -> Void
-    @State private var appeared = false
-    @State private var pulse = false
 
     var body: some View {
-        let now = Date()
-        let bodyWeight = store.visible("body").compactMap { $0.decoded(BodyMeasurement.self) }
-            .filter { reading in reading.weightKg != nil && dateFromISO(reading.occurredAt) <= now && dateFromISO(reading.occurredAt) != .distantPast }
-            .max { dateFromISO($0.occurredAt) < dateFromISO($1.occurredAt) }?.weightKg
-        let estimate = WorkoutPreFlightEstimate(draft: draft, history: trainingHomeWorkouts(store).map(\.workout),
-                                               entries: store.analyticsEntries, agentMemo: latestAgentPreWorkoutMemo(store, draft: draft),
-                                               latestWeightKg: bodyWeight,
-                                               setRestSeconds: Int(RestPresets.seconds(betweenExercises: false)),
-                                               exerciseRestSeconds: Int(RestPresets.seconds(betweenExercises: true)), now: now)
-        let sheetMood: BojiAmbientMood = estimate.recoveries.contains(where: \.isFatigued) ? .trainingFatigued : .trainingReady
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                cockpit(estimate)
-                if !estimate.recoveries.isEmpty { recoveryCard(estimate.recoveries) }
-                if let memo = estimate.memo { memoCard(memo) }
+                PreFlightSection(cache: cache, sourceID: sourceID, dayID: draft.planDayID, draft: { draft }) { estimate in
+                    cockpit(estimate)
+                    if !estimate.recoveries.isEmpty { recoveryCard(estimate.recoveries) }
+                    if let memo = estimate.memo { memoCard(memo) }
+                }
                 route
             }.padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 28)
         }
@@ -954,29 +973,28 @@ private struct TrainingStartPreviewSheet: View {
                     } icon: { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(BojiStyle.warn) }
                         .font(.footnote)
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .bojiLiquidGlass(.frost(tint: BojiStyle.warn.opacity(0.14), interactive: false), in: Capsule())
+                        .bojiSurface(.caution, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                BojiGlassContainer(spacing: 14) {
-                    HStack(spacing: 10) {
-                        Button("先不练") { dismiss() }
-                            .buttonStyle(BojiSecondaryButtonStyle())
-                            .accessibilityIdentifier("cancelStartWorkout")
-                            .frame(width: 92)
-                        BojiSlideToConfirm(
-                            title: closesOldSessions ? "滑动结束旧练并开练" : "滑动开始本次训练",
-                            confirmedTitle: "准备出发",
-                            icon: "play.fill",
-                            onConfirm: onStart
-                        )
-                        .accessibilityIdentifier("confirmStartWorkout")
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 16))
+                layout {
+                    Button { dismiss() } label: {
+                        Text("先不练").font(.subheadline.weight(.medium))
+                            .foregroundStyle(BojiStyle.graphite)
+                            .frame(minWidth: 68, minHeight: 52)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(BojiPressStyle())
+                    .accessibilityIdentifier("cancelStartWorkout")
+                    BojiActionButton(title: closesOldSessions ? "结束旧训练并开始" : "开始本次训练",
+                                     icon: "play.fill", action: onStart)
+                        .accessibilityIdentifier("confirmStartWorkout")
                 }
             }.bojiStickyDock()
         }
         .paperSheet()
-        .presentationBackground { BojiAmbientCanvas(mood: sheetMood) }
         .presentationDetents([.large]).presentationDragIndicator(.visible)
-        .onAppear { appeared = true; pulse = true }
     }
 
     private func cockpit(_ estimate: WorkoutPreFlightEstimate) -> some View {
@@ -1001,8 +1019,8 @@ private struct TrainingStartPreviewSheet: View {
                         Text(battle.daysAgo == 0 ? "上次同日 · 今天" : "上次同日 · \(battle.daysAgo) 天前")
                             .font(.caption2).foregroundStyle(BojiStyle.ash)
                         HStack(alignment: .lastTextBaseline, spacing: 3) {
-                            Text(battle.volumeKg.formatted(.number.precision(.fractionLength(0)))).font(.numeral(28)).foregroundStyle(BojiStyle.chalk)
-                            Text("kg").font(.caption2).foregroundStyle(BojiStyle.ash)
+                            Text(battle.volumeKg.displayMass.formatted(.number.precision(.fractionLength(0)))).font(.numeral(28)).foregroundStyle(BojiStyle.chalk)
+                            Text(BojiMass.current.rawValue).font(.caption2).foregroundStyle(BojiStyle.ash)
                         }
                         Text("\(battle.completedSets)/\(battle.totalSets) 组" + (battle.averageRPE.map { " · 均 RPE \($0.short)" } ?? ""))
                             .font(.caption2).foregroundStyle(BojiStyle.ash)
@@ -1011,7 +1029,7 @@ private struct TrainingStartPreviewSheet: View {
                     if let target = battle.targetVolumeKg {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("本次计划容量").font(.caption2.weight(.bold)).foregroundStyle(BojiStyle.signal)
-                            Text("\(target.formatted(.number.precision(.fractionLength(0)))) kg")
+                            Text("\(target.displayMass.formatted(.number.precision(.fractionLength(0)))) \(BojiMass.current.rawValue)")
                                 .font(.numeral(24)).foregroundStyle(BojiStyle.signal).minimumScaleFactor(0.75).lineLimit(1)
                             if let prHint = battle.prHint {
                                 Text(prHint).font(.caption2).foregroundStyle(BojiStyle.chalk).fixedSize(horizontal: false, vertical: true)
@@ -1034,7 +1052,7 @@ private struct TrainingStartPreviewSheet: View {
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
-            .bojiFocusGlassCard(radius: 22, inset: 16, dark: true, tint: BojiStyle.ink.opacity(0.80))
+            .bojiCard(radius: 22, inset: 16, surface: .ink)
     }
 
     private func recoveryCard(_ items: [WorkoutPreFlightEstimate.MuscleRecovery]) -> some View {
@@ -1042,16 +1060,18 @@ private struct TrainingStartPreviewSheet: View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: columnCount)
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("肌群恢复估算与本周组数").font(BojiType.cardTitle).foregroundStyle(BojiStyle.ink)
+                Text("肌群恢复参考与本周组数").font(BojiType.cardTitle).foregroundStyle(BojiStyle.ink)
                 Spacer()
                 Text("近 7 天细分推算").font(.caption2).foregroundStyle(BojiStyle.graphite)
             }
+            Text("外圈按上次训练间隔和近 7 天组数估算，内圈是本周组数进度。百分比仅供参考，不能反映身体实际恢复程度。")
+                .font(.caption).foregroundStyle(BojiStyle.graphite)
             LazyVGrid(columns: columns, spacing: 10) {
                 ForEach(items) { item in
                     muscleRecoveryDial(item, compact: columnCount == 3)
                 }
             }
-        }.bojiFocusGlassCard(radius: 20, inset: 14, dark: false)
+        }.bojiCard(radius: 20, inset: 14)
     }
 
     private func muscleRecoveryDial(_ item: WorkoutPreFlightEstimate.MuscleRecovery, compact: Bool) -> some View {
@@ -1094,7 +1114,7 @@ private struct TrainingStartPreviewSheet: View {
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(item.isFatigued ? BojiStyle.warn : BojiStyle.graphite)
                     .lineLimit(1)
-                Text(item.detailText)
+                Text(item.intervalText)
                     .font(.system(size: 10))
                     .foregroundStyle(BojiStyle.graphite)
                     .lineLimit(1)
@@ -1119,7 +1139,7 @@ private struct TrainingStartPreviewSheet: View {
                 Text(memo.text).font(BojiType.subbody.weight(.medium)).foregroundStyle(BojiStyle.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        }.frame(maxWidth: .infinity, alignment: .leading).bojiFocusGlassCard(radius: 16, inset: 13, dark: false)
+        }.frame(maxWidth: .infinity, alignment: .leading).bojiCard(radius: 16, inset: 13)
     }
 
     private var route: some View {
@@ -1277,7 +1297,7 @@ extension Array {
 #if DEBUG && targetEnvironment(simulator)
 @MainActor extension AppStore {
     func prepareDaySelectionValidation(legacy: Bool) throws {
-        let days = [
+        var days = [
             TrainingDay(id: "push", title: "推日", template: TrainingTemplate(exercises: [TemplateExercise(name: "俯卧撑", catalogID: "push-up")])),
             TrainingDay(id: "pull", title: "拉日", template: TrainingTemplate(exercises: [TemplateExercise(name: "引体向上", catalogID: "pull-up")])),
             TrainingDay(id: "rest", title: "休息日", rest: true),
@@ -1296,6 +1316,22 @@ extension Array {
             try save(Workout(title: "拉日", status: "completed", planID: "validation-legacy-pull"), id: "validation-last-pull")
         } else {
             let id = "validation-cycle"
+            if ProcessInfo.processInfo.arguments.contains("-bojiInsightValidation") {
+                days[1].template.exercises += [
+                    TemplateExercise(name: "坐姿划船", setCount: 4, catalogID: "seated-cable-row"),
+                    TemplateExercise(name: "高位下拉", catalogID: "lat-pulldown")
+                ]
+                for (index, minutes) in [31, 34, 36].enumerated() {
+                    let end = Date().addingTimeInterval(-Double(10 - index * 4) * 86400)
+                    let start = end.addingTimeInterval(-Double(minutes * 60))
+                    let sets = (0..<3).map { TrainingSet(reps: 8, exertion: Double(6 + index) + Double($0) * 0.5, completed: true) }
+                    let pull = Exercise(name: "引体向上", sets: sets, catalogID: "pull-up")
+                    let row = Exercise(name: "坐姿划船", sets: sets, catalogID: "seated-cable-row")
+                    try save(Workout(title: "拉日", occurredAt: isoDate(start), status: "completed", exercises: [pull, row],
+                                     startedAt: isoDate(start), endedAt: isoDate(end), planID: id, planDayID: "pull"),
+                             id: "validation-insight-\(index)")
+                }
+            }
             guard record(id) == nil else { return }
             try save(Page(title: "测试循环", category: "training_plan", active: true,
                           trainingProgram: TrainingProgram(days: days)), id: id)
@@ -1326,9 +1362,103 @@ extension Array {
                 TrainingSet(reps: 8, weightKg: Double(35 + index * 5 + set * 5), exertion: 8.5, completed: true)
             }, catalogID: catalog[index], bodyPart: muscles[index])
         }
-        try save(Workout(title: "拉日 · 十六组", occurredAt: isoDate(start), status: "completed", exercises: exercises,
-                         startedAt: isoDate(start), endedAt: isoDate(end), planID: "validation-cycle", planDayID: "pull"), id: id)
+        let lastDay = ProcessInfo.processInfo.arguments.contains("-bojiCompletedCycle")
+        try save(Workout(title: lastDay ? "腿日" : "拉日 · 十六组", occurredAt: isoDate(start), status: "completed", exercises: exercises,
+                         startedAt: isoDate(start), endedAt: isoDate(end), planID: "validation-cycle", planDayID: lastDay ? "legs" : "pull"), id: id)
     }
 
 }
 #endif
+
+// Keep sheet presentation local. Changing a detail must not invalidate the
+// day selector or ask the store for the selected day again.
+private struct ReadinessCards: View {
+    let estimate: WorkoutPreFlightEstimate
+    let dayName: String
+    let previewStart: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var insight: TrainingInsight?
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        VStack(alignment: .leading, spacing: 9) {
+            layout {
+                // 左卡：墨黑本次计划容量 / 预计用时卡
+                Button { insight = .forecast } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(estimate.battle?.targetVolumeKg != nil ? "本次计划容量" : "本次训练预估")
+                                .font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.ash)
+                            Spacer(minLength: 4)
+                            Image(systemName: "arrow.up.right").font(.caption2.bold())
+                                .foregroundStyle(BojiStyle.signal)
+                                .frame(width: 22, height: 22)
+                                .background(BojiStyle.signal.opacity(0.16), in: Circle())
+                        }
+                        if let battle = estimate.battle, let target = battle.targetVolumeKg {
+                            HStack(alignment: .lastTextBaseline, spacing: 3) {
+                                Text(target.displayMass.formatted(.number.precision(.fractionLength(0)))).font(.numeral(28)).foregroundStyle(BojiStyle.chalk)
+                                    .minimumScaleFactor(0.7).lineLimit(1)
+                                Text(BojiMass.current.rawValue).font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.ash)
+                            }
+                            Text("上次 \(battle.volumeKg.displayMass.formatted(.number.precision(.fractionLength(0))))" + (battle.averageRPE.map { " · RPE \($0.short)" } ?? ""))
+                                .font(.caption2).foregroundStyle(BojiStyle.ash).lineLimit(1)
+                        } else {
+                            HStack(alignment: .lastTextBaseline, spacing: 3) {
+                                Text("~\(estimate.minutes)").font(.numeral(28)).foregroundStyle(BojiStyle.chalk)
+                                Text("分钟").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.ash)
+                            }
+                            Text(estimate.intensity.rawValue).font(.caption2).foregroundStyle(BojiStyle.ash).lineLimit(1)
+                        }
+                        if let prHint = estimate.battle?.prHint {
+                            Text(prHint).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(BojiStyle.signal)
+                                .lineLimit(1).padding(.horizontal, 6).padding(.vertical, 3)
+                                .background(BojiStyle.signal.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                        }
+                    }.frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
+                        .bojiCard(radius: 18, inset: 12, surface: .ink)
+                }.buttonStyle(BojiPressStyle()).accessibilityIdentifier("forecastDetails")
+
+                Button { insight = .recovery } label: {
+                    let lead = estimate.recoveries.first
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("肌群恢复参考").font(.caption2.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(BojiStyle.graphite)
+                                .frame(width: 22, height: 22).background(BojiStyle.sunk, in: Circle())
+                        }
+                        if let lead {
+                            Text(lead.title).font(.headline).foregroundStyle(BojiStyle.ink)
+                            Text(lead.intervalText).font(.subheadline.weight(.semibold))
+                            Text("近 7 天 · \(lead.recentSets) 组").font(.caption)
+                        } else {
+                            Text("暂无适用肌群").font(.subheadline.bold())
+                            Text("查看估算条件").font(.caption)
+                        }
+                    }.frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
+                        .foregroundStyle(BojiStyle.graphite).bojiCard(radius: 18, inset: 12)
+                }.buttonStyle(BojiPressStyle()).accessibilityIdentifier("recoveryDetails")
+            }
+
+            if let memo = estimate.memo {
+                Button { previewStart() } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: memo.isAgent ? "sparkles" : "note.text")
+                            .font(.caption.bold()).foregroundStyle(BojiStyle.ink)
+                            .frame(width: 26, height: 26).background(BojiStyle.sunk, in: RoundedRectangle(cornerRadius: 8))
+                        Text(memo.text).font(.caption.weight(.medium)).foregroundStyle(BojiStyle.ink)
+                            .lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(BojiStyle.graphite)
+                    }.padding(.horizontal, 12).padding(.vertical, 9)
+                        .bojiSurface(.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }.buttonStyle(BojiPressStyle())
+            }
+        }
+        .sheet(item: $insight) { page in
+            TrainingInsightView(estimate: estimate, page: page, dayName: dayName)
+        }
+    }
+}

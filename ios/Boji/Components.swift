@@ -102,7 +102,7 @@ enum BojiHaptics {
     }
 }
 
-/// 统一物理弹簧与动效节奏（120fps 纯 GPU 激进果冻冲量 + iOS 26 原生 Liquid Glass 物理体系）。
+/// 按压、切换和拖动共用的弹簧节奏。
 enum BojiMotion {
     static let pressDown = Animation.interactiveSpring(response: 0.13, dampingFraction: 0.68)
     static let press = Animation.spring(duration: 0.30, bounce: 0.42)
@@ -117,208 +117,44 @@ enum BojiMotion {
     static let progress = Animation.spring(response: 0.42, dampingFraction: 0.80)
 }
 
-/// 动态状态氛围底光情绪：为 iOS 26 原生 Liquid Glass 提供柔和且有状态语义的折射光源。
-enum BojiAmbientMood: Equatable {
-    case neutral
-    case trainingReady
-    case trainingFatigued
-    case diet
-    case agent
-    case profile
-    case ironActive
-    case ironRest
-    case ironPaused
+/// Opaque surfaces keep content underneath a dock or card out of its render path.
+enum BojiSurface {
+    case card, sunk, ink, signal, plate, iron, raised, accent, caution, destructive, activeSet, overtime, warning
 
-    var isDark: Bool {
+    var fill: Color {
         switch self {
-        case .ironActive, .ironRest, .ironPaused: true
-        default: false
-        }
-    }
-}
-
-/// 纯 GPU 径向氛围底光画布：零每帧循环重绘、零离屏模糊，让上下玻璃浮岛与焦点玻璃卡片折射出高级生命力。
-struct BojiAmbientCanvas: View {
-    var mood: BojiAmbientMood = .neutral
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack {
-            (mood.isDark ? BojiStyle.iron : BojiStyle.paper)
-
-            // 顶部主光源（点亮顶部导航玻璃胶囊与焦点 Bento 卡片）
-            RadialGradient(
-                colors: [topOrbColor, .clear],
-                center: UnitPoint(x: 0.82, y: 0.04),
-                startRadius: 8,
-                endRadius: mood.isDark ? 360 : 320
-            )
-
-            // 中部侧向补光（增加画布纵深层次，避免纯平感）
-            RadialGradient(
-                colors: [sideOrbColor, .clear],
-                center: UnitPoint(x: 0.08, y: 0.44),
-                startRadius: 10,
-                endRadius: 280
-            )
-
-            // 底部浮岛底光（直接照亮底部悬浮 Liquid Glass 操作舱 / 休息岛）
-            RadialGradient(
-                colors: [bottomOrbColor, .clear],
-                center: UnitPoint(x: 0.52, y: 0.96),
-                startRadius: 12,
-                endRadius: mood.isDark ? 340 : 290
-            )
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: mood)
-    }
-
-    private var topOrbColor: Color {
-        switch mood {
-        case .trainingReady: BojiStyle.signal.opacity(0.24)
-        case .trainingFatigued: BojiStyle.warn.opacity(0.18)
-        case .diet: Color(hex: 0x8ED8A0).opacity(0.22)
-        case .agent: Color(hex: 0x6E8BFF).opacity(0.20)
-        case .profile: Color(hex: 0xD8C79B).opacity(0.22)
-        case .neutral: BojiStyle.signal.opacity(0.12)
-        case .ironActive: BojiStyle.signal.opacity(0.16)
-        case .ironRest: BojiStyle.signal.opacity(0.26)
-        case .ironPaused: BojiStyle.warn.opacity(0.22)
+        case .card: BojiStyle.card
+        case .sunk: BojiStyle.sunk
+        case .ink: BojiStyle.ink
+        case .signal: BojiStyle.signal
+        case .plate: BojiStyle.plate
+        case .iron: BojiStyle.iron
+        case .raised: BojiStyle.restSurfaceTop
+        case .accent: Color(hex: 0xEFF4D6)
+        case .caution: Color(hex: 0xF9EADC)
+        case .destructive: Color(hex: 0xF9E6E1)
+        case .activeSet: Color(hex: 0x333B1C)
+        case .overtime: Color(hex: 0x432F20)
+        case .warning: BojiStyle.warn
         }
     }
 
-    private var sideOrbColor: Color {
-        switch mood {
-        case .trainingReady: Color(hex: 0xC8D8B8).opacity(0.20)
-        case .trainingFatigued: Color(hex: 0xF0C493).opacity(0.18)
-        case .diet: Color(hex: 0xF2C98A).opacity(0.16)
-        case .agent: Color(hex: 0xA88BFF).opacity(0.14)
-        case .profile: BojiStyle.signal.opacity(0.12)
-        case .neutral: Color(hex: 0xDDD8C9).opacity(0.22)
-        case .ironActive: Color(hex: 0x2F4229).opacity(0.22)
-        case .ironRest: Color(hex: 0x2E4A24).opacity(0.30)
-        case .ironPaused: BojiStyle.warn.opacity(0.12)
-        }
-    }
-
-    private var bottomOrbColor: Color {
-        switch mood {
-        case .trainingReady: BojiStyle.signal.opacity(0.22)
-        case .trainingFatigued: BojiStyle.warn.opacity(0.16)
-        case .diet: BojiStyle.signal.opacity(0.18)
-        case .agent: Color(hex: 0x58B4FF).opacity(0.18)
-        case .profile: Color(hex: 0xC9D8A2).opacity(0.18)
-        case .neutral: BojiStyle.signal.opacity(0.10)
-        case .ironActive: BojiStyle.signal.opacity(0.18)
-        case .ironRest: BojiStyle.signal.opacity(0.32)
-        case .ironPaused: BojiStyle.warn.opacity(0.24)
-        }
-    }
-}
-
-/// 跨版本原生 Liquid Glass 容器：iOS 26+ 启用 Metal 液态桥接（相邻玻璃靠近时自动拉丝融合），旧版透明透传。
-struct BojiGlassContainer<Content: View>: View {
-    var spacing: CGFloat = 16
-    @ViewBuilder var content: () -> Content
-
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) {
-                content()
-            }
-        } else {
-            content()
-        }
-    }
-}
-
-/// Boji 液态玻璃材质谱系：全部基于 iOS 26 原生 Metal 折射，iOS 18-25 自动回退为高级毛玻璃 + 镜面边。
-enum BojiGlassStyle {
-    case clearLens(interactive: Bool = true)
-    case frost(tint: Color? = nil, interactive: Bool = true)
-    case inkTint(interactive: Bool = true)
-    case signalTint(interactive: Bool = true)
-    case obsidian(tint: Color? = nil, interactive: Bool = false)
-
-    @available(iOS 26.0, *)
-    var nativeGlass: Glass {
+    var edge: Color? {
         switch self {
-        case .clearLens(let interactive):
-            return .clear.interactive(interactive)
-        case .frost(let tint, let interactive):
-            let base: Glass = tint.map { .regular.tint($0) } ?? .regular
-            return base.interactive(interactive)
-        case .inkTint(let interactive):
-            return .regular.tint(BojiStyle.ink.opacity(0.84)).interactive(interactive)
-        case .signalTint(let interactive):
-            return .regular.tint(BojiStyle.signal.opacity(0.88)).interactive(interactive)
-        case .obsidian(let tint, let interactive):
-            return .regular.tint(tint ?? BojiStyle.plate.opacity(0.74)).interactive(interactive)
-        }
-    }
-
-    @ViewBuilder
-    func fallbackSurface<S: InsettableShape>(in shape: S) -> some View {
-        switch self {
-        case .clearLens:
-            shape.fill(.ultraThinMaterial)
-                .overlay {
-                    shape.strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.15)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1.1
-                    )
-                }
-        case .frost(let tint, _):
-            shape.fill(.ultraThinMaterial)
-                .overlay {
-                    if let tint { shape.fill(tint.opacity(0.32)) }
-                }
-                .overlay {
-                    shape.strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.7), .black.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1
-                    )
-                }
-        case .inkTint:
-            shape.fill(BojiStyle.ink.opacity(0.92))
-                .overlay {
-                    shape.strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
-                        lineWidth: 1
-                    )
-                }
-        case .signalTint:
-            shape.fill(BojiStyle.signal.opacity(0.95))
-                .overlay {
-                    shape.strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.55), BojiStyle.iron.opacity(0.18)], startPoint: .top, endPoint: .bottom),
-                        lineWidth: 1
-                    )
-                }
-        case .obsidian(let tint, _):
-            shape.fill(.ultraThinMaterial)
-                .overlay { shape.fill((tint ?? BojiStyle.plate).opacity(0.72)) }
-                .overlay {
-                    shape.strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom),
-                        lineWidth: 0.9
-                    )
-                }
+        case .card, .sunk, .accent, .caution, .destructive: BojiStyle.line
+        case .plate, .iron, .raised: BojiStyle.ironLine
+        case .overtime: BojiStyle.warn.opacity(0.45)
+        case .activeSet: BojiStyle.signal.opacity(0.38)
+        case .ink, .signal, .warning: nil
         }
     }
 }
 
-/// 120fps 纯 GPU 激进冲量按压修饰器：
-/// 按下时呈现「体积守恒压扁」（纵向压扁 + 横向微挤宽 + 微下沉）；
-/// 松手瞬间（哪怕是 30ms 的极速轻点）也会触发清晰可见的弹性过冲回弹，搭配 iOS 26 原生触点光斑。
 private struct BojiTactileImpulse: ViewModifier {
     var pressed: Bool
     var strength: CGFloat = 1.0
     var haptic: Bool = true
     var hapticIntensity: CGFloat = 0.7
-    var lightSheen: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rebounding = false
@@ -347,16 +183,6 @@ private struct BojiTactileImpulse: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .overlay {
-                if lightSheen && !reduceMotion {
-                    LinearGradient(
-                        colors: [.white.opacity(pressed ? 0.22 : 0), .clear],
-                        startPoint: .top,
-                        endPoint: .center
-                    )
-                    .allowsHitTesting(false)
-                }
-            }
             .scaleEffect(x: scaleX, y: scaleY)
             .offset(y: offsetY)
             .animation(reduceMotion ? nil : (pressed ? BojiMotion.pressDown : BojiMotion.jellyY), value: pressed)
@@ -448,21 +274,13 @@ struct GymSurfacePreference: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 extension View {
-    @ViewBuilder
-    func bojiLiquidGlass<S: InsettableShape>(_ style: BojiGlassStyle = .frost(), in shape: S) -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffect(style.nativeGlass, in: shape)
-        } else {
-            self.background { style.fallbackSurface(in: shape) }
-        }
-    }
-    @ViewBuilder
-    func bojiGlassID<ID: Hashable & Sendable>(_ id: ID, in namespace: Namespace.ID) -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffectID(id, in: namespace)
-        } else {
-            self
-        }
+    func bojiSurface<S: InsettableShape>(_ surface: BojiSurface, in shape: S) -> some View {
+        background(surface.fill, in: shape)
+            .overlay {
+                if let edge = surface.edge {
+                    shape.strokeBorder(edge, lineWidth: 1).allowsHitTesting(false)
+                }
+            }
     }
     @ViewBuilder
     func bojiSoftScrollEdges() -> some View {
@@ -472,35 +290,8 @@ extension View {
             self
         }
     }
-    /// 焦点轻通透玻璃卡片：用于战前 Bento、肌群恢复圆盘、训练中计时条与当前展开组，柔和承接底层动态状态光晕。
-    func bojiFocusGlassCard(radius: CGFloat = BojiStyle.radiusCard, inset: CGFloat = 14, dark: Bool = false, tint: Color? = nil, interactive: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return padding(inset)
-            .bojiLiquidGlass(
-                dark
-                    ? .obsidian(tint: tint ?? BojiStyle.plate.opacity(0.68), interactive: interactive)
-                    : .frost(tint: tint ?? BojiStyle.card.opacity(0.56), interactive: interactive),
-                in: shape
-            )
-            .overlay {
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: dark
-                            ? [Color.white.opacity(0.20), Color.white.opacity(0.04)]
-                            : [Color.white.opacity(0.75), BojiStyle.line.opacity(0.55)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.9
-                )
-                .allowsHitTesting(false)
-            }
-    }
-    func bojiCard(radius: CGFloat = BojiStyle.radiusCard, inset: CGFloat = 16) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return padding(inset).background(BojiStyle.card.opacity(0.92), in: shape).overlay {
-            shape.strokeBorder(BojiStyle.line.opacity(0.9), lineWidth: 1).allowsHitTesting(false)
-        }
+    func bojiCard(radius: CGFloat = BojiStyle.radiusCard, inset: CGFloat = 16, surface: BojiSurface = .card) -> some View {
+        padding(inset).bojiSurface(surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
     func bojiInputField() -> some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -508,18 +299,18 @@ extension View {
             .background(BojiStyle.paper, in: shape)
             .overlay { shape.strokeBorder(BojiStyle.line, lineWidth: 1).allowsHitTesting(false) }
     }
-    /// 彻底移除实色遮挡条：让底部玻璃浮岛直接悬浮在滚动内容之上，文字和卡片滚入下方实时折射。
     func bojiStickyDock() -> some View {
-        padding(.horizontal, BojiSpace.pageHorizontal).padding(.top, 6).padding(.bottom, 10)
+        padding(.horizontal, BojiSpace.pageHorizontal).padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .background(BojiStyle.paper)
+            .overlay(alignment: .top) { BojiStyle.line.frame(height: 1).allowsHitTesting(false) }
     }
-    func pageCanvas(_ mood: BojiAmbientMood = .neutral) -> some View {
-        background { BojiAmbientCanvas(mood: mood) }
-            .bojiSoftScrollEdges()
+    func pageCanvas() -> some View {
+        background(BojiStyle.paper).bojiSoftScrollEdges()
     }
-    /// 训练进行中的铁面：暗石墨氛围底光、深色导航栏、隐藏底栏，内容区按深色模式渲染。
-    func ironCanvas(_ mood: BojiAmbientMood = .ironActive) -> some View {
+    func ironCanvas() -> some View {
         environment(\.colorScheme, .dark)
-            .background { BojiAmbientCanvas(mood: mood) }
+            .background(BojiStyle.iron)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar(.hidden, for: .tabBar)
             .tint(BojiStyle.chalk)
@@ -528,37 +319,64 @@ extension View {
     /// 从铁面弹出的表单回到纸面。
     func paperSheet() -> some View {
         environment(\.colorScheme, .light).preferredColorScheme(.light).tint(BojiStyle.ink)
+            .presentationBackground(BojiStyle.paper)
     }
 }
-/// 每屏唯一的主按钮。iOS 26 原生 Liquid Glass 染色交互玻璃 + 120fps 体积守恒压扁与松手弹性过冲。
 struct BojiPrimaryButtonStyle: ButtonStyle {
     enum Tone { case ink, signal }
     var tone: Tone = .ink
+    var height: CGFloat = 52
+    var compact = false
     @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
-        let pressed = configuration.isPressed
-        let shape = Capsule()
+        let shape = RoundedRectangle(cornerRadius: compact ? 10 : BojiStyle.radiusControl, style: .continuous)
         return configuration.label
-            .font(.headline).frame(maxWidth: .infinity, minHeight: 54)
+            .font(compact ? .caption.bold() : .headline)
+            .padding(.horizontal, compact ? 12 : 8)
+            .frame(maxWidth: compact ? nil : .infinity, minHeight: height)
             .foregroundStyle(tone == .ink ? BojiStyle.chalk : BojiStyle.iron)
-            .bojiLiquidGlass(tone == .ink ? .inkTint(interactive: true) : .signalTint(interactive: true), in: shape)
+            .bojiSurface(tone == .ink ? .ink : .signal, in: shape)
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.38)
-            .modifier(BojiTactileImpulse(pressed: pressed, strength: 1.05, haptic: true, hapticIntensity: 0.84, lightSheen: false))
+            .modifier(BojiTactileImpulse(pressed: configuration.isPressed, strength: 1.05, hapticIntensity: 0.84))
     }
 }
-/// 次要悬浮液态玻璃按钮：透明磨砂交互玻璃，纸面与铁面通用，自动折射下方内容与光影。
+
+struct BojiActionButton: View {
+    var title: String
+    var icon: String
+    var tone: BojiPrimaryButtonStyle.Tone = .ink
+    var height: CGFloat = 52
+    var compact = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: compact ? 5 : 8) {
+                Image(systemName: icon)
+                    .font(compact ? .caption2.bold() : .subheadline.bold())
+                    .foregroundStyle(tone == .ink ? BojiStyle.signal : BojiStyle.iron)
+                    .accessibilityHidden(true)
+                Text(title).multilineTextAlignment(.center)
+            }
+        }
+        .buttonStyle(BojiPrimaryButtonStyle(tone: tone, height: height, compact: compact))
+        .accessibilityLabel(title)
+    }
+}
+
 struct BojiSecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var scheme
     func makeBody(configuration: Configuration) -> some View {
-        let pressed = configuration.isPressed
-        let shape = Capsule()
+        let shape = RoundedRectangle(cornerRadius: BojiStyle.radiusControl, style: .continuous)
         return configuration.label
             .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
-            .bojiLiquidGlass(.frost(interactive: true), in: shape)
+            .bojiSurface(scheme == .dark ? .plate : .card, in: shape)
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.38)
-            .modifier(BojiTactileImpulse(pressed: pressed, strength: 0.95, haptic: true, hapticIntensity: 0.62))
+            .modifier(BojiTactileImpulse(pressed: configuration.isPressed, strength: 0.95, hapticIntensity: 0.62))
     }
 }
 /// 分段刻度：每一格代表一组，比平滑进度条更容易读出「第几组」。
@@ -756,140 +574,7 @@ struct BojiMorphText: View {
     }
 }
 
-/// 真 · 原生 GlassEffectContainer 水银拉丝液滴按钮（120fps 零延迟）：
-/// 主胶囊与右侧独立图标圆滴同处一个 GlassEffectContainer；按下时圆滴向主胶囊磁吸滑移，
-/// 触发 iOS 26 Metal 实时液态水银桥接融合 + 触点爆闪高光；松手立即触发 action() 并弹开扩散信号光环。
-struct BojiDropletActionButton: View {
-    enum Tone { case ink, signal, inkOnDark }
-    var title: String
-    var icon: String
-    var tone: Tone = .ink
-    var height: CGFloat = 54
-    var compact: Bool = false
-    var action: () -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var haloVisible = false
-    @State private var haloExpanded = false
-    @State private var haloToken = 0
-
-    private var mainGlass: BojiGlassStyle {
-        switch tone {
-        case .ink: .inkTint(interactive: true)
-        case .signal: .signalTint(interactive: true)
-        case .inkOnDark: .obsidian(tint: BojiStyle.plate.opacity(0.82), interactive: true)
-        }
-    }
-
-    private var dropletGlass: BojiGlassStyle {
-        switch tone {
-        case .ink: .signalTint(interactive: true)
-        case .signal: .obsidian(tint: BojiStyle.iron.opacity(0.85), interactive: true)
-        case .inkOnDark: .signalTint(interactive: true)
-        }
-    }
-
-    private var labelColor: Color {
-        tone == .signal ? BojiStyle.iron : BojiStyle.chalk
-    }
-
-    private var dropletIconColor: Color {
-        tone == .signal ? BojiStyle.signal : BojiStyle.iron
-    }
-
-    var body: some View {
-        Button {
-            if !reduceMotion {
-                BojiHaptics.pop()
-                haloToken &+= 1
-                let token = haloToken
-                haloVisible = true
-                haloExpanded = false
-                withAnimation(.easeOut(duration: 0.38)) {
-                    haloExpanded = true
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) {
-                    guard haloToken == token else { return }
-                    haloVisible = false
-                    haloExpanded = false
-                }
-            }
-            action()
-        } label: {
-            EmptyView()
-        }
-        .buttonStyle(DropletStyle(
-            title: title,
-            icon: icon,
-            mainGlass: mainGlass,
-            dropletGlass: dropletGlass,
-            labelColor: labelColor,
-            dropletIconColor: dropletIconColor,
-            height: height,
-            compact: compact,
-            haloVisible: haloVisible,
-            haloExpanded: haloExpanded
-        ))
-    }
-
-    private struct DropletStyle: ButtonStyle {
-        let title: String
-        let icon: String
-        let mainGlass: BojiGlassStyle
-        let dropletGlass: BojiGlassStyle
-        let labelColor: Color
-        let dropletIconColor: Color
-        let height: CGFloat
-        let compact: Bool
-        let haloVisible: Bool
-        let haloExpanded: Bool
-
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        func makeBody(configuration: Configuration) -> some View {
-            let pressed = configuration.isPressed
-            let dropletSize = compact ? height - 2 : height
-            let glide: CGFloat = (pressed && !reduceMotion) ? (compact ? -10 : -18) : 0
-
-            BojiGlassContainer(spacing: compact ? 22 : 30) {
-                HStack(spacing: compact ? 8 : 10) {
-                    Text(title)
-                        .font(compact ? .caption.weight(.bold) : .headline)
-                        .foregroundStyle(labelColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                        .padding(.horizontal, compact ? 15 : 22)
-                        .frame(maxWidth: compact ? nil : .infinity, minHeight: height)
-                        .bojiLiquidGlass(mainGlass, in: Capsule())
-                        .overlay {
-                            if haloVisible && !reduceMotion {
-                                Capsule()
-                                    .stroke(BojiStyle.signal, lineWidth: haloExpanded ? 0.5 : 2.8)
-                                    .scaleEffect(x: haloExpanded ? 1.09 : 0.99, y: haloExpanded ? 1.32 : 0.98)
-                                    .opacity(haloExpanded ? 0 : 0.8)
-                                    .allowsHitTesting(false)
-                            }
-                        }
-
-                    Image(systemName: icon)
-                        .font((compact ? Font.caption2 : Font.subheadline).weight(.bold))
-                        .foregroundStyle(dropletIconColor)
-                        .frame(width: dropletSize, height: dropletSize)
-                        .bojiLiquidGlass(dropletGlass, in: Circle())
-                        .scaleEffect(pressed && !reduceMotion ? 0.88 : 1.0)
-                        .offset(x: glide)
-                        .animation(reduceMotion ? nil : BojiMotion.droplet, value: pressed)
-                }
-            }
-            .contentShape(Rectangle())
-            .modifier(BojiTactileImpulse(pressed: pressed, strength: compact ? 1.0 : 1.12, haptic: false, lightSheen: false))
-        }
-    }
-}
-
-/// 悬浮透明光学镜片分段控制器：
-/// 选中滑块为 iOS 26 原生 .clear 液态玻璃凸透镜，支持点击与手指直接左右拖滑，
-/// 拖动/切换时镜片真实放大浮起滑过文字上方，带来强烈的光学折射与果冻落位反馈。
+/// 点击和拖动共用一个实色选中块，保留原来的位移和弹性反馈。
 struct BojiKineticSegmentControl<Option: Identifiable & Hashable>: View {
     let options: [Option]
     @Binding var selection: Option
@@ -906,66 +591,54 @@ struct BojiKineticSegmentControl<Option: Identifiable & Hashable>: View {
     @State private var barWidth: CGFloat = 0
 
     var body: some View {
-        let lensActive = (stretching || isDragging) && !reduceMotion
-        BojiGlassContainer(spacing: 12) {
-            HStack(spacing: 3) {
-                ForEach(options) { item in
-                    let selected = item == selection
-                    Button {
-                        select(item)
-                    } label: {
-                        HStack(spacing: 5) {
-                            if let iconName = icon?(item) {
-                                Image(systemName: iconName)
-                                    .font(.system(size: 11.5, weight: .semibold))
-                            }
-                            Text(title(item))
-                                .font(.caption.weight(.bold))
-                                .lineLimit(1)
+        let highlightActive = (stretching || isDragging) && !reduceMotion
+        HStack(spacing: 3) {
+            ForEach(options) { item in
+                let selected = item == selection
+                Button {
+                    select(item)
+                } label: {
+                    HStack(spacing: 5) {
+                        if let iconName = icon?(item) {
+                            Image(systemName: iconName)
+                                .font(.system(size: 11.5, weight: .semibold))
                         }
-                        .foregroundStyle(
-                            selected
-                                ? (darkSurface ? BojiStyle.iron : BojiStyle.ink)
-                                : (darkSurface ? BojiStyle.ash : BojiStyle.graphite)
-                        )
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .background {
-                            if selected {
-                                let lens = Capsule()
-                                    .fill(darkSurface ? BojiStyle.signal.opacity(0.88) : Color.white.opacity(lensActive ? 0.28 : 0.56))
-                                    .bojiLiquidGlass(
-                                        darkSurface ? .signalTint(interactive: true) : .clearLens(interactive: true),
-                                        in: Capsule()
-                                    )
-                                    .scaleEffect(
-                                        x: lensActive ? 1.16 : 1,
-                                        y: lensActive ? (isDragging ? 1.12 : 0.88) : 1
-                                    )
-                                    .animation(reduceMotion ? nil : BojiMotion.jellyY, value: lensActive)
-                                if reduceMotion {
-                                    lens
-                                } else {
-                                    lens
-                                        .bojiGlassID("bojiKineticSegment", in: highlight)
-                                        .matchedGeometryEffect(id: "bojiKineticSegment", in: highlight)
-                                }
-                            }
-                        }
-                        .contentShape(Capsule())
+                        Text(title(item))
+                            .font(.caption.weight(.bold))
+                            .lineLimit(1)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(identifier?(item) ?? "")
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .foregroundStyle(
+                        selected
+                            ? (darkSurface ? BojiStyle.iron : BojiStyle.ink)
+                            : (darkSurface ? BojiStyle.ash : BojiStyle.graphite)
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .background {
+                        if selected {
+                            let highlightPill = Capsule()
+                                .fill(darkSurface ? BojiStyle.signal : BojiStyle.card)
+                                .scaleEffect(
+                                    x: highlightActive ? 1.16 : 1,
+                                    y: highlightActive ? (isDragging ? 1.12 : 0.88) : 1
+                                )
+                                .animation(reduceMotion ? nil : BojiMotion.jellyY, value: highlightActive)
+                            if reduceMotion {
+                                highlightPill
+                            } else {
+                                highlightPill
+                                    .matchedGeometryEffect(id: "bojiKineticSegment", in: highlight)
+                            }
+                        }
+                    }
+                    .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(identifier?(item) ?? "")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            .padding(4)
-            .bojiLiquidGlass(
-                darkSurface
-                    ? .obsidian(tint: BojiStyle.plate.opacity(0.55), interactive: false)
-                    : .frost(tint: BojiStyle.sunk.opacity(0.45), interactive: false),
-                in: Capsule()
-            )
         }
+        .padding(4)
+        .bojiSurface(darkSurface ? .plate : .sunk, in: Capsule())
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
         .simultaneousGesture(
             DragGesture(minimumDistance: 8)
@@ -1003,9 +676,7 @@ struct BojiKineticSegmentControl<Option: Identifiable & Hashable>: View {
     }
 }
 
-/// 120fps 通透液态玻璃滑动确认轨道：
-/// 外槽为黑曜石半透玻璃管（底层内容与状态光晕实时透出），滑块为晶莹荧光绿玻璃珠，
-/// 拖拽时呈现明显速度形变 + 荧光液态充能尾迹 + 甩手确认与预热触感。
+/// 独立实色轨道和滑块，拖动时只改变位置、形变与进度。
 struct BojiSlideToConfirm: View {
     var title: String
     var confirmedTitle: String = "出发！"
@@ -1029,15 +700,9 @@ struct BojiSlideToConfirm: View {
             let maxOffset = max(1, width - thumbSize - inset * 2)
             let progress = confirmed ? 1.0 : min(1, max(0, dragX / maxOffset))
 
-            BojiGlassContainer(spacing: 18) {
-                ZStack(alignment: .leading) {
-                    // 通透深色玻璃轨道（让滚动内容与底光穿透）
+            ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.clear)
-                        .bojiLiquidGlass(
-                            .obsidian(tint: (darkSurface ? BojiStyle.plate : BojiStyle.ink).opacity(confirmed ? 0.25 : 0.72), interactive: false),
-                            in: Capsule()
-                        )
+                        .fill(darkSurface ? BojiStyle.plate : BojiStyle.ink)
                         .overlay {
                             Capsule().strokeBorder(BojiStyle.signal.opacity(confirmed ? 0.9 : 0.28 + 0.35 * progress), lineWidth: 1)
                         }
@@ -1062,6 +727,7 @@ struct BojiSlideToConfirm: View {
                     HStack(spacing: 6) {
                         Text(confirmed ? confirmedTitle : title)
                             .font(.subheadline.bold())
+                            .lineLimit(1).minimumScaleFactor(0.75)
                             .foregroundStyle(confirmed ? BojiStyle.iron : BojiStyle.chalk.opacity(max(0.22, 1 - progress * 1.15)))
                         if !confirmed {
                             Image(systemName: "chevron.right.2")
@@ -1070,23 +736,25 @@ struct BojiSlideToConfirm: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.leading, confirmed ? 0 : thumbSize * 0.6)
+                    .padding(.leading, confirmed ? 0 : thumbSize + inset)
+                    .padding(.trailing, confirmed ? thumbSize + inset : 12)
                     .allowsHitTesting(false)
 
-                    // 晶莹荧光绿液态玻璃滑块珠（纯 GPU scaleEffect 速度拉伸，零 120Hz 布局重排）
+                    // 手势坐标不跟随滑块的缩放和位移。
                     Image(systemName: confirmed ? "checkmark" : icon)
                         .font(.subheadline.bold())
                         .foregroundStyle(BojiStyle.iron)
                         .contentTransition(.symbolEffect(.replace))
                         .frame(width: thumbSize, height: thumbSize)
-                        .bojiLiquidGlass(.signalTint(interactive: true), in: Capsule())
+                        .background(BojiStyle.signal, in: Circle())
+                        .contentShape(Circle())
                         .scaleEffect(
                             x: 1 + velocityStretch * 0.28,
                             y: 1 - velocityStretch * 0.16
                         )
                         .offset(x: inset + (confirmed ? maxOffset : dragX))
                         .gesture(
-                            DragGesture(minimumDistance: 4)
+                            DragGesture(minimumDistance: 4, coordinateSpace: .global)
                                 .onChanged { value in
                                     guard !confirmed else { return }
                                     let raw = value.translation.width
@@ -1127,7 +795,6 @@ struct BojiSlideToConfirm: View {
                                     }
                                 }
                         )
-                }
             }
             .scaleEffect(x: confirmed && !reduceMotion ? 1.03 : 1, y: confirmed && !reduceMotion ? 0.95 : 1)
             .contentShape(Capsule())

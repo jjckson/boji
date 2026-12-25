@@ -3,24 +3,27 @@ import SwiftUI
 /// 个人主页：参考 GitHub 个人主页，用每天完成的组数记录坚持。
 /// 只显示真实记录；累计重量只计填写了重量和次数的组。
 @MainActor
-private enum ProfileActivityCache {
+private final class ProfileActivityCache {
     struct Snapshot {
-        let revision: Int
+        let revision: UUID
         let dayStart: TimeInterval
         let activity: ProfileActivity
         let weeklySets: Int
         let eatenMeals: Int
     }
-    static var cached: Snapshot?
+    private var cached: Snapshot?
 
-    static func resolve(store: AppStore, summaryDay: Date) -> Snapshot {
+    func resolve(store: AppStore, summaryDay: Date, visible: Bool) -> Snapshot {
+        // TabView keeps inactive tabs mounted. Don't subscribe to each workout
+        // write while the profile is off screen. Recheck the revision on return.
+        if !visible, let cached { return cached }
         let rev = store.recordsRevision
         let dayStart = summaryDay.timeIntervalSinceReferenceDate
         if let cached, cached.revision == rev, cached.dayStart == dayStart {
             return cached
         }
-        let workouts = store.visible("workout").compactMap { $0.decoded(Workout.self) }
-        let meals = store.visible("meal").compactMap { $0.decoded(Meal.self) }
+        let workouts = store.recordIndex.workouts.map(\.workout)
+        let meals = store.recordIndex.meals.map(\.meal)
         let activity = ProfileActivity(workouts: workouts, meals: meals)
         let week = activity.calendar.dateInterval(of: .weekOfYear, for: summaryDay)
         let weeklySets = activity.days.reduce(0) { count, entry in
@@ -42,9 +45,10 @@ struct ProfileHome: View {
     @Environment(AppStore.self) private var store
     var presented = true
     @State private var summaryDay = Calendar.current.startOfDay(for: Date())
+    @State private var cache = ProfileActivityCache()
 
     var body: some View {
-        let snapshot = ProfileActivityCache.resolve(store: store, summaryDay: summaryDay)
+        let snapshot = cache.resolve(store: store, summaryDay: summaryDay, visible: presented || store.selectedTab == 4)
         ProfileHomeContent(presented: presented, activity: snapshot.activity, weeklySets: snapshot.weeklySets,
                            eatenMeals: snapshot.eatenMeals)
             .onAppear { refreshDay() }
@@ -66,7 +70,6 @@ private struct ProfileHomeContent: View {
     let activity: ProfileActivity
     let weeklySets: Int
     let eatenMeals: Int
-    @State private var selectedDay = Calendar.current.startOfDay(for: Date())
     @State private var pullProgress: CGFloat = 0
     @State private var summaryAtTop = true
     @State private var showCompactSummary = false
@@ -85,7 +88,7 @@ private struct ProfileHomeContent: View {
         let profile = store.profile
         ScrollViewReader { proxy in
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
+            LazyVStack(alignment: .leading, spacing: 26) {
                 ConnectPromptCard()
                 VStack(alignment: .leading, spacing: 14) {
                     NavigationLink { AccountView() } label: {
@@ -120,6 +123,8 @@ private struct ProfileHomeContent: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("profileHeaderAccount")
+                    row("个人资料与单位", detail: BojiMass.current.rawValue, icon: "ruler") { BasicsFlow(firstRun: false) }
+                        .accessibilityIdentifier("profileBasics")
                     profileGoals(profile)
                     HStack(spacing: 16) {
                         meta(activity.sessions, "次训练"); meta(activity.totalSets, "组"); meta(eatenMeals, "餐")
@@ -127,7 +132,7 @@ private struct ProfileHomeContent: View {
                 }
                 BodyWeightCard()
                 profileResults(activity)
-                ProfileActivityGrid(activity: activity, selectedDay: $selectedDay)
+                ProfileActivityGrid(activity: activity)
                 WeeklyVolumeCard()
                 ProfileRecords().id("records")
                 VStack(spacing: 0) {
@@ -191,7 +196,7 @@ private struct ProfileHomeContent: View {
                 }
             }
             .sensoryFeedback(.impact(weight: .light), trigger: summaryExpanded) { _, _ in !reduceMotion }
-            .pageCanvas(.profile).navigationTitle("我的").navigationBarTitleDisplayMode(.inline)
+            .pageCanvas().navigationTitle("我的").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink { SettingsView() } label: { Image(systemName: "gearshape").frame(width: 44, height: 44) }.accessibilityLabel("设置") } }
             .task { try? await store.loadAccountIdentity() }
             .task { await HealthBridge.shared.refreshBodyMass() }
@@ -238,7 +243,7 @@ private struct ProfileHomeContent: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(BojiStyle.graphite)
             }.padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 46)
-                .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                .bojiSurface(.card, in: Capsule())
                 .contentShape(Capsule())
         }.buttonStyle(BojiPressStyle()).accessibilityIdentifier("profileCompactSummary")
             .accessibilityHint(reduceMotion ? "点按展开个人概览" : "点按或从页面顶部向下拉动以展开个人概览")
@@ -260,6 +265,8 @@ private struct ProfileHomeContent: View {
                 })
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    row("个人资料与单位", detail: BojiMass.current.rawValue, icon: "ruler") { BasicsFlow(firstRun: false) }
+                        .accessibilityIdentifier("profileBasics")
                     profileGoals(profile)
                     profileResults(activity)
                 }.padding(14)
@@ -314,9 +321,9 @@ private struct ProfileHomeContent: View {
                 Label("训练报告", systemImage: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(BojiStyle.signal)
             }
             HStack(alignment: .lastTextBaseline, spacing: 6) {
-                Text(activity.totalVolumeKg.formatted(.number.precision(.fractionLength(0)))).font(.numeral(68))
+                Text(activity.totalVolumeKg.displayMass.formatted(.number.precision(.fractionLength(0)))).font(.numeral(68))
                     .foregroundStyle(BojiStyle.chalk).minimumScaleFactor(0.6).lineLimit(1)
-                Text("kg").font(.system(size: 18, weight: .semibold)).foregroundStyle(BojiStyle.ash)
+                Text(BojiMass.current.rawValue).font(.system(size: 18, weight: .semibold)).foregroundStyle(BojiStyle.ash)
             }.accessibilityIdentifier("profileTotalVolume")
             if let comparison = ProfileActivity.comparison(for: activity.totalVolumeKg) {
                 Text(comparison).font(.headline).foregroundStyle(BojiStyle.signal).accessibilityIdentifier("profileVolumeComparison")
@@ -402,7 +409,7 @@ struct ProfileRecords: View {
             .accessibilityIdentifier("recordFilter")
             if filter == "workout" {
                 DisclosureGroup("本周肌群分布") {
-                    WeeklyMuscleHeatmap(summary: WeeklyTrainingSummary(workouts: store.visible("workout").compactMap { $0.decoded(Workout.self) }))
+                    WeeklyMuscleHeatmap(summary: WeeklyTrainingSummary(workouts: store.recordIndex.workouts.map(\.workout)))
                         .padding(.top, 8)
                 }
                 .font(.subheadline.weight(.semibold))
@@ -432,9 +439,9 @@ struct ProfileRecords: View {
 }
 
 /// 近 20 周每天完成组数的格子，周一在最上面。点一格查看那天的记录。
-struct ProfileActivityGrid: View {
-    var activity: ProfileActivity
-    @Binding var selectedDay: Date
+private struct ProfileActivityGrid: View {
+    let activity: ProfileActivity
+    @State private var selectedDay = Calendar.current.startOfDay(for: Date())
     private let weeks = 20
     private static let fills: [Color] = [BojiStyle.sunk, Color(hex: 0xB9B5A9), Color(hex: 0x8A8D85), Color(hex: 0x3A3D38), BojiStyle.ink]
     private var columns: [[Date]] {
@@ -447,7 +454,7 @@ struct ProfileActivityGrid: View {
     }
     var body: some View {
         let columns = columns, today = activity.calendar.startOfDay(for: Date())
-        let activeDays = columns.joined().filter { activity.day($0) != nil }.count
+        let activeDays = columns.joined().filter { activity.days[$0] != nil }.count
         VStack(alignment: .leading, spacing: 10) {
             Text("近 \(weeks) 周有 \(activeDays) 天在坚持").font(.headline).foregroundStyle(BojiStyle.ink)
             VStack(alignment: .leading, spacing: 8) {
@@ -458,11 +465,7 @@ struct ProfileActivityGrid: View {
                                 .frame(width: 12).frame(maxHeight: .infinity)
                         }
                     }
-                    ForEach(Array(columns.enumerated()), id: \.offset) { _, days in
-                        VStack(spacing: 3) {
-                            ForEach(days, id: \.self) { date in cell(date, today: today) }
-                        }
-                    }
+                    grid(columns, today: today)
                 }.fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Text(detail(for: selectedDay)).font(.caption).foregroundStyle(BojiStyle.graphite)
@@ -480,25 +483,44 @@ struct ProfileActivityGrid: View {
                 .overlay { RoundedRectangle(cornerRadius: 18).stroke(BojiStyle.line, lineWidth: 1) }
         }.accessibilityElement(children: .contain).accessibilityIdentifier("profileActivityGrid")
     }
-    @ViewBuilder private func cell(_ date: Date, today: Date) -> some View {
-        let future = date > today
-        let selected = date == selectedDay
-        RoundedRectangle(cornerRadius: 3)
-            .fill(future ? Color.clear : Self.fills[ProfileActivity.level(for: activity.day(date))])
-            .aspectRatio(1, contentMode: .fit)
+    // One drawing and one hit region for the same 20 x 7 calendar.
+    private func grid(_ columns: [[Date]], today: Date) -> some View {
+        let gap: CGFloat = 3
+        return Color.clear.aspectRatio(CGFloat(weeks) / 7, contentMode: .fit)
             .overlay {
-                if selected { RoundedRectangle(cornerRadius: 3).stroke(BojiStyle.ink, lineWidth: 1.5) }
-                else if date == today { RoundedRectangle(cornerRadius: 3).stroke(BojiStyle.signal, lineWidth: 1.5) }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { if !future { selectedDay = date } }
-            .accessibilityHidden(true)
+                GeometryReader { geometry in
+                    let step = (geometry.size.width + gap) / CGFloat(weeks)
+                    let side = max(0, step - gap)
+                    Canvas { context, _ in
+                        for (x, days) in columns.enumerated() {
+                            for (y, date) in days.enumerated() where date <= today {
+                                let rect = CGRect(x: CGFloat(x) * step, y: CGFloat(y) * step, width: side, height: side)
+                                let level = ProfileActivity.level(for: activity.days[date])
+                                context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(Self.fills[level]))
+                                if date == selectedDay || date == today {
+                                    let edge = Path(roundedRect: rect.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 2.25)
+                                    context.stroke(edge, with: .color(date == selectedDay ? BojiStyle.ink : BojiStyle.signal), lineWidth: 1.5)
+                                }
+                            }
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { point in
+                        let x = Int(point.x / step), y = Int(point.y / step)
+                        guard columns.indices.contains(x), columns[x].indices.contains(y),
+                              point.x.truncatingRemainder(dividingBy: step) < side,
+                              point.y.truncatingRemainder(dividingBy: step) < side,
+                              columns[x][y] <= today else { return }
+                        selectedDay = columns[x][y]
+                    }
+                }
+            }.accessibilityHidden(true)
     }
     private func detail(for date: Date) -> String {
         let label = date.formatted(.dateTime.month().day())
         guard let day = activity.day(date) else { return label + " · 没有训练记录" }
         if day.sets == 0 { return label + " · 完成休息日" }
-        let volume = day.volumeKg > 0 ? " · \(day.volumeKg.formatted(.number.precision(.fractionLength(0)))) kg" : ""
+        let volume = day.volumeKg > 0 ? " · \(day.volumeKg.displayMass.formatted(.number.precision(.fractionLength(0)))) \(BojiMass.current.rawValue)" : ""
         return label + " · \(day.sets) 组" + volume
     }
 }

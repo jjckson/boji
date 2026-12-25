@@ -1,6 +1,43 @@
 import Foundation
 import os
 import SwiftData
+import Observation
+
+/// Only the UI converts mass. Records, HealthKit and Agent payloads always use kg.
+enum BojiMass: String, Codable, CaseIterable, Sendable {
+    case kg, lb
+    var step: Double { self == .kg ? 2.5 : 5 }
+    var spoken: String { self == .kg ? "公斤" : "磅" }
+    func display(_ kg: Double) -> Double { self == .kg ? kg : kg / 0.45359237 }
+    func kilograms(_ amount: Double) -> Double { self == .kg ? amount : amount * 0.45359237 }
+    func number(_ kg: Double) -> String {
+        display(kg).formatted(.number.grouping(.never).precision(.fractionLength(0...2)))
+    }
+    func label(_ kg: Double) -> String { number(kg) + " " + rawValue }
+
+    // Forecast calculations may read preferences from a detached task.
+    private final class Selection: Observable, Sendable {
+        let registrar = ObservationRegistrar()
+        let storage = OSAllocatedUnfairLock(initialState: BojiMass(rawValue: UserDefaults.standard.string(forKey: "bojiMass") ?? "") ?? .kg)
+        var value: BojiMass {
+            registrar.access(self, keyPath: \.value)
+            return storage.withLock { $0 }
+        }
+        func select(_ unit: BojiMass) {
+            UserDefaults.standard.set(unit.rawValue, forKey: "bojiMass")
+            guard value != unit else { return }
+            registrar.withMutation(of: self, keyPath: \.value) { storage.withLock { $0 = unit } }
+        }
+    }
+    private static let selection = Selection()
+    static var current: BojiMass { selection.value }
+    @MainActor static func select(_ unit: BojiMass) { selection.select(unit) }
+}
+extension Double {
+    var massText: String { BojiMass.current.label(self) }
+    var massNumber: String { BojiMass.current.number(self) }
+    var displayMass: Double { BojiMass.current.display(self) }
+}
 
 enum JSONValue: Codable, Equatable {
     case string(String), number(Double), bool(Bool), array([JSONValue]), object([String: JSONValue]), null
@@ -151,6 +188,7 @@ struct TrainingSet: Codable, Identifiable, Equatable {
     var useTargetValues: Bool?
     var skipped: Bool?
     var firstCompletedAt: String?
+    var setStartedAt: String?
 
     init(id: String = newID(), reps: Int? = nil, weightKg: Double? = nil, durationSeconds: Double? = nil,
          distanceKm: Double? = nil, exertion: Double? = nil, completed: Bool = false, notes: String? = nil,
@@ -339,47 +377,6 @@ private enum LocalRecordDecodeCache {
         }
     }
 }
-@MainActor
-enum AppStoreRecordIndex {
-    private struct Entry {
-        var revision: Int
-        var byID: [String: LocalRecord]
-        var visibleByKind: [String: [LocalRecord]]
-    }
-    private static var entries: [ObjectIdentifier: Entry] = [:]
-
-    static func rebuild(owner: AnyObject, records: [LocalRecord]) {
-        let key = ObjectIdentifier(owner)
-        var byID: [String: LocalRecord] = Dictionary(minimumCapacity: records.count)
-        var byKind: [String: [LocalRecord]] = [:]
-        for item in records {
-            byID[item.id] = item
-            if !item.archived {
-                byKind[item.kind, default: []].append(item)
-            }
-        }
-        let nextRev = (entries[key]?.revision ?? 0) &+ 1
-        entries[key] = Entry(revision: nextRev, byID: byID, visibleByKind: byKind)
-    }
-
-    static func revision(owner: AnyObject) -> Int {
-        entries[ObjectIdentifier(owner)]?.revision ?? 0
-    }
-
-    static func visible(_ kind: String, owner: AnyObject, fallback: [LocalRecord]) -> [LocalRecord] {
-        if let entry = entries[ObjectIdentifier(owner)] {
-            return entry.visibleByKind[kind] ?? []
-        }
-        return fallback.filter { !$0.archived && $0.kind == kind }
-    }
-
-    static func record(_ id: String, owner: AnyObject, fallback: [LocalRecord]) -> LocalRecord? {
-        if let entry = entries[ObjectIdentifier(owner)] {
-            return entry.byID[id]
-        }
-        return fallback.first { $0.id == id }
-    }
-}
 /// Local-only incomplete plan. Never enters the sync outbox or appears as a runnable plan.
 @Model final class TrainingProgramDraft {
     @Attribute(.unique) var id: String
@@ -432,63 +429,10 @@ struct AgentTask: Codable, Identifiable, Equatable {
     var intent: String?, modelTier: String?, model: String?, reasoningEffort: String?
     var origin: String?, provider: String?, reportedModel: String?, externalSessionID: String?
     var focus: TrainingSetFocus?, execution: AgentExecution?
-    var modelLabel: String {
-        if origin == "external" {
-            let source = ["codex": "Codex", "chatgpt": "ChatGPT", "claude": "Claude", "other": "外部 Agent"][provider ?? "other"] ?? "外部 Agent"
-            return source + " · 外部任务"
-        }
-        return AgentModelChoice.label(for: modelTier) ?? model ?? "历史任务"
-    }
-    var output: AgentOutput? {
-        guard let result, let data = result.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(AgentOutput.self, from: data)
-    }
     var running: Bool { status == "queued" || status == "running" }
-    var statusName: String {
-        ["queued": "等待 Mac", "running": "正在处理", "succeeded": "已完成", "needs_input": "等待你回答",
-         "failed": "执行失败", "cancelled": "已停止", "interrupted": "连接中断"][status] ?? status
-    }
 }
-struct AgentOutput: Codable {
-    var summary: String, questions: [String], referencedRecordIDs: [String]
-    var equipmentRecognition: EquipmentRecognition?
-    var schemaVersion: String?, evidence: [AgentEvidence]?, setFeedback: TrainingSetFeedback?
-}
-struct AgentEvidence: Codable { var recordID: String, version: Int }
 struct AgentExecution: Codable, Equatable { var durationMs: Int, inputTokens: Int, cachedInputTokens: Int, outputTokens: Int, toolCalls: Int }
 struct TrainingSetFocus: Codable, Equatable { var workoutID: String, exerciseID: String, setID: String }
-struct TrainingSetFeedback: Codable { var workoutID: String, exerciseID: String, setID: String, recordVersion: Int, completed: Bool, summary: String, nextStep: String }
-enum AgentModelChoice: String, CaseIterable, Identifiable {
-    case automatic = "auto", luna, terra, sol
-    var id: String { rawValue }
-    var title: String { Self.label(for: rawValue) ?? "自动选择" }
-    var detail: String {
-        switch self {
-        case .automatic: "按任务选择：日常 Luna，计划 Terra，复盘 Sol"
-        case .luna: "每组反馈、日常记录与食物选择"
-        case .terra: "制定完整训练与饮食计划"
-        case .sol: "综合复盘和复杂分析"
-        }
-    }
-    static func label(for tier: String?) -> String? { ["luna":"5.6 Luna","terra":"5.6 Terra","sol":"6.1 Sol"][tier ?? ""] }
-    static func suggested(prompt: String, intent: String?) -> String {
-        let effective = intent ?? (prompt.range(of: "复盘|综合分析|深入分析|长期趋势|多周对比", options: .regularExpression) != nil ? "analysis" : prompt.range(of: "(制定|设计|生成|安排|调整|完善|重新规划)[\\s\\S]{0,60}(计划|训练|一周|本周|下周)|完整.{0,12}(计划|训练)|训练计划|饮食计划", options: .regularExpression) != nil ? "plan" : "routine")
-        return label(for: ["routine":"luna","plan":"terra","analysis":"sol"][effective]) ?? "5.6 Luna"
-    }
-}
-struct EquipmentRecognition: Codable {
-    struct Match: Codable { var catalogID: String, reason: String }
-    var equipmentName: String, visibleText: String, confidence: String, needsClearerPhoto: Bool
-    var matches: [Match]
-}
-struct TaskEvent: Codable, Identifiable {
-    var sequence: Int
-    var id: Int { sequence }
-    var taskID: String?
-    var type: String
-    var payload: JSONValue
-    var createdAt: String
-}
 struct Change: Codable, Identifiable {
     var id: String, sequence: Int, recordID: String
     var before: RecordEnvelope?, after: RecordEnvelope
@@ -505,7 +449,7 @@ struct WorkerStatus: Codable, Equatable {
 }
 struct ServiceStatus: Codable, Equatable { var agentPaused: Bool, workerOnline: Bool, workers: [WorkerStatus]? }
 /// 已接入资料服务的凭据：手机是 owner，Mac 后台助手是 worker，桌面或公开链接的 Agent 是 agent。
-struct AgentClient: Codable, Identifiable {
+struct AgentClient: Codable, Identifiable, Equatable {
     var id: String, name: String, role: String
     var revoked: Bool
     var createdAt: String?, lastSeenAt: String?
@@ -523,8 +467,8 @@ struct AgentClient: Codable, Identifiable {
     }
 }
 /// Agent 动态里的一组修改：同一任务的修改合为一组，没有任务的修改各自成组。
-struct AgentActivityGroup: Codable, Identifiable {
-    struct Item: Codable, Identifiable {
+struct AgentActivityGroup: Codable, Identifiable, Equatable {
+    struct Item: Codable, Identifiable, Equatable {
         var id: String, sequence: Int, recordID: String
         var recordKind: String?, recordTitle: String?
         var createdAt: String, reason: String, undone: Bool
@@ -549,12 +493,6 @@ func actorLabel(name: String, role: String) -> String {
     default: return name.isEmpty ? "外部 Agent" : name
     }
 }
-struct TaskDraft: Identifiable {
-    var id = newID(), contextIDs: [String] = [], prompt = ""
-    var intent: String?, modelChoice: AgentModelChoice = .automatic, focus: TrainingSetFocus?
-    var conversationID: String?
-}
-
 /// Unknown nutrients stay unknown; partial sums are explicitly labelled by the view.
 struct NutritionTotal {
     var value: Double?

@@ -1,5 +1,6 @@
 """Run manual-plan UI acceptance on a task-owned simulator, then remove only that device."""
 from pathlib import Path
+from ios_queue import acquire, ready, BUILD_FLAGS
 from datetime import datetime, timezone
 import json
 import os
@@ -16,6 +17,7 @@ def capture(args):
     return subprocess.check_output(args, cwd=root, text=True).strip()
 simulator = None
 receipt = {'status':'running', 'syntheticFixtures':True, 'physicalPhoneVerified':False, 'browserInstancesCreated':0}
+ios_lock = acquire()
 try:
     runtimes = [r for r in json.loads(capture(['xcrun','simctl','list','runtimes','--json']))['runtimes'] if r['isAvailable'] and r.get('platform') == 'iOS']
     requested = os.environ.get('BOJI_PROGRAM_SIM_RUNTIME')
@@ -28,12 +30,11 @@ try:
     receipt.update(runtime=runtime['identifier'], deviceType=device_type)
     simulator = capture(['xcrun','simctl','create','Boji Plan UI Validation Draft '+str(uuid.uuid4())[:8], device_type, runtime['identifier']])
     receipt['simulatorID'] = simulator
-    run(['xcrun','simctl','boot',simulator], stdout=subprocess.DEVNULL)
-    run(['xcrun','simctl','bootstatus',simulator,'-b'], stdout=subprocess.DEVNULL)
+    ready(simulator)
     with (output/'uitest.log').open('w') as log:
         run(['xcodebuild','-project','ios/Boji.xcodeproj','-scheme','Boji','-destination','platform=iOS Simulator,id='+simulator,
              '-derivedDataPath','/private/tmp/boji-plan-batch1-build','-resultBundlePath',str(output/'ProgramReview.xcresult'),
-             '-parallel-testing-enabled','NO','-collect-test-diagnostics','never','-only-testing:BojiUITests/BojiUITests/testPlanDraftRecoveryAndTargets','CODE_SIGN_IDENTITY=-','test'], stdout=log, stderr=subprocess.STDOUT, timeout=900)
+             *BUILD_FLAGS,'-collect-test-diagnostics','never','-only-testing:BojiUITests/BojiUITests/testPlanDraftRecoveryAndTargets','CODE_SIGN_IDENTITY=-','test'], stdout=log, stderr=subprocess.STDOUT, timeout=900)
     container = Path(capture(['xcrun','simctl','get_app_container',simulator,'com.jakksey.boji.fitness','data']))
     database = sqlite3.connect('file:'+str(container/'Library/Application Support/default.store')+'?mode=ro', uri=True)
     plans = [json.loads(row[0]) for row in database.execute("SELECT ZPAYLOAD FROM ZLOCALRECORD WHERE ZKIND='page'")]

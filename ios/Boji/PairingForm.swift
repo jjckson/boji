@@ -43,20 +43,3 @@ struct PairingForm: View {
             }
     }
 }
-
-/// 引导页「手动输入地址与配对码」。
-struct ManualPairingView: View {
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                BojiSectionCard(title: "服务地址与配对码", footer: "在 Mac 的波吉目录运行 pnpm pair owner 得到十分钟有效的配对码。地址填手机能访问的地址，例如 http://你的Mac名称.local:8787，不能填 localhost。") {
-                    PairingForm(onPaired: { dismiss() })
-                }
-            }
-            .padding(18)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .pageCanvas().navigationTitle("手动配对").navigationBarTitleDisplayMode(.inline)
-    }
-}

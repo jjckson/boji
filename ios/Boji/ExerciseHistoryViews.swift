@@ -44,14 +44,14 @@ struct PersonalRecordsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(record.name).font(.headline).foregroundStyle(BojiStyle.ink)
                 Text("最近 " + last.formatted(.dateTime.month().day())
-                     + (record.heaviest.map { " · 最大 \($0.weightKg.short) kg" + ($0.reps.map { " × \($0)" } ?? "") } ?? ""))
+                     + (record.heaviest.map { " · 最大 \($0.weightKg.massText)" + ($0.reps.map { " × \($0)" } ?? "") } ?? ""))
                     .font(.caption).foregroundStyle(BojiStyle.graphite)
             }
             Spacer(minLength: 8)
             if let best = record.bestEstimated1RM {
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text(best.valueKg.short).font(.numeral(26)).foregroundStyle(BojiStyle.ink)
-                    Text("估算 1RM · KG").font(.caption2).foregroundStyle(BojiStyle.graphite)
+                    Text(best.valueKg.massNumber).font(.numeral(26)).foregroundStyle(BojiStyle.ink)
+                    Text("估算 1RM · " + BojiMass.current.rawValue.uppercased()).font(.caption2).foregroundStyle(BojiStyle.graphite)
                 }
             }
             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(BojiStyle.graphite)
@@ -95,12 +95,12 @@ struct ExerciseHistoryView: View {
     }
     private func recordCards(_ record: TrainingAnalytics.PersonalRecord) -> some View {
         HStack(spacing: 10) {
-            card("估算 1RM", value: record.bestEstimated1RM.map { $0.valueKg.short }, unit: "kg",
-                 detail: record.bestEstimated1RM.map { "\($0.weightKg.short) × \($0.reps)" })
-            card("最大重量", value: record.heaviest.map { $0.weightKg.short }, unit: "kg",
+            card("估算 1RM", value: record.bestEstimated1RM.map { $0.valueKg.massNumber }, unit: BojiMass.current.rawValue,
+                 detail: record.bestEstimated1RM.map { "\($0.weightKg.massNumber) × \($0.reps)" })
+            card("最大重量", value: record.heaviest.map { $0.weightKg.massNumber }, unit: BojiMass.current.rawValue,
                  detail: record.heaviest.map { h in h.reps.map { "× \($0) 次" } ?? "" })
-            card("单组容量", value: record.bestSetVolume.map { $0.volumeKg.short }, unit: "kg",
-                 detail: record.bestSetVolume.map { "\($0.weightKg.short) × \($0.reps)" })
+            card("单组容量", value: record.bestSetVolume.map { $0.volumeKg.massNumber }, unit: BojiMass.current.rawValue,
+                 detail: record.bestSetVolume.map { "\($0.weightKg.massNumber) × \($0.reps)" })
         }.accessibilityElement(children: .contain).accessibilityIdentifier("exerciseRecordCards")
     }
     private func card(_ title: String, value: String?, unit: String, detail: String?) -> some View {
@@ -116,7 +116,7 @@ struct ExerciseHistoryView: View {
             .accessibilityElement(children: .combine)
     }
     @ViewBuilder private func chart(_ sessions: [TrainingAnalytics.Session]) -> some View {
-        let ordered = sessions.reversed().map { (date: dateFromISO($0.occurredAt), estimate: $0.estimated1RMKg, volume: $0.volumeKg) }
+        let ordered = sessions.reversed().map { (date: dateFromISO($0.occurredAt), estimate: $0.estimated1RMKg?.displayMass, volume: $0.volumeKg.displayMass) }
         let useEstimate = ordered.filter { $0.estimate != nil }.count >= 2
         VStack(alignment: .leading, spacing: 8) {
             Text(useEstimate ? "估算 1RM 变化" : "每次训练容量").font(.title3.bold()).foregroundStyle(BojiStyle.ink)
@@ -145,11 +145,11 @@ struct ExerciseHistoryView: View {
             }.frame(width: 64, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(session.bestSet.map { "\($0.weightKg.short) kg" + ($0.reps.map { " × \($0)" } ?? "") } ?? "无重量记录")
+                    Text(session.bestSet.map { "\($0.weightKg.massText)" + ($0.reps.map { " × \($0)" } ?? "") } ?? "无重量记录")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(BojiStyle.ink)
                     if isRecord { LabelPill(text: "纪录", color: BojiStyle.ink) }
                 }
-                Text("\(session.completedSets) 组" + (session.volumeKg > 0 ? " · 容量 \(session.volumeKg.short) kg" : ""))
+                Text("\(session.completedSets) 组" + (session.volumeKg > 0 ? " · 容量 \(session.volumeKg.massText)" : ""))
                     .font(.caption).foregroundStyle(BojiStyle.graphite)
             }
             Spacer(minLength: 8)

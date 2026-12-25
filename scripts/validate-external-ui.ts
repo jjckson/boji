@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, legacyDestination } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -7,6 +8,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { Store } from '../service/store.js';
 import { createApp } from '../service/app.js';
+
+await acquireIOS();
+const destination = legacyDestination();
 
 const root = resolve('validation/external-ui-' + Date.now());
 mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -46,7 +50,7 @@ try {
   await app.listen({ port: 8789, host: '127.0.0.1' });
   writeFileSync('ios/BojiUITests/ValidationConnection.json', JSON.stringify({ baseURL, code: pair.code, triggerToken: fixtureToken }), { mode: 0o600 });
   console.log('验证原生 App 在关闭轮询时接收外部修改和结果；测试资料库与真实资料隔离。');
-  test = spawn('/usr/bin/xcodebuild', ['-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=E44A95E8-E874-496A-A2EE-A624DC240C42', '-derivedDataPath', 'ios/build', '-resultBundlePath', resolve(root, 'ExternalUITests.xcresult'), '-only-testing:BojiUITests/BojiUITests/testExternalAgentPush', 'CODE_SIGN_IDENTITY=-', 'test'], { cwd: resolve('.'), stdio: ['ignore', 'pipe', 'pipe'] });
+  test = spawn('/usr/bin/xcodebuild', [...simulatorFlags, '-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', destination, '-derivedDataPath', 'ios/build', '-resultBundlePath', resolve(root, 'ExternalUITests.xcresult'), '-only-testing:BojiUITests/BojiUITests/testExternalAgentPush', 'CODE_SIGN_IDENTITY=-', 'test'], { cwd: resolve('.'), stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   for (const stream of [test.stdout, test.stderr]) stream?.on('data', chunk => { log += chunk.toString(); writeFileSync(resolve(root, 'uitest.log'), log, { mode: 0o600 }); });
   const exit = await new Promise<number | null>((done, reject) => { test!.once('exit', done); test!.once('error', reject); });

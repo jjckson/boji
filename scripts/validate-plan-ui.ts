@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, readySimulator } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -10,17 +11,20 @@ import { createApp } from '../service/app.js';
 import { pageSchema } from '../service/schema.js';
 import { dataRoot } from '../service/paths.js';
 
+await acquireIOS();
+
 const root = resolve('validation/plan-ui-' + Date.now());
 mkdirSync(root, { recursive: true, mode: 0o700 });
 const inventory = JSON.parse(execFileSync('/usr/bin/xcrun', ['simctl', 'list', 'devices', '--json'], { encoding: 'utf8' }));
 const devices = Object.values(inventory.devices).flat() as Array<{ udid: string; name: string; state: string; isAvailable: boolean }>;
 const simulatorID = process.env.BOJI_PLAN_SIMULATOR_ID ?? devices.find(device => device.isAvailable && device.name === 'Boji Plan UI Validation')?.udid;
 assert.ok(simulatorID, '请创建名为 Boji Plan UI Validation 的专用 iPhone 模拟器，或通过 BOJI_PLAN_SIMULATOR_ID 指定测试模拟器。');
-if (process.argv.includes('--fresh-simulator')) {
-  const device = devices.find(device => device.udid === simulatorID);
-  assert.ok(device, '找不到指定的测试模拟器。');
-  assert.ok(device.name.startsWith('Boji Plan UI Validation'), '只允许重置专门创建的计划测试模拟器。');
-  if (device.state !== 'Booted') execFileSync('/usr/bin/xcrun', ['simctl', 'boot', simulatorID], { stdio: 'pipe' });
+const device = devices.find(device => device.udid === simulatorID);
+assert.ok(device, '找不到指定的测试模拟器。');
+const fresh = process.argv.includes('--fresh-simulator');
+if (fresh) assert.ok(device.name.startsWith('Boji Plan UI Validation'), '只允许重置专门创建的计划测试模拟器。');
+readySimulator(simulatorID, device.state === 'Shutdown');
+if (fresh) {
   try { execFileSync('/usr/bin/xcrun', ['simctl', 'uninstall', simulatorID, 'com.jakksey.boji.fitness'], { stdio: 'pipe' }); }
   catch (error: any) { if (!String(error.stderr).includes('not installed')) throw error; }
 }
@@ -87,7 +91,7 @@ try {
   writeFileSync(connectionFile, JSON.stringify({ baseURL, code: pair.code, triggerToken, planUITitle: plans[0].data.title, firstExercise: plans[0].data.trainingTemplate!.exercises[0].name }), { mode: 0o600 });
   console.log('验证独立计划界面、循环与星期安排、次数范围、按秒目标、开始与继续训练；全部写入隔离测试资料。');
   const buildDir = process.env.BOJI_PLAN_BUILD_DIR ?? resolve('ios/plan-ui-build');
-  child = spawn('/usr/bin/xcodebuild', ['-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID, '-derivedDataPath', buildDir, '-resultBundlePath', resolve(root, 'PlanUITests.xcresult'), '-only-testing:BojiUITests/BojiUITests/testTrainingPlanPresentation', 'CODE_SIGN_IDENTITY=-', 'test'], { cwd: resolve('.'), stdio: ['ignore', 'pipe', 'pipe'] });
+  child = spawn('/usr/bin/xcodebuild', [...simulatorFlags, '-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID, '-derivedDataPath', buildDir, '-resultBundlePath', resolve(root, 'PlanUITests.xcresult'), '-only-testing:BojiUITests/BojiUITests/testTrainingPlanPresentation', 'CODE_SIGN_IDENTITY=-', 'test'], { cwd: resolve('.'), stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   for (const stream of [child.stdout, child.stderr]) stream?.on('data', chunk => { log += chunk.toString(); writeFileSync(resolve(root, 'uitest.log'), log, { mode: 0o600 }); });
   const exit = await new Promise<number | null>((done, reject) => { child!.once('exit', done); child!.once('error', reject); });

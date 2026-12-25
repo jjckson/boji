@@ -388,12 +388,14 @@ final class BojiUITests: XCTestCase {
         app.tabBars.buttons["我的"].tap()
         XCTAssertTrue(app.buttons["editProfile"].waitForExistence(timeout: 5))
         let compact = app.buttons["profileCompactSummary"]
+        // The header shows the full profile until the user scrolls past it.
+        app.swipeUp()
         XCTAssertTrue(compact.waitForExistence(timeout: 5))
         XCTAssertTrue(compact.isHittable)
         XCTAssertGreaterThanOrEqual(compact.frame.height, 44)
         app.swipeUp()
         XCTAssertTrue(compact.isHittable, "浏览下方内容时概览入口应保持吸顶。")
-        compact.tap()
+        compact.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let close = app.buttons["profileSummaryClose"]
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["editProfile"].isHittable)
@@ -417,28 +419,171 @@ final class BojiUITests: XCTestCase {
         }
     }
 
+    @MainActor func testProfileActivityGridSelection() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-bojiShowProfile", "-bojiDisableSyncPolling", "-bojiHealthKitEnabled", "NO"]
+        app.launch(); defer { app.terminate() }
+        let grid = app.descendants(matching: .any)["profileActivityGrid"].firstMatch
+        let detail = app.staticTexts["profileSelectedDay"]
+        reveal(grid, in: app)
+        XCTAssertTrue(detail.waitForExistence(timeout: 4))
+        // Middle of the Thursday cell ten weeks ago, away from the gaps and future dates.
+        let step = (grid.frame.width - 28 - 15 + 3) / 20
+        let offset = CGVector(dx: 14 + 15 + 9.5 * step - 1.5,
+                              dy: detail.frame.minY - grid.frame.minY - 8 - 3.5 * step)
+        grid.coordinate(withNormalizedOffset: .zero).withOffset(offset).tap()
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        calendar.minimumDaysInFirstWeek = 4
+        let monday = try XCTUnwrap(calendar.dateInterval(of: .weekOfYear, for: Date())?.start)
+        let thursday = try XCTUnwrap(calendar.date(byAdding: .day, value: -67, to: monday))
+        XCTAssertTrue(detail.label.hasPrefix(thursday.formatted(.dateTime.month().day())), detail.label)
+        captureEditorial("个人活动日历日期选择", in: app)
+        reveal(app.buttons["openPersonalRecords"], in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["weeklyVolumeCard"].firstMatch.exists)
+    }
+
     @MainActor func testProfilePullDownSummary() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-bojiDisableCloudMigration", "-bojiDisableSyncPolling", "-bojiHealthKitEnabled", "NO"]
         app.launch(); defer { app.terminate() }
         app.tabBars.buttons["我的"].tap()
         XCTAssertTrue(app.buttons["editProfile"].waitForExistence(timeout: 5))
-        let compact = app.buttons["profileCompactSummary"]
-        XCTAssertTrue(compact.isHittable)
         let content = app.scrollViews.firstMatch
-        let top = content.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: compact.frame.midX - content.frame.minX, dy: compact.frame.maxY - content.frame.minY + 20))
+        let top = content.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.26))
         let bottom = content.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.7))
         top.press(forDuration: 0.05, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.1)
         let close = app.buttons["profileSummaryClose"]
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        app.swipeUp()
+        let compact = app.buttons["profileCompactSummary"]
+        XCTAssertTrue(compact.waitForExistence(timeout: 5))
+        XCTAssertTrue(compact.isHittable)
         compact.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.1)
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+    }
+
+    #if targetEnvironment(simulator)
+    // Run on a fresh simulator. Each flow also verifies persistence across a real process restart.
+    @MainActor func testWelcomeOfflineBasics() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-bojiWelcomeTest"]
+        app.launch(); defer { app.terminate() }
+        func tap(_ key: String) {
+            let b = app.buttons[key].firstMatch
+            XCTAssertTrue(b.waitForExistence(timeout: 5), key)
+            if !b.isHittable { reveal(b, in: app) }
+            b.tap()
+        }
+        tap("basicGoal_增肌"); tap("basicGoal_提高力量")
+        captureEditorial("引导1目标", in: app)
+        tap("basicContinue")
+        tap("公斤 kg"); tap("厘米 cm")
+        replace(app.textFields["basicHeight"], with: "180"); tap("完成输入")
+        replace(app.textFields["basicWeight"], with: "80"); tap("完成输入")
+        tap("磅 lb")
+        XCTAssertEqual(app.textFields["basicWeight"].value as? String, "176.37")
+        tap("英尺 ft / in")
+        XCTAssertEqual(app.textFields["basicFeet"].value as? String, "5")
+        tap("厘米 cm")
+        XCTAssertEqual(app.textFields["basicHeight"].value as? String, "180")
+        captureEditorial("引导2单位", in: app)
+        tap("basicContinue"); tap("女")
+        captureEditorial("引导3关于你", in: app)
+        tap("welcomeBack"); tap("basicContinue"); tap("basicContinue")
+        XCTAssertTrue(app.tabBars.buttons["训练"].waitForExistence(timeout: 6))
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.tabBars.buttons["我的"].waitForExistence(timeout: 6))
+        app.tabBars.buttons["我的"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["bodyLatest"].firstMatch.waitForExistence(timeout: 6))
+        tap("profileBasics")
+        XCTAssertTrue(app.buttons["basicGoal_增肌"].isSelected)
+        XCTAssertTrue(app.buttons["basicGoal_提高力量"].isSelected)
+        XCTAssertTrue(app.buttons["磅 lb"].isSelected)
+        tap("basicContinue")
+    }
+
+    @MainActor func testWelcomeSkip() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-bojiWelcomeTest"]
+        app.launch(); defer { app.terminate() }
+        let skip = app.buttons["welcomeSkip"]
+        XCTAssertEqual(skip.label, "跳过当前步骤")
+        app.buttons["basicGoal_增肌"].tap()
+        skip.tap()
+        XCTAssertTrue(app.textFields["basicHeight"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["welcomeTitle"].label, "关于你")
+        app.buttons["welcomeBack"].tap()
+        XCTAssertFalse(app.buttons["basicGoal_增肌"].isSelected)
+        app.buttons["basicGoal_减脂"].tap()
+        app.buttons["basicContinue"].tap()
+        replace(app.textFields["basicWeight"], with: "80")
+        app.buttons["完成输入"].tap()
+        skip.tap()
+        XCTAssertTrue(app.buttons["basicBirthday"].waitForExistence(timeout: 5))
+        app.buttons["女"].tap()
+        skip.tap()
+        XCTAssertTrue(app.tabBars.buttons["训练"].waitForExistence(timeout: 6))
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.tabBars.buttons["我的"].waitForExistence(timeout: 6))
+        app.tabBars.buttons["我的"].tap()
+        XCTAssertFalse(app.descendants(matching: .any)["bodyLatest"].firstMatch.exists)
+        app.buttons["profileBasics"].tap()
+        XCTAssertTrue(app.buttons["basicGoal_减脂"].isSelected)
+        app.swipeUp()
+        XCTAssertFalse(app.buttons["女"].isSelected)
+    }
+    #endif
+
+    @MainActor func testWorkoutNumberScrub() throws {
+        let app = XCUIApplication()
+        openFreeWorkoutFixture(app)
+        defer { app.terminate() }
+        app.buttons["quickEditSet1"].tap()
+        let hint = app.staticTexts["setNumberHint1"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 5))
+        reveal(hint, in: app)
+        XCTAssertTrue(hint.isHittable)
+        let weight = app.textFields["重量"], reps = app.textFields["次数"]
+        func drag(_ field: XCUIElement, by dy: CGFloat) {
+            let origin = field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            origin.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: 0, dy: dy)),
+                         withVelocity: .slow, thenHoldForDuration: 0.05)
+        }
+        // Accessibility derives dimensions by subtracting fractional screen coordinates.
+        // Allow only floating point error (e.g. 43.99999999999994), well below one pixel.
+        for id in ["重量Plus", "重量Minus", "次数Plus", "次数Minus"] {
+            let rect = app.buttons[id].frame
+            XCTAssertGreaterThanOrEqual(min(rect.width, rect.height), 44 - 0.000001, id)
+        }
+        if app.frame.width < 382 {
+            XCTAssertLessThan(weight.frame.maxY, reps.frame.minY)
+        } else {
+            XCTAssertLessThan(weight.frame.maxX, reps.frame.minX)
+        }
+        let originalReps = reps.value as? String
+        let y = weight.frame.midY
+        drag(weight, by: -86)
+        let adjusted = try XCTUnwrap(Double(weight.value as? String ?? ""))
+        XCTAssertGreaterThan(adjusted, 0)
+        XCTAssertEqual(weight.frame.midY, y, accuracy: 3)
+        XCTAssertEqual(reps.value as? String, originalReps)
+        captureEditorial("数字滑动提示", in: app)
+        drag(weight, by: 48)
+        XCTAssertLessThan(try XCTUnwrap(Double(weight.value as? String ?? "")), adjusted)
+        let before = try XCTUnwrap(Int(reps.value as? String ?? ""))
+        drag(reps, by: -60)
+        XCTAssertGreaterThan(try XCTUnwrap(Int(reps.value as? String ?? "")), before)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        reps.tap()
+        XCTAssertTrue(app.buttons["完成输入"].waitForExistence(timeout: 4))
+        app.buttons["完成输入"].tap()
     }
 
     @MainActor func testWorkoutSetStandbyStartAndRest() throws {
@@ -469,11 +614,17 @@ final class BojiUITests: XCTestCase {
         let tray = app.descendants(matching: .any)["restTray"].firstMatch
         XCTAssertTrue(tray.waitForExistence(timeout: 5))
         let next = app.buttons["startSet2"]
-        XCTAssertTrue(next.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["待开始"].exists)
+        XCTAssertTrue(app.buttons["quickEditSet2"].waitForExistence(timeout: 5))
+        XCTAssertFalse(next.exists)
         XCTAssertFalse(app.buttons["completeSet2"].exists)
         XCTAssertTrue(app.staticTexts["沿用上一组"].exists)
-        captureEditorial("U2 休息托盘与下一组待命", in: app)
+        let skip = app.buttons["restSkip"]
+        XCTAssertTrue(skip.isHittable)
+        XCTAssertLessThan(skip.frame.maxY, app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'addTrainingSet_'")).firstMatch.frame.minY)
+        captureEditorial("休息与下一组合并", in: app)
+        skip.tap()
+        XCTAssertTrue(next.waitForExistence(timeout: 4))
+        captureEditorial("跳过后开始下一组", in: app)
         reveal(next, in: app); next.tap()
         XCTAssertTrue(tray.waitForNonExistence(timeout: 5))
         XCTAssertTrue(weight.waitForExistence(timeout: 5))
@@ -488,7 +639,8 @@ final class BojiUITests: XCTestCase {
         let first = app.buttons["startSet1"]
         reveal(first, in: app); first.tap()
         let done = app.buttons["completeSet1"]; reveal(done, in: app); done.tap()
-        XCTAssertTrue(app.buttons["startSet2"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["restSkip"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["startSet2"].exists)
         let pause = app.buttons["toggleWorkoutPause"], elapsed = app.staticTexts["workoutElapsed"]
         reveal(pause, in: app); pause.tap()
         XCTAssertTrue(app.staticTexts["workoutSessionState"].label.contains("已暂停"))
@@ -532,9 +684,10 @@ final class BojiUITests: XCTestCase {
         XCTAssertFalse(resume.exists)
     }
 
-    @MainActor private func openFreeWorkoutFixture(_ app: XCUIApplication) {
+    @MainActor private func openFreeWorkoutFixture(_ app: XCUIApplication, guide: Bool = false) {
         app.launchArguments = ["-bojiDisableCloudMigration", "-bojiDisableSyncPolling", "-bojiDisableWorkoutActivity",
                                "-bojiHealthKitEnabled", "NO", "-bojiRestAlerts", "NO"]
+        app.launchArguments += guide ? ["-bojiResetSetReplyGuide"] : ["-bojiSetReplyGuideSeen", "YES"]
         app.launch()
         app.tabBars.buttons["训练"].tap()
         let menu = app.buttons["trainingOptions"]
@@ -553,6 +706,415 @@ final class BojiUITests: XCTestCase {
         app.buttons["bodyPart_legs"].tap()
         let exercise = app.buttons["exercise_leg-press"]; reveal(exercise, in: app); exercise.tap()
     }
+
+    #if targetEnvironment(simulator)
+    @MainActor func testGrokInvitation() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let url = env["BOJI_GROK_TEST_URL"], url.hasPrefix("http://127.0.0.1:"),
+              let session = env["BOJI_GROK_TEST_SESSION"] else { throw XCTSkip("Requires isolated review fixture") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-bojiServiceURL", url,
+            "-bojiShowAgent", "-bojiDisableCloudMigration", "-bojiDisableWorkoutActivity", "-bojiHealthKitEnabled", "NO"]
+        app.launchEnvironment["BOJI_TEST_SESSION"] = session
+        app.launch()
+        defer { app.terminate() }
+        func tap(_ id: String) {
+            let e = app.buttons[id].firstMatch
+            XCTAssertTrue(e.waitForExistence(timeout: 12), id)
+            if !e.isHittable { reveal(e, in: app) }
+            e.tap()
+        }
+        tap("agentHomeAdd")
+        tap("Grok Bot")
+        tap("agentInviteNext")
+        tap("grokInviteCreate")
+        XCTAssertTrue(app.buttons["grokOpenInvite"].waitForExistence(timeout: 10))
+        let matching = app.staticTexts["grokApprovalCode"].firstMatch
+        XCTAssertTrue(matching.waitForExistence(timeout: 90))
+        XCTAssertTrue(matching.label.range(of: #"^\d{2}$"#, options: .regularExpression) != nil)
+        captureEditorial("Grok 01 核对数字", in: app)
+        tap("agentApprovalAllow")
+        XCTAssertTrue(matching.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["agentInviteCopy"].exists)
+    }
+
+    @MainActor func testWorkoutHelpWithoutAgent() {
+        let app = XCUIApplication()
+        openFreeWorkoutFixture(app)
+        defer { app.terminate() }
+        let start = app.buttons["startSet1"]
+        reveal(start, in: app)
+        start.tap()
+        XCTAssertTrue(app.buttons["completeSet1"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["workoutHelp_equipment"].exists)
+        app.buttons["askDuringWorkout"].tap()
+        let muse = app.buttons["agentOpen_muse"]
+        XCTAssertTrue(muse.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["agentOpen_grok"].exists)
+        XCTAssertTrue(app.buttons["agentOpen_chatgpt"].exists)
+        XCTAssertFalse(app.buttons["copyWorkoutHelp"].exists)
+        XCTAssertFalse(app.buttons["sendWorkoutHelp"].exists)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        captureEditorial("11 直接打开外部 Agent", in: app)
+        if ProcessInfo.processInfo.environment["BOJI_TEST_OPEN_MUSE"] == "1" {
+            muse.tap()
+            let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+            XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 15))
+            app.activate()
+            XCTAssertTrue(muse.waitForExistence(timeout: 6))
+        }
+        app.buttons["cancelWorkoutHelp"].tap()
+        XCTAssertTrue(muse.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["completeSet1"].exists)
+        XCTAssertFalse(app.buttons["workoutHelpStatus_queued"].exists)
+    }
+
+    // Opt-in. Only the isolated loopback harness starts an actual worker.
+    @MainActor func testWorkoutReplyDelivery() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let url = env["BOJI_DELIVERY_URL"], url.hasPrefix("http://127.0.0.1:"),
+              let session = env["BOJI_DELIVERY_SESSION"] else { throw XCTSkip("Requires local delivery fixture") }
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-bojiServiceURL", url,
+                               "-bojiDisableCloudMigration", "-bojiDisableWorkoutActivity", "-bojiHealthKitEnabled", "NO",
+                               "-bojiRestAlerts", "NO", "-bojiSetReplyGuideSeen", "YES"]
+        app.launchEnvironment["BOJI_TEST_SESSION"] = session
+        continueAfterFailure = false
+        app.launch()
+        defer { app.terminate() }
+        func element(_ id: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: id).firstMatch
+        }
+        func tap(_ id: String) throws {
+            let control = element(id)
+            guard control.waitForExistence(timeout: 12), control.isEnabled else {
+                captureEditorial("Missing " + id, in: app)
+                throw NSError(domain: "DeliveryMissingControl_" + id, code: 1)
+            }
+            if !control.isHittable { reveal(control, in: app) }
+            control.tap()
+        }
+        let workoutID = env["BOJI_DELIVERY_WORKOUT_ID"] ?? "once"
+        try tap("startScheduledWorkout_" + workoutID)
+        confirmPlannedStart(in: app)
+        XCTAssertTrue(element("workoutElapsed").waitForExistence(timeout: 8))
+        openSetForEntry(1, in: app)
+        try tap("completeSet1")
+        XCTAssertTrue(element("restSkip").waitForExistence(timeout: 6))
+        try tap("askDuringWorkout")
+        try tap("workoutHelp_weight")
+        try tap("workoutHelpOption0")
+        captureEditorial("01 Request", in: app)
+        print("DELIVERY send", Date().timeIntervalSince1970)
+        try tap("sendWorkoutHelp")
+        XCTAssertTrue(element("sendWorkoutHelp").waitForNonExistence(timeout: 6))
+        let statuses = ["awaiting_approval", "failed", "needs_input", "completed", "expired"]
+        let predicate = NSPredicate(format: "identifier IN %@", statuses.map { "workoutHelpStatus_" + $0 })
+        let answer = app.descendants(matching: .any).matching(predicate).firstMatch
+        let arrived = answer.waitForExistence(timeout: 110)
+        print("DELIVERY observed", Date().timeIntervalSince1970, arrived ? answer.identifier : "timeout")
+        captureEditorial("02 Training", in: app)
+        XCTAssertTrue(arrived)
+        XCTAssertEqual(answer.identifier, "workoutHelpStatus_awaiting_approval")
+        try tap("workoutHelpStatus_awaiting_approval")
+        XCTAssertTrue(element("agentAdjustmentReason").waitForExistence(timeout: 8))
+        captureEditorial("03 Proposal", in: app)
+        try tap("collaborationAccept")
+        XCTAssertTrue(element("undoAgentReply").waitForExistence(timeout: 12))
+        print("DELIVERY accepted", Date().timeIntervalSince1970)
+        captureEditorial("04 Accepted", in: app)
+    }
+
+    @MainActor func testWorkoutHelp() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let url = env["BOJI_TEST_URL"], url.hasPrefix("http://127.0.0.1:"),
+              let session = env["BOJI_TEST_SESSION"] else { throw XCTSkip("Run validate-agent-handoff.ts --workout-help") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-bojiServiceURL", url,
+            "-bojiDisableCloudMigration", "-bojiDisableWorkoutActivity",
+            "-bojiHealthKitEnabled", "NO", "-bojiRestAlerts", "NO"]
+        app.launchEnvironment["BOJI_TEST_SESSION"] = session
+        app.launch()
+        defer { app.terminate() }
+        func element(_ id: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: id).firstMatch
+        }
+        func tap(_ id: String) {
+            let control = element(id)
+            XCTAssertTrue(control.waitForExistence(timeout: 15), id)
+            if !control.isHittable { reveal(control, in: app) }
+            control.tap()
+        }
+        func complete(_ number: Int) {
+            openSetForEntry(number, in: app)
+            tap("completeSet\(number)")
+        }
+        tap("startScheduledWorkout_once")
+        confirmPlannedStart(in: app)
+        XCTAssertTrue(element("workoutElapsed").waitForExistence(timeout: 8))
+        complete(1)
+        XCTAssertTrue(element("restSkip").waitForExistence(timeout: 6))
+        XCTAssertFalse(element("workoutHelp_equipment").exists)
+        tap("toggleWorkoutPause")
+        let frozen = element("workoutElapsed").label
+        XCTAssertFalse(element("workoutHelp_equipment").exists)
+        captureEditorial("00 暂停不弹出求助", in: app)
+        tap("askDuringWorkout")
+        for key in ["equipment","technique","weight","custom"] {
+            XCTAssertTrue(element("workoutHelp_" + key).waitForExistence(timeout: 5), key)
+        }
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        captureEditorial("01 主动求助", in: app)
+        for (key, expected) in [("equipment", "替代动作"), ("technique", "准备姿势")] {
+            tap("workoutHelp_" + key)
+            let field = element("workoutHelpPrompt")
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            XCTAssertTrue((field.value as? String)?.contains(expected) == true)
+            tap("workoutHelpOption1")
+            XCTAssertTrue((field.value as? String)?.contains(key == "equipment" ? "哑铃" : "发力") == true)
+            XCTAssertFalse(app.keyboards.firstMatch.exists)
+            if key == "equipment" {
+                captureEditorial("07 器械被占时选择哑铃", in: app)
+                tap("changeWorkoutHelp")
+                tap("workoutHelp_equipment")
+                XCTAssertTrue((field.value as? String)?.contains("哑铃") == true)
+            } else {
+                XCTAssertTrue(element("collaborationMode").label.contains("只给建议"))
+                captureEditorial("09 动作怎么做", in: app)
+                for (name, status) in [("Mac A", "Mac 在线 · 自动接手"), ("Mac B", "Mac 在线 · Codex 未登录"), ("Mac C", "Mac 尚未上线")] {
+                    tap("collaborationRecipient")
+                    app.buttons[name].firstMatch.tap()
+                    let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", status),
+                                                             object: element("collaborationRecipient"))
+                    await fulfillment(of: [matches], timeout: 8)
+                }
+            }
+            tap("cancelWorkoutHelp")
+            XCTAssertTrue(field.waitForNonExistence(timeout: 4))
+            XCTAssertFalse(element("workoutHelp_equipment").exists)
+            if key == "equipment" {
+                tap("askDuringWorkout")
+            } else {
+                // Current focus is s1. Ask about the already completed s0 instead.
+                let logged = element("setHeader_s0")
+                reveal(logged, in: app)
+                logged.swipeRight()
+                let reference = element("quotedTrainingSet")
+                XCTAssertTrue(reference.waitForExistence(timeout: 5))
+                XCTAssertTrue(reference.label.contains("第 1 组") && reference.label.contains("60 kg"), reference.label)
+                captureEditorial("12 右滑第 1 组求助", in: app)
+            }
+        }
+        tap("workoutHelp_weight")
+        XCTAssertTrue(element("sendWorkoutHelp").waitForExistence(timeout: 6))
+        XCTAssertFalse(element("sendWorkoutHelp").isEnabled)
+        tap("workoutHelpOption0")
+        XCTAssertTrue(element("sendWorkoutHelp").isEnabled)
+        captureEditorial("02 只调整本次训练", in: app)
+        tap("sendWorkoutHelp")
+        XCTAssertTrue(element("workoutHelpStatus_queued").waitForExistence(timeout: 16))
+        XCTAssertEqual(element("workoutElapsed").label, frozen)
+        captureEditorial("03 等待接手", in: app)
+        tap("workoutHelpPickup")
+        XCTAssertTrue(element("workoutHelpPickup").label.contains("已复制"))
+        XCTAssertTrue(element("workoutHelpStatus_queued").exists)
+        _ = try await URLSession.shared.data(from: URL(string: url + "/health?fixture=pickup")!)
+        XCTAssertTrue(element("workoutHelpStatus_running").waitForExistence(timeout: 16))
+        tap("toggleWorkoutPause")
+        XCTAssertFalse(element("workoutHelp_equipment").exists)
+        complete(2)
+        XCTAssertTrue(element("workoutHelpStatus_awaiting_approval").waitForExistence(timeout: 18))
+        let proposal = element("workoutHelpStatus_awaiting_approval")
+        let showsWeight = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '剩余 2 组' AND label CONTAINS '60 → 55 kg'"), object: proposal)
+        await fulfillment(of: [showsWeight], timeout: 8)
+        XCTAssertTrue(element("finishWorkout").isHittable)
+        XCTAssertTrue(element("workoutHelpStatus_awaiting_approval").wait(for: \.isHittable, toEqual: true, timeout: 6))
+        captureEditorial("04 继续记录后收到提案", in: app)
+        tap("workoutHelpStatus_awaiting_approval")
+        XCTAssertTrue(element("agentAdjustmentReason").waitForExistence(timeout: 6))
+        captureEditorial("13 训练中半屏提案", in: app)
+        tap("closeAgentReply")
+        tap("saveWorkout")
+        XCTAssertTrue(element("homeWorkoutReply").waitForExistence(timeout: 8))
+        captureEditorial("14 首页保留待确认", in: app)
+        tap("homeWorkoutReply")
+        XCTAssertTrue(element("agentAdjustmentReason").waitForExistence(timeout: 6))
+        captureEditorial("15 首页查看提案", in: app)
+        tap("closeAgentReply")
+        app.tabBars.buttons["Personal Agent"].tap()
+        XCTAssertTrue(element("inboxReply_awaiting_approval").waitForExistence(timeout: 8))
+        captureEditorial("16 收件箱待确认", in: app)
+        tap("inboxReply_awaiting_approval")
+        tap("collaborationAccept")
+        XCTAssertTrue(element("collaborationAccept").waitForNonExistence(timeout: 8))
+        XCTAssertTrue(element("undoAgentReply").waitForExistence(timeout: 10))
+        captureEditorial("17 采纳回执", in: app)
+        tap("doneAgentReply")
+        XCTAssertTrue(element("inboxReply_awaiting_approval").waitForNonExistence(timeout: 8))
+        app.tabBars.buttons["训练"].tap()
+        XCTAssertFalse(element("homeWorkoutReply").exists)
+        tap("workoutFromPlan")
+        XCTAssertTrue(element("trainingSetLabel4").waitForExistence(timeout: 8))
+        XCTAssertTrue(element("trainingSetLabel3").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["55 kg · 10 次"].firstMatch.waitForExistence(timeout: 8))
+        captureEditorial("10 采纳后第三组使用新重量", in: app)
+        tap("askDuringWorkout")
+        tap("workoutHelp_custom")
+        let prompt = element("workoutHelpPrompt")
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        XCTAssertFalse(element("sendWorkoutHelp").isEnabled)
+        prompt.tap()
+        prompt.typeText("Next?")
+        tap("collaborationRecipient")
+        app.buttons["B"].firstMatch.tap()
+        captureEditorial("05 自由提问与只读权限", in: app)
+        tap("sendWorkoutHelp")
+        XCTAssertTrue(element("workoutHelpStatus_queued").waitForExistence(timeout: 15))
+        tap("saveWorkout")
+        app.tabBars.buttons["饮食"].tap()
+        _ = try await URLSession.shared.data(from: URL(string: url + "/health?fixture=answer")!)
+        XCTAssertTrue(element("agentReplyBanner").waitForExistence(timeout: 20))
+        captureEditorial("18 其他页面收到回复", in: app)
+        XCTAssertTrue(element("agentReplyBanner").waitForNonExistence(timeout: 9))
+        app.tabBars.buttons["训练"].tap()
+        tap("homeWorkoutReply")
+        XCTAssertTrue(app.staticTexts["本次还剩两组高位下拉。"].waitForExistence(timeout: 8))
+        captureEditorial("06 查看回复与追问", in: app)
+        tap("doneAgentReply")
+        XCTAssertTrue(element("homeWorkoutReply").waitForNonExistence(timeout: 6))
+        app.tabBars.buttons["Personal Agent"].tap()
+        tap("inboxReply_completed")
+        tap("askAgainInReply")
+        let followUp = element("agentReplyInput")
+        XCTAssertTrue(followUp.waitForExistence(timeout: 6))
+        followUp.tap()
+        followUp.typeText("Weight?")
+        tap("sendAgentReply")
+        XCTAssertTrue(element("replyChoice_5 kg").waitForExistence(timeout: 18))
+        tap("closeAgentReply")
+        tap("inboxReply_needs_input")
+        tap("replyChoice_5 kg")
+        captureEditorial("19 收件箱补充器械信息", in: app)
+        tap("sendAgentReply")
+        XCTAssertTrue(app.staticTexts["收到，每档 5 kg。本次目标仍为 55 kg。"].waitForExistence(timeout: 18))
+        captureEditorial("20 同一事项追问结果", in: app)
+        tap("doneAgentReply")
+        XCTAssertFalse(element("inboxReply_needs_input").exists)
+        app.tabBars.buttons["训练"].tap()
+        XCTAssertFalse(element("homeWorkoutReply").exists)
+        tap("workoutFromPlan")
+        tap("finishWorkout")
+        tap("confirmFinishWorkout")
+        tap("dismissWorkoutSummary")
+    }
+
+    #endif
+
+    @MainActor func testAgentKeyboard() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let app = XCUIApplication()
+        continueAfterFailure = false
+        #if targetEnvironment(simulator)
+        guard let url = env["BOJI_TEST_URL"], url.hasPrefix("http://127.0.0.1:"),
+              let code = env["BOJI_TEST_CODE"] else { throw XCTSkip("Run validate-agent-handoff.ts --composer") }
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-bojiServiceURL", url,
+            "-bojiPairCode", code, "-bojiDisableCloudMigration", "-bojiDisableWorkoutActivity",
+            "-bojiHealthKitEnabled", "NO", "-bojiRestAlerts", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        #else
+        guard env["BOJI_CHECK_KEYBOARD_ONLY"] == "1" else { throw XCTSkip("Requires an interactive device check") }
+        app.activate()
+        #endif
+        let tab = app.tabBars.buttons["Personal Agent"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 12))
+        tab.tap()
+        let field = app.descendants(matching: .any).matching(identifier: "collaborationPrompt").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        let send = app.buttons["sendCollaboration"].firstMatch
+        field.tap()
+        #if targetEnvironment(simulator)
+        field.typeText("This is a multiline test\nContinue")
+        #endif
+        let keyboard = app.keyboards.firstMatch
+        let dismiss = app.buttons["dismissAgentKeyboard"].firstMatch
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 6))
+        XCTAssertTrue(dismiss.isHittable)
+        XCTAssertTrue(send.isHittable)
+        if keyboard.exists { XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY + 1) }
+        captureEditorial("Agent keyboard visible", in: app)
+        dismiss.tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(dismiss.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(send.isHittable)
+        captureEditorial("Agent keyboard dismissed", in: app)
+        #if targetEnvironment(simulator)
+        XCTAssertTrue((field.value as? String)?.contains("Continue") == true)
+        app.terminate()
+        app.launchArguments = ["-bojiShowAgent", "-bojiDisableCloudMigration", "-bojiDisableWorkoutActivity", "-bojiHealthKitEnabled", "NO"]
+        app.launch()
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        XCTAssertTrue((field.value as? String)?.contains("Continue") == true)
+        field.tap()
+        send.tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "agentReceipt").firstMatch.waitForExistence(timeout: 12))
+        #endif
+    }
+
+    #if !targetEnvironment(simulator)
+    @MainActor func testTabSwitchingPerformance() async throws {
+        guard #available(iOS 26.0, *),
+              ProcessInfo.processInfo.environment["BOJI_CHECK_TABS"] == "1"
+        else { throw XCTSkip("Opt-in tab switching check on a connected iPhone") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 12))
+        let tabs = ["Personal Agent", "我的", "饮食", "训练"].map { bar.buttons[$0].firstMatch }
+        XCTAssertTrue(tabs.last!.isSelected)
+        if ProcessInfo.processInfo.environment["BOJI_TRACE_TABS"] == "1" {
+            // Let the host attach Instruments after launch, outside the measured interval.
+            print("BOJI_TRACE_READY")
+            try await Task.sleep(for: .seconds(18))
+        }
+        let options = XCTMeasureOptions()
+        options.iterationCount = 1
+        measure(metrics: [XCTHitchMetric(application: app), XCTCPUMetric(application: app), XCTClockMetric()], options: options) {
+            for tab in tabs {
+                tab.tap()
+                XCTAssertTrue(tab.isSelected)
+            }
+        }
+    }
+
+    @MainActor func testAgentKeyboardResponsiveness() throws {
+        guard #available(iOS 26.0, *),
+              ProcessInfo.processInfo.environment["BOJI_CHECK_KEYBOARD_ONLY"] == "1"
+        else { throw XCTSkip("Manual, device-only keyboard performance check") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.activate()
+        let tab = app.tabBars.buttons["Personal Agent"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 12))
+        if !tab.isSelected { tab.tap() }
+        let field = app.descendants(matching: .any).matching(identifier: "collaborationPrompt").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        let dismiss = app.buttons["dismissAgentKeyboard"].firstMatch
+        if dismiss.exists { dismiss.tap() }
+        let options = XCTMeasureOptions()
+        options.iterationCount = 1
+        measure(metrics: [XCTHitchMetric(application: app), XCTCPUMetric(application: app)], options: options) {
+            field.tap()
+            XCTAssertTrue(dismiss.waitForExistence(timeout: 4))
+            dismiss.tap()
+            XCTAssertTrue(dismiss.waitForNonExistence(timeout: 4))
+        }
+    }
+    #endif
 
     #if targetEnvironment(simulator)
     @MainActor func testAgentPhoneHandoff() async throws {
@@ -682,6 +1244,149 @@ final class BojiUITests: XCTestCase {
         XCTAssertFalse(app.alerts["还有未完成的训练"].exists)
     }
 
+    #if targetEnvironment(simulator)
+    @MainActor func testStartNextDayFromReceipt() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-bojiDaySelectionValidation", "-bojiReviewReportValidation", "-bojiCompletedCycle",
+                               "-bojiDisableSyncPolling", "-bojiDisableWorkoutActivity", "-bojiHealthKitEnabled", "NO"]
+        app.launch(); defer { app.terminate() }
+        let review = app.buttons["reviewCompletedWorkout"]
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        review.tap()
+        openReviewEditor(in: app)
+        let save = app.buttons["finishWorkout"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        leaveWorkoutReview(in: app)
+        app.buttons["previewNextTrainingDay"].tap()
+        XCTAssertEqual(app.staticTexts["trainingPlanTitle"].label, "推日")
+        let start = app.buttons["workoutFromPlan"]
+        XCTAssertEqual(start.label, "开始训练")
+        start.tap()
+        let confirm = app.buttons["confirmStartWorkout"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        XCTAssertEqual(confirm.label, "开始本次训练")
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["workoutElapsed"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testTrainingInsightCards() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-bojiDaySelectionValidation", "-bojiInsightValidation",
+                               "-bojiDisableSyncPolling", "-bojiDisableWorkoutActivity", "-bojiHealthKitEnabled", "NO"]
+        app.launch(); defer { app.terminate() }
+        let forecast = app.buttons["forecastDetails"]
+        XCTAssertTrue(forecast.waitForExistence(timeout: 12))
+        if app.staticTexts["trainingPlanTitle"].label != "拉日" {
+            app.buttons["trainingDay_pull"].tap()
+            XCTAssertTrue(forecast.waitForExistence(timeout: 4))
+        }
+        forecast.tap()
+        XCTAssertTrue(app.staticTexts["逐组时间预算"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["第 1 组"].exists)
+        XCTAssertTrue(app.staticTexts["未分配时间"].exists)
+        captureEditorial("训练用时", in: app)
+        app.buttons["movementTime_0"].tap()
+        XCTAssertFalse(app.staticTexts["第 1 组"].exists)
+        app.buttons["动作强度"].tap()
+        XCTAssertTrue(app.staticTexts["逐组强度"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["7.5"].exists)
+        captureEditorial("动作强度", in: app)
+        app.buttons["chooseMovement"].tap()
+        app.buttons["高位下拉"].tap()
+        XCTAssertTrue(app.staticTexts["noEffortHistory"].waitForExistence(timeout: 4))
+        let close = app.buttons["closeInsight"]
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        app.buttons["recoveryDetails"].tap()
+        XCTAssertTrue(app.buttons["muscle_lats"].waitForExistence(timeout: 5))
+        captureEditorial("肌群恢复参考", in: app)
+        app.buttons["muscle_biceps"].tap()
+        XCTAssertEqual(app.staticTexts["focusMuscle"].label, "肱二头肌")
+        captureEditorial("切换肌群", in: app)
+        app.buttons["recoveryMethod"].tap()
+        XCTAssertTrue(app.staticTexts["recoveryFormula"].waitForExistence(timeout: 4))
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["confirmStartWorkout"].exists)
+        XCTAssertEqual(app.buttons["workoutFromPlan"].label, "开始训练")
+        app.buttons["trainingDay_legs"].tap()
+        XCTAssertTrue(forecast.waitForExistence(timeout: 4))
+        forecast.tap()
+        app.buttons["动作强度"].tap()
+        XCTAssertTrue(app.staticTexts["noEffortHistory"].waitForExistence(timeout: 4))
+        close.tap()
+    }
+
+    @MainActor func testWorkoutStartConfirmation() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-bojiDaySelectionValidation", "-bojiDisableSyncPolling",
+                               "-bojiDisableWorkoutActivity", "-bojiHealthKitEnabled", "NO"]
+        app.launch(); defer { app.terminate() }
+        let start = app.buttons["workoutFromPlan"]
+        let cancel = app.buttons["cancelStartWorkout"]
+        let confirm = app.buttons["confirmStartWorkout"]
+        let back = app.buttons["saveWorkout"]
+        let elapsed = app.staticTexts["workoutElapsed"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        XCTAssertEqual(start.label, "开始训练")
+        XCTAssertEqual(start.frame.height, 52, accuracy: 1)
+        XCTAssertEqual(start.frame.minX, 18, accuracy: 1)
+        XCTAssertTrue(app.staticTexts["trainingPlanTitle"].exists)
+        captureEditorial("训练首页单按钮", in: app)
+        start.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["trainingPreFlight"].waitForExistence(timeout: 5))
+        XCTAssertEqual(confirm.label, "开始本次训练")
+        XCTAssertEqual(cancel.label, "先不练")
+        XCTAssertGreaterThanOrEqual(confirm.frame.minX - cancel.frame.maxX, 14)
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 44)
+        XCTAssertTrue(cancel.isHittable && confirm.isHittable)
+        captureEditorial("开练点按确认", in: app)
+        cancel.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(start.label, "开始训练")
+        XCTAssertFalse(back.exists)
+        start.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        // SwiftUI's large detent does not always expose an XCUIElementTypeSheet.
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88))
+        top.press(forDuration: 0.05, thenDragTo: bottom, withVelocity: .fast, thenHoldForDuration: 0.05)
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(start.label, "开始训练")
+        start.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.doubleTap()
+        XCTAssertTrue(back.waitForExistence(timeout: 8))
+        XCTAssertTrue(elapsed.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        captureEditorial("已开始训练", in: app)
+        back.tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertEqual(start.label, "继续当前训练")
+        let legs = app.buttons["trainingDay_legs"]
+        XCTAssertTrue(legs.waitForExistence(timeout: 5))
+        legs.tap()
+        XCTAssertEqual(start.label, "开始训练")
+        start.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertEqual(confirm.label, "结束旧训练并开始")
+        XCTAssertTrue(app.staticTexts["开始本次训练将自动结束旧训练（已有记录会保留）"].exists)
+        captureEditorial("旧训练保护", in: app)
+        cancel.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        app.buttons["trainingDay_pull"].tap()
+        XCTAssertEqual(start.label, "继续当前训练")
+        start.tap()
+        XCTAssertTrue(elapsed.waitForExistence(timeout: 5))
+        XCTAssertFalse(confirm.exists)
+    }
+    #endif
+
     @MainActor func testTrainingPolishStartFinishAndReview() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-bojiDaySelectionValidation", "-bojiDisableSyncPolling", "-bojiDisableWorkoutActivity", "-bojiHealthKitEnabled", "NO"]
@@ -697,20 +1402,24 @@ final class BojiUITests: XCTestCase {
         let legs = app.buttons["overviewDay4"]; reveal(legs, in: app); legs.tap()
         start.tap()
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["trainingPreFlight"].exists)
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "参考估算")).firstMatch.exists)
+        let estimate = app.staticTexts["trainingPreFlight"]
+        XCTAssertTrue(estimate.waitForExistence(timeout: 5))
+        XCTAssertTrue(estimate.label.contains("预计") && estimate.label.contains("分钟"))
+        XCTAssertTrue(app.staticTexts["预估消耗"].exists || app.staticTexts["本次计划容量"].exists)
         captureEditorial("P2 战前简报", in: app)
         app.buttons["cancelStartWorkout"].tap()
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
         XCTAssertEqual(start.label, "开始训练")
         start.tap(); confirmPlannedStart(in: app)
         XCTAssertTrue(back.waitForExistence(timeout: 5))
-        XCTAssertFalse(elapsed.exists)
+        XCTAssertTrue(elapsed.waitForExistence(timeout: 5), "确认开练后立即计时。")
         back.tap()
         XCTAssertTrue(start.waitForExistence(timeout: 5))
-        XCTAssertEqual(start.label, "开始训练", "退出空训练草稿后应仍然待开始。")
+        XCTAssertEqual(start.label, "继续当前训练", "已确认开练的训练退出后可继续。")
 
-        start.tap(); confirmPlannedStart(in: app)
+        start.tap()
+        XCTAssertTrue(elapsed.waitForExistence(timeout: 5))
+        XCTAssertFalse(confirm.exists, "已在计时的训练不能重复确认。")
         func complete(_ number: Int) {
             if app.buttons["restChip"].exists {
                 let skip = app.buttons["restSkip"]
@@ -729,7 +1438,7 @@ final class BojiUITests: XCTestCase {
         XCTAssertTrue(celebration.waitForNonExistence(timeout: 5))
         back.tap()
         XCTAssertTrue(start.waitForExistence(timeout: 5))
-        XCTAssertEqual(start.label, "继续训练")
+        XCTAssertEqual(start.label, "继续当前训练")
         start.tap()
         XCTAssertTrue(finish.waitForExistence(timeout: 5))
         XCTAssertFalse(confirm.exists, "继续训练应直接进入。")
@@ -774,13 +1483,12 @@ final class BojiUITests: XCTestCase {
         openSetForEntry(1, in: app)
         let reps = app.buttons["次数Plus"].firstMatch
         reveal(reps, in: app); reps.tap()
-        XCTAssertFalse(elapsed.exists, "修改实际值应保存草稿，计时仍由开始或完成一组触发。")
-        back.tap(); XCTAssertTrue(start.waitForExistence(timeout: 5)); XCTAssertEqual(start.label, "继续训练")
+        XCTAssertTrue(elapsed.exists, "输入第一组实际值时计时保持运行。")
+        back.tap(); XCTAssertTrue(start.waitForExistence(timeout: 5)); XCTAssertEqual(start.label, "继续当前训练")
         start.tap(); XCTAssertTrue(finish.waitForExistence(timeout: 5)); XCTAssertFalse(confirm.exists)
         openSetForEntry(1, in: app)
         XCTAssertEqual(app.textFields["次数"].firstMatch.value as? String, "13")
-        let startTimer = app.buttons["startPlannedWorkout"]
-        reveal(startTimer, in: app); startTimer.tap()
+        XCTAssertFalse(app.buttons["startPlannedWorkout"].exists)
         XCTAssertTrue(elapsed.waitForExistence(timeout: 5))
         finish.tap(); app.buttons["confirmFinishWorkout"].firstMatch.tap()
         XCTAssertTrue(start.waitForExistence(timeout: 5)); XCTAssertFalse(done.exists, "0 组结束不打开结算页。")
@@ -1186,7 +1894,7 @@ final class BojiUITests: XCTestCase {
         XCTAssertTrue(app.buttons["restPreset"].label.contains("60")); capture("Gym 05 休息卡片加时与默认时长")
         let headers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "setHeader_"))
         // 完成后第一组自动收起、第二组自动展开；取消第一组前先手动展开它。
-        XCTAssertTrue(app.buttons["startSet2"].waitForExistence(timeout: 3)); XCTAssertFalse(app.buttons["completeSet1"].exists)
+        XCTAssertTrue(app.buttons["quickEditSet2"].waitForExistence(timeout: 3)); XCTAssertFalse(app.buttons["completeSet1"].exists)
         XCTAssertEqual(headers.element(boundBy: 0).value as? String, "收起")
         let firstHeader = headers.element(boundBy: 0); reveal(firstHeader, in: app); firstHeader.tap()
         openSetForEntry(1, in: app)
@@ -1209,7 +1917,9 @@ final class BojiUITests: XCTestCase {
         XCTAssertLessThan(remaining(), preBackground)
         capture("Gym 06 后台返回倒计时")
         // 建议时长到了不自动结束：改为「已休息」正数计时，点「结束休息」才收起。
-        XCTAssertTrue(app.staticTexts["restOvertime"].waitForExistence(timeout: 65), "建议休息时间到后没有转为正数计时。")
+        XCTAssertTrue(app.buttons["startSet1"].waitForExistence(timeout: 65), "建议休息时间到后没有恢复开始按钮。")
+        app.buttons["restChip"].tap()
+        XCTAssertTrue(app.staticTexts["restOvertime"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.buttons["restChip"].exists); XCTAssertFalse(app.buttons["restAdd30"].exists)
         capture("Gym 06b 建议时间到后正数计时")
         reveal(app.buttons["restSkip"], in: app); app.buttons["restSkip"].tap(); try await gone(app.buttons["restChip"])
@@ -2052,7 +2762,7 @@ final class BojiUITests: XCTestCase {
         app.launch(); defer { app.terminate() }
         func tap(_ id: String) {
             let button = app.buttons[id].firstMatch
-            // 休息控件固定在底部，直接点按可保留四次减时的测试窗口。
+            // 可见时直接点按，避免四次减时之间发生额外滚动。
             if !id.hasPrefix("rest") || !button.isHittable { reveal(button, in: app) }
             XCTAssertTrue(button.waitForExistence(timeout: 6)); button.tap()
         }
@@ -2073,7 +2783,9 @@ final class BojiUITests: XCTestCase {
         }
         for _ in 0..<4 { tap("restSubtract30") }
         XCTAssertTrue(app.buttons["restOverBanner"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["restOvertime"].exists)
+        XCTAssertTrue(app.buttons["startSet2"].waitForExistence(timeout: 4))
+        app.buttons["restChip"].tap()
+        XCTAssertTrue(app.staticTexts["restOvertime"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["restSubtract30"].exists)
         let image = XCTAttachment(screenshot: app.screenshot()); image.name = "Session 05 减至零沿用建议时间到提示"; image.lifetime = .keepAlways; add(image)
         tap("restSkip"); XCTAssertFalse(app.buttons["restChip"].exists)
@@ -2122,9 +2834,70 @@ final class BojiUITests: XCTestCase {
         XCTAssertTrue(duration.waitForExistence(timeout: 8)); XCTAssertTrue(duration.label.contains("1:00:00"))
     }
 
+    @MainActor func testSetReplyAndManagement() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        openFreeWorkoutFixture(app, guide: true)
+        defer { app.terminate() }
+        func tap(_ key: String) {
+            let b = app.buttons[key].firstMatch
+            XCTAssertTrue(b.waitForExistence(timeout: 6), key)
+            if !b.isHittable { reveal(b, in: app) }
+            b.tap()
+        }
+        tap("startSet1")
+        let headers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'setHeader_'"))
+        let first = headers.firstMatch
+        let firstID = first.identifier
+        let secondID = headers.element(boundBy: 1).identifier
+        let second = app.buttons[secondID]
+        tap("completeSet1")
+        let guide = app.buttons["skipSetReplyGuide"]
+        XCTAssertTrue(guide.waitForExistence(timeout: 6))
+        captureEditorial("01 右滑引导", in: app)
+        XCTAssertTrue(guide.waitForNonExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["cancelWorkoutHelp"].exists)
+        XCTAssertTrue(app.buttons["restSkip"].exists)
+        let one = app.buttons[firstID]
+        reveal(one, in: app)
+        one.swipeLeft()
+        XCTAssertFalse(app.buttons["confirmDeleteSet"].exists)
+        XCTAssertFalse(app.buttons["cancelWorkoutHelp"].exists)
+        one.swipeRight()
+        let quote = app.descendants(matching: .any)["quotedTrainingSet"].firstMatch
+        XCTAssertTrue(quote.waitForExistence(timeout: 5))
+        XCTAssertTrue(quote.label.contains("第 1 组") && quote.label.contains("已完成"), quote.label)
+        captureEditorial("02 引用刚完成的组", in: app)
+        XCTAssertTrue(app.buttons["agentOpen_muse"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["copyWorkoutHelp"].exists)
+        tap("cancelWorkoutHelp")
+        XCTAssertTrue(app.buttons["restSkip"].waitForExistence(timeout: 4))
+        tap("restSkip")
+        reveal(second, in: app)
+        second.press(forDuration: 1)
+        captureEditorial("03 长按单组", in: app)
+        tap("askSetFromMenu")
+        XCTAssertTrue(quote.waitForExistence(timeout: 5))
+        XCTAssertTrue(quote.label.contains("第 2 组"), quote.label)
+        tap("cancelWorkoutHelp")
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        second.press(forDuration: 1)
+        tap("deleteSetFromMenu")
+        XCTAssertTrue(app.buttons["confirmDeleteSet"].firstMatch.waitForExistence(timeout: 5))
+        app.alerts.buttons["取消"].firstMatch.tap()
+        XCTAssertEqual(headers.count,3)
+        second.press(forDuration: 1)
+        tap("deleteSetFromMenu")
+        tap("confirmDeleteSet")
+        XCTAssertTrue(second.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(headers.count,2)
+        XCTAssertTrue(one.exists)
+        captureEditorial("04 删除中间组后保留实绩", in: app)
+    }
+
     @MainActor func testWorkoutSwipeDeletion() async throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-bojiDisableSyncPolling"]
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-bojiDisableSyncPolling", "-bojiDisableCloudMigration", "-bojiDisableWorkoutActivity", "-bojiRestAlerts", "NO", "-bojiHealthKitEnabled", "NO", "-bojiResetSetReplyGuide"]
         app.launch(); defer { app.terminate() }
         func tap(_ id: String) { let button = app.buttons[id].firstMatch; reveal(button, in: app); XCTAssertTrue(button.waitForExistence(timeout: 6)); button.tap() }
         app.tabBars.buttons["训练"].tap(); app.buttons["trainingOptions"].tap(); app.buttons["自由训练"].tap()
@@ -2135,19 +2908,29 @@ final class BojiUITests: XCTestCase {
         let headers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'setHeader_'"))
         let first = headers.element(boundBy: 0); reveal(first, in: app); first.tap()
         openSetForEntry(1, in: app)
-        tap("completeSet1"); allowNotificationsIfAsked()
-        app.buttons["restChip"].tap(); tap("restSkip")
+        tap("completeSet1")
+        let skipGuide = app.buttons["skipSetReplyGuide"]
+        XCTAssertTrue(skipGuide.waitForExistence(timeout: 7))
+        captureEditorial("01 右滑引导", in: app)
+        skipGuide.tap()
+        XCTAssertTrue(skipGuide.waitForNonExistence(timeout: 2))
+        tap("restSkip")
         let secondID = headers.element(boundBy: 1).identifier
-        let second = app.buttons[secondID]; reveal(second, in: app); second.swipeRight()
+        func menuTap(_ key: String) {
+            let option = app.buttons[key].firstMatch
+            XCTAssertTrue(option.waitForExistence(timeout: 5), key)
+            XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 4))
+            option.tap()
+        }
+        let second = app.buttons[secondID]; reveal(second, in: app); second.press(forDuration: 1); menuTap("deleteSetFromMenu")
         XCTAssertTrue(app.buttons["confirmDeleteSet"].firstMatch.waitForExistence(timeout: 5))
-        let outside = app.otherElements["PopoverDismissRegion"]
-        XCTAssertTrue(outside.waitForExistence(timeout: 3))
-        outside.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.75)).tap()
+        app.alerts.buttons["取消"].firstMatch.tap()
         XCTAssertEqual(headers.count, 6)
-        reveal(second, in: app); second.swipeRight(); app.buttons["confirmDeleteSet"].firstMatch.tap()
+        reveal(second, in: app); second.press(forDuration: 1); menuTap("deleteSetFromMenu"); menuTap("confirmDeleteSet")
         XCTAssertEqual(headers.count, 5, "删除一组不能删除整个动作。")
-        let demo = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'showWorkoutDemo_'" )).firstMatch
-        reveal(demo, in: app); demo.swipeRight()
+        let options = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'setOptions_'")).firstMatch
+        reveal(options, in: app); options.tap()
+        menuTap("deleteExercise")
         XCTAssertTrue(app.buttons["confirmDeleteExercise"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '其中 1 组已有记录'")).firstMatch.exists)
         app.buttons["confirmDeleteExercise"].firstMatch.tap()
@@ -2229,15 +3012,27 @@ final class BojiUITests: XCTestCase {
         capture("Session 03 休息卡双向调整")
         let before = remaining(), readAt = Date()
         // 第一组完成后自动交给第二组，并沿用第一组的次数。
-        XCTAssertTrue(app.buttons["startSet2"].waitForExistence(timeout: 3), "完成后没有自动展开第二组。")
+        XCTAssertTrue(app.buttons["quickEditSet2"].waitForExistence(timeout: 3), "完成后没有自动展开第二组。")
         XCTAssertTrue(app.staticTexts["沿用上一组"].exists)
         openSetForEntry(2, in: app)
         XCTAssertTrue(app.staticTexts["次数 · 沿用上一组"].exists)
-        XCUIDevice.shared.press(.home)
-        try await Task.sleep(for: .seconds(2)); capture("灵动岛：休息倒计时（紧凑）")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 26)).press(forDuration: 1.2)
+        func expandIsland(captureCompact: Bool = false) async throws {
+            XCUIDevice.shared.press(.home)
+            // SpringBoard can finish its Home animation before ActivityKit mounts the timer.
+            let island = springboard.otherElements.matching(identifier: "regular.view").firstMatch
+            if island.waitForExistence(timeout: 10) {
+                try await Task.sleep(for: .milliseconds(450))
+                if captureCompact { capture("灵动岛：休息倒计时（紧凑）") }
+                island.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+            } else {
+                if captureCompact { capture("灵动岛：等待系统显示") }
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 26)).press(forDuration: 1.2)
+            }
+        }
+        try await expandIsland(captureCompact: true)
         let extend = springboard.buttons["+30 秒"]
+        capture("灵动岛：长按后")
         XCTAssertTrue(extend.waitForExistence(timeout: 5)); capture("灵动岛：展开后的 +30 秒与跳过")
         extend.tap()
         try await Task.sleep(for: .seconds(2)); capture("灵动岛：+30 秒之后")
@@ -2250,8 +3045,7 @@ final class BojiUITests: XCTestCase {
         let deliveryDeadline = Date().addingTimeInterval(100)
         while remaining() < expected(), Date() < deliveryDeadline { try await Task.sleep(for: .milliseconds(500)) }
         XCTAssertGreaterThanOrEqual(remaining(), expected(), "灵动岛上的 +30 秒没有同步回训练页。")
-        XCUIDevice.shared.press(.home); try await Task.sleep(for: .seconds(2))
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 26)).press(forDuration: 1.2)
+        try await expandIsland()
         let subtract = springboard.buttons["−30 秒"]
         XCTAssertTrue(subtract.waitForExistence(timeout: 8)); capture("Session 04 灵动岛休息双向调整"); subtract.tap()
         try await Task.sleep(for: .seconds(2)); app.activate()
@@ -2261,8 +3055,7 @@ final class BojiUITests: XCTestCase {
         reveal(app.buttons["restSkip"], in: app); app.buttons["restSkip"].tap()
         XCTAssertFalse(app.buttons["restChip"].waitForExistence(timeout: 2))
         // 不休息时，灵动岛展开后可以直接完成当前这一组，回到 App 能看到它已记录并开始休息。
-        XCUIDevice.shared.press(.home); try await Task.sleep(for: .seconds(2))
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 26)).press(forDuration: 1.2)
+        try await expandIsland()
         let complete = springboard.buttons["完成第 2 组"]
         XCTAssertTrue(complete.waitForExistence(timeout: 5), "灵动岛没有显示完成这一组。"); capture("灵动岛：完成第 2 组")
         complete.tap(); try await Task.sleep(for: .seconds(1.5))
@@ -2729,12 +3522,12 @@ final class BojiUITests: XCTestCase {
         // Agent 栏：提示复制后打开外部 Agent（模拟器里由 Safari 打开网页版）。
         app.tabBars.buttons["Personal Agent"].tap()
         XCTAssertTrue(app.buttons["agentTab_connect"].waitForExistence(timeout: 10)); app.buttons["agentTab_connect"].tap()
-        let copyTools = app.buttons["agentTab_ask"]; reveal(copyTools, in: app)
-        XCTAssertTrue(copyTools.waitForExistence(timeout: 10)); copyTools.tap()
-        let ask = app.buttons["agentAsk_weekReview"]
+        let ask = app.buttons["agentOpen_muse"]
         reveal(ask, in: app)
-        XCTAssertTrue(ask.waitForExistence(timeout: 10)); XCTAssertTrue(app.buttons["agentAsk_lastWorkout"].exists, "有完成的训练时应提供「看看最近一次训练」。")
-        capture("History 05 在我的 Agent 里问")
+        XCTAssertTrue(ask.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["agentOpen_chatgpt"].exists)
+        XCTAssertFalse(app.buttons["agentAsk_lastWorkout"].exists)
+        capture("History 05 打开外部 Agent")
         ask.tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "点按后应打开外部 Agent 网页。")

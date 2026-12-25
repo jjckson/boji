@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, readySimulator } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -5,6 +6,8 @@ import { resolve } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { Store } from '../service/store.js';
 import { createApp } from '../service/app.js';
+
+await acquireIOS();
 
 // 动作历史、纪录与「在我的 Agent 里问」验收：隔离资料库写入 shared/fixtures/analytics-cases.json 的合成训练，
 // App 在「我的」看到训练量与动作纪录，进入卧推历史核对纪录；Agent 栏点提示后打开外部浏览器。
@@ -44,10 +47,10 @@ try {
   const pair = store.createPairing('合成纪录验收模拟器', 'owner');
   writeFileSync(connectionFile, JSON.stringify({baseURL: 'http://localhost:8795', code: pair.code, triggerToken: randomUUID()}), {mode: 0o600});
   await app.listen({host: '127.0.0.1', port: 8795});
-  if (device.state !== 'Booted') execFileSync('/usr/bin/xcrun', ['simctl', 'boot', simulatorID]);
+  readySimulator(simulatorID, device.state === 'Shutdown');
   try { execFileSync('/usr/bin/xcrun', ['simctl', 'uninstall', simulatorID, 'com.jakksey.boji.fitness'], {stdio: 'pipe'}); }
   catch (error: any) { if (!String(error.stderr).includes('not installed')) throw error; }
-  runner = spawn('/usr/bin/xcodebuild', ['-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID,
+  runner = spawn('/usr/bin/xcodebuild', [...simulatorFlags, '-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID,
     '-derivedDataPath', '/private/tmp/boji-training-ui-build', '-resultBundlePath', resolve(root, 'HistoryReview.xcresult'),
     '-only-testing:BojiUITests/BojiUITests/testExerciseHistoryAndAgentAsk', 'CODE_SIGN_IDENTITY=-', 'test'], {stdio: ['ignore', 'pipe', 'pipe']});
   let log = ''; for (const stream of [runner.stdout, runner.stderr]) stream?.on('data', b => {log += b; writeFileSync(resolve(root, 'uitest.log'), log, {mode: 0o600});});

@@ -7,9 +7,9 @@ struct TrainingPlanView: View {
     @State private var selectedLegacyID: String?
     private var displayedID: String { selectedLegacyID ?? recordID }
     var body: some View {
-        TrainingDayContent(recordID: displayedID, legacyPlans: legacyTrainingPlans(store.visible("page"))) {
-            selectedLegacyID = $0
-        }.pageCanvas().navigationTitle("训练计划").navigationBarTitleDisplayMode(.inline)
+        TrainingDayContent(recordID: displayedID, legacyPlans: legacyTrainingPlans(store.visible("page")),
+                           onSelectLegacy: { selectedLegacyID = $0 })
+            .pageCanvas().navigationTitle("训练计划").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) {
                 Button("编辑") { showEditor = true }.accessibilityIdentifier("editTrainingPlan")
             } }

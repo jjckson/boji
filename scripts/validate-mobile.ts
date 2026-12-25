@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, legacyDestination } from './ios-queue.js';
 import { Store } from '../service/store.js';
 import { createApp } from '../service/app.js';
 import { spawn } from 'node:child_process';
@@ -5,6 +6,9 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import assert from 'node:assert/strict';
+
+await acquireIOS();
+const destination = legacyDestination();
 
 const root=resolve('validation/mobile-'+Date.now());
 mkdirSync(root,{recursive:true,mode:0o700});
@@ -23,7 +27,7 @@ process.once('SIGTERM',stop);process.once('SIGINT',stop);
 console.log('正在运行 iPhone 界面到真实 Codex 的任务与追问联调。');
 try{
   const file=resolve(root,'uitest.log');
-  test=spawn('/usr/bin/xcodebuild',['-project','ios/Boji.xcodeproj','-scheme','Boji','-configuration','Debug','-destination','platform=iOS Simulator,id=E44A95E8-E874-496A-A2EE-A624DC240C42','-derivedDataPath','ios/build','-resultBundlePath',resolve(root,'MobileUITests.xcresult'),'-only-testing:BojiUITests/BojiUITests/testMobileCodexConversation','CODE_SIGN_IDENTITY=-','test'],{cwd:resolve('.'),stdio:['ignore','pipe','pipe']});
+  test=spawn('/usr/bin/xcodebuild',[...simulatorFlags, '-project','ios/Boji.xcodeproj','-scheme','Boji','-configuration','Debug','-destination',destination,'-derivedDataPath','ios/build','-resultBundlePath',resolve(root,'MobileUITests.xcresult'),'-only-testing:BojiUITests/BojiUITests/testMobileCodexConversation','CODE_SIGN_IDENTITY=-','test'],{cwd:resolve('.'),stdio:['ignore','pipe','pipe']});
   let output='';for(const stream of [test.stdout,test.stderr])stream?.on('data',chunk=>{output+=chunk.toString();writeFileSync(file,output,{mode:0o600});});
   const code=await new Promise<number|null>((resolveResult,reject)=>{test!.once('exit',resolveResult);test!.once('error',reject);});
   assert.equal(code,0,'iPhone 界面联调未通过，请查看 '+file);

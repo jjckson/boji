@@ -2,6 +2,8 @@ import SwiftUI
 import CryptoKit
 
 struct CollaborationContext: Codable, Equatable {
+    struct TimeBudget: Codable, Equatable { let leaveAt: String; let restUntil: String? }
+    var timeBudget: TimeBudget?
     var workoutID: String?
     var exerciseID: String?
     var setID: String?
@@ -15,7 +17,7 @@ struct CollaborationContext: Codable, Equatable {
     var sentAt: String?
     var keys: [String] { [workoutID, planID].compactMap { $0 } + recordIDs }
     mutating func remove(_ key: String) {
-        if workoutID == key { workoutID = nil; exerciseID = nil; setID = nil; recordVersion = nil }
+        if workoutID == key { timeBudget = nil; workoutID = nil; exerciseID = nil; setID = nil; recordVersion = nil }
         if planID == key { planID = nil; planDayID = nil }
         recordIDs.removeAll { $0 == key }
     }
@@ -24,21 +26,77 @@ struct CollaborationContext: Codable, Equatable {
 struct CollaborationRecipient: Codable, Identifiable, Hashable {
     let id: String, name: String, role: String, access: String
     let kinds: [String]?
+    var computerProvider: String?
     var hookID: String?
     let lastCheck: String?
     var label: String { name + " · " + String(id.prefix(5)) }
     var canPropose: Bool { access != "read" && kinds?.contains("workout") != false }
 }
-struct CollaborationCapabilities: Codable {
-    struct Hook: Codable, Identifiable { let id: String, name: String }
+struct CollaborationCapabilities: Codable, Equatable {
+    struct Hook: Codable, Identifiable, Equatable { let id: String, name: String }
+    var liveWorkout: Bool?
     var recipients: [CollaborationRecipient] = []
     var hooks: [Hook] = []
     var paused = false
 }
+
+extension WorkoutProposal {
+    @MainActor func isCurrent(in store: AppStore) -> Bool {
+        let record = store.record(recordID)
+        return record?.conflict == nil && record?.archived != true &&
+            !store.pending.contains { $0.recordID == recordID } && (record?.serverVersion ?? 0) == baseVersion
+    }
+
+    @MainActor func headline(in store: AppStore) -> String {
+        guard isCurrent(in: store) else { return "训练进度已变化，正在核对调整" }
+        guard baseVersion != 0 else { return summary }
+        guard let current = store.record(recordID)?.decoded(Workout.self),
+              let next = decodedWorkout else { return "等待同步训练详情" }
+        return workoutProposalHeadline(current: current, proposed: next)
+    }
+}
+
+@MainActor extension AppStore {
+    func pickupLabel(_ recipient: CollaborationRecipient, at now: Date = Date()) -> String {
+        if inbox.caps.paused || serviceStatus?.agentPaused == true { return "协作已暂停" }
+        if recipient.role != "worker" {
+            if recipient.hookID != nil { return "已配置通知 · 待对方领取" }
+            return inbox.schedule(recipient.id) == "手动检查" ? "手动接手" : "定时接手未验证"
+        }
+        guard inbox.supported, connectionMessage.isEmpty, let lastSync,
+              (0..<30).contains(now.timeIntervalSince(lastSync)),
+              let workers = serviceStatus?.workers else { return "Mac 状态待确认" }
+        guard let worker = workers.first(where: { $0.id == recipient.id }) else { return "Mac 尚未上线" }
+        guard worker.online == true else { return "Mac 离线" }
+        guard let seen = worker.lastSeenAt, (-5..<30).contains(now.timeIntervalSince(dateFromISO(seen))) else {
+            return "Mac 状态待确认"
+        }
+        if !worker.authReady { return recipient.computerProvider == nil ? "Mac 在线 · Codex 未登录" : "Mac 在线 · 请检查 Agent 登录" }
+        if tasks.contains(where: { $0.running && $0.workerID == worker.id }) { return "Mac 忙碌 · 等待接手" }
+        return "Mac 在线 · 自动接手"
+    }
+}
+
+struct PickupLabel: View {
+    @Environment(AppStore.self) private var store
+    let recipient: CollaborationRecipient
+    var body: some View {
+        if recipient.role == "worker" {
+            TimelineView(.periodic(from: .now, by: 5)) { _ in
+                Text(store.pickupLabel(recipient))
+            }
+        } else {
+            Text(store.pickupLabel(recipient))
+        }
+    }
+}
+
 struct CollaborationItem: Codable, Identifiable {
     let id: String, title: String, status: String, assignedActorID: String, mode: String, source: String
     let revision: Int, cursor: Int
     let updatedAt: String
+    var workoutID: String?
+    var latestAgentMessageID: Int?
     var context: CollaborationContext?
     var messages: [Message]?
     var proposal: WorkoutProposal?
@@ -51,6 +109,12 @@ struct CollaborationItem: Codable, Identifiable {
     var state: String {
         ["queued":"待接手", "running":"处理中", "needs_input":"等你补充", "awaiting_approval":"等你确认",
          "failed":"处理失败", "expired":"已过期", "cancelled":"已取消", "completed":"已完成"][status] ?? status
+    }
+
+    @MainActor func copyPickupInstruction() {
+        let instruction = "请通过 Boji MCP 调用 get_request 读取事项 \(id)，核对权限和版本，再用 claim_request 领取。使用返回的 task.id 处理并交回结果。"
+        UIPasteboard.general.setItems([["public.utf8-plain-text": instruction]],
+            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
     }
 }
 private struct CollaborationPage: Decodable {
@@ -82,6 +146,12 @@ private struct InboxDisk: Codable {
     var pending: [CollaborationDraft] = []
     var items: [CollaborationItem] = []
     var schedules: [String:String] = [:]
+    // The list response omits context. Keep the last local handoff address across relaunches.
+    var lastWorkoutRequest: [String:String]?
+    var readReplies: [String:Int]?
+    var announcedReplies: [String:Int]?
+    var undoBarriers: [String:Int]?
+    var activeWork: [String:ReplySetGuard]?
 }
 
 @MainActor @Observable final class CollaborationInbox {
@@ -92,7 +162,97 @@ private struct InboxDisk: Codable {
     private var refreshing = false
     private var refreshAgain = false
     private var sending: String?
+    private var lastReceipt: (clientID: String, row: CollaborationItem)?
+    func receipt(for clientID: String) -> CollaborationItem? {
+        guard let lastReceipt, lastReceipt.clientID == clientID else { return nil }
+        return items.first { $0.id == lastReceipt.row.id } ?? lastReceipt.row
+    }
     var details: [String:CollaborationItem] = [:]
+    var replyRoute: ReplyRoute?
+    var banner: ReplyNotice?
+    var dirtyWorkouts = Set<String>()
+    private(set) var resolving = Set<String>()
+    func latest(_ item: CollaborationItem) -> CollaborationItem {
+        guard let detail = details[item.id], detail.cursor >= item.cursor else { return item }
+        return detail
+    }
+    func workoutKey(_ item: CollaborationItem) -> String? {
+        let row = latest(item)
+        return row.workoutID ?? row.context?.workoutID ?? item.workoutID ??
+            disk.lastWorkoutRequest?.first(where: { $0.value == row.id })?.key
+    }
+    func unread(_ item: CollaborationItem) -> Bool {
+        let row = latest(item)
+        guard row.status == "completed", let message = row.replyID else { return false }
+        return (disk.readReplies?[row.id] ?? 0) < message
+    }
+    func read(_ row: CollaborationItem) {
+        guard let message = row.replyID, row.agentReply?.id == message,
+              row.cursor == details[row.id]?.cursor, (disk.readReplies?[row.id] ?? 0) < message else { return }
+        if disk.readReplies == nil { disk.readReplies = [:] }
+        disk.readReplies?[row.id] = message
+        if banner?.requestID == row.id { banner = nil }
+        persist()
+    }
+    func trackSet(_ id: String, run: ActiveSetRun?, epoch: String?, version: Int) {
+        guard accountID != nil else { return }
+        if let run, let epoch {
+            // New timers travel with the workout. Only legacy timers need a local fallback.
+            if disk.activeWork?[id]?.setID != run.setID || disk.activeWork?[id]?.epoch != epoch {
+                disk.activeWork?[id] = nil
+            }
+            if disk.undoBarriers == nil { disk.undoBarriers = [:] }
+            disk.undoBarriers?[id] = version
+        } else {
+            guard disk.activeWork?[id] != nil else { return }
+            disk.activeWork?[id] = nil
+        }
+        persist()
+    }
+    func activeRun(_ id: String, in workout: Workout) -> ActiveSetRun? {
+        if let set = workout.runningSet, let stamp = set.setStartedAt {
+            return ActiveSetRun(setID: set.id, startedAt: dateFromISO(stamp))
+        }
+        return disk.activeWork?[id]?.restore(in: workout)
+    }
+    func blocked(_ id: String, store: AppStore) -> Bool {
+        if dirtyWorkouts.contains(id) { return true }
+        guard let workout = store.record(id)?.decoded(Workout.self) else { return false }
+        return activeRun(id, in: workout) != nil
+    }
+    func beginResolution(_ ids: Set<String>, store: AppStore, undo: Bool = false, rejecting: Bool = false) throws {
+        guard resolving.isDisjoint(with: ids) else { throw APIError(message: "正在处理本次调整。") }
+        if !rejecting {
+            for id in ids {
+                guard !blocked(id, store: store) else { throw APIError(message: "请先完成或停止当前组，并保存修改。") }
+                if undo, let record = store.record(id), record.kind == Workout.kind {
+                    guard record.conflict == nil, !store.isPending(id), disk.undoBarriers?[id] != record.serverVersion else {
+                        throw APIError(message: "训练已有新操作，请同步后再核对。")
+                    }
+                }
+            }
+        }
+        resolving.formUnion(ids)
+    }
+    func endResolution(_ ids: Set<String>) { resolving.subtract(ids) }
+
+    func canUndo(_ saved: CollaborationItem.Accepted, store: AppStore) -> Bool {
+        guard let record = store.record(saved.recordID), !record.archived, record.conflict == nil,
+              record.serverVersion == saved.version, !store.isPending(saved.recordID),
+              disk.undoBarriers?[saved.recordID] != saved.version,
+              !blocked(saved.recordID, store: store), !resolving.contains(saved.recordID) else { return false }
+        return record.decoded(Workout.self)?.sessionIsClosed == false
+    }
+    func undo(_ saved: CollaborationItem.Accepted, store: AppStore) async throws {
+        guard let api = store.api, api.credentials.id == accountID, canUndo(saved, store: store) else {
+            throw APIError(message: "训练已有新操作，不能直接撤销。")
+        }
+        try beginResolution([saved.recordID], store: store, undo: true)
+        defer { endResolution([saved.recordID]) }
+        _ = try await api.send("/v1/tasks/" + saved.taskID + "/undo", body: TaskUndoBody(), as: EmptyResponse.self)
+        guard api.credentials.id == accountID else { return }
+        await store.sync()
+    }
     var warning: String?
     var supported = false
     var caps: CollaborationCapabilities { disk.capabilities }
@@ -100,19 +260,41 @@ private struct InboxDisk: Codable {
     var pending: [CollaborationDraft] { disk.pending }
     var selected: String { disk.selected }
     var recipients: [CollaborationRecipient] { caps.recipients }
-    var ready: Bool { supported && !recipients.isEmpty }
+    // A heartbeat, a draft edit or a delivery receipt should not invalidate every training view.
+    private(set) var ready = false
+    private func updateAvailability(_ available: Bool) {
+        if supported != available { supported = available }
+        let canSend = available && !disk.capabilities.recipients.isEmpty
+        if ready != canSend { ready = canSend }
+    }
     func recipient(_ key: String) -> CollaborationRecipient? { recipients.first { $0.id == key } }
+    func lastRequest(for workoutID: String) -> CollaborationItem? {
+        guard let id = disk.lastWorkoutRequest?[workoutID] else { return nil }
+        return items.first { $0.id == id }
+    }
     func draft(_ key: String) -> CollaborationDraft? { disk.drafts[key] }
     func reply(_ key: String) -> String { disk.replies[key] ?? "" }
     func configuredSchedule(_ key: String) -> String? { disk.schedules[key] }
     func schedule(_ key: String) -> String { disk.schedules[key] ?? "手动检查" }
+    func needsManualPickup(_ recipient: CollaborationRecipient) -> Bool {
+        recipient.role != "worker" && recipient.hookID == nil
+    }
     func select(_ id: String) { disk.selected = id; persist() }
     func setSchedule(_ id: String, _ value: String) { disk.schedules[id] = value; persist() }
-    func saveDraft(_ key: String, _ value: CollaborationDraft?) { disk.drafts[key] = value; persist() }
-    func saveReply(_ key: String, _ value: String) { disk.replies[key] = value; persist() }
+    func saveDraft(_ key: String, _ value: CollaborationDraft?) {
+        guard disk.drafts[key] != value else { return }
+        disk.drafts[key] = value
+        persist()
+    }
+    func saveReply(_ key: String, _ value: String) {
+        guard reply(key) != value else { return }
+        disk.replies[key] = value.isEmpty ? nil : value
+        persist()
+    }
     func bind(_ identity: String?) {
         guard accountID != identity else { return }
-        disk = InboxDisk(); details = [:]; warning = nil; supported = false
+        banner = nil; replyRoute = nil; dirtyWorkouts.removeAll()
+        disk = InboxDisk(); details = [:]; warning = nil; updateAvailability(false); lastReceipt = nil
         accountID = identity; cacheURL = nil
         guard let identity else { return }
         let hash = SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -121,7 +303,7 @@ private struct InboxDisk: Codable {
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         do {
             disk = try JSONDecoder().decode(InboxDisk.self, from: Data(contentsOf: url))
-            supported = !disk.capabilities.recipients.isEmpty
+            updateAvailability(!disk.capabilities.recipients.isEmpty)
         } catch {
             cacheURL = nil
             warning = "本机协作缓存暂时无法读取，已保留原文件。"
@@ -143,10 +325,21 @@ private struct InboxDisk: Codable {
         guard accountID == store.credentials?.id, let recipient = recipient(draft.assignedActorID), !caps.paused else {
             throw APIError(message: "请选择可用的接收者，确认协作未暂停。")
         }
+        if recipient.computerProvider != nil {
+            guard let id = draft.context.workoutID, draft.context.planID == nil,
+                  draft.context.recordIDs.allSatisfy({ $0 == id }),
+                  store.record(id)?.decoded(Workout.self)?.status == "in_progress" else {
+                throw APIError(message: "这台电脑仅接收进行中的训练问题，请在训练页提问。")
+            }
+        }
         var d = draft
         d.context.sentAt = isoDate()
         d.context.timeZone = TimeZone.current.identifier
-        if let id = d.context.workoutID, let record = store.record(id), record.serverVersion > 0 { d.context.recordVersion = record.serverVersion }
+        if let id = d.context.workoutID, let record = store.record(id), record.serverVersion > 0 {
+            // A pending phone edit will advance the version before delivery. The service
+            // binds the request to the synced version when no base version is supplied.
+            d.context.recordVersion = d.context.timeBudget != nil && store.isPending(id) ? nil : record.serverVersion
+        }
         guard d.context.keys.count <= 200 else { throw APIError(message: "每次最多关联 200 条记录。") }
         for id in d.context.keys {
             guard let r = store.record(id), recipient.kinds?.contains(r.kind) != false else { throw APIError(message: "接收者无法读取部分关联资料，请移除后再发送。") }
@@ -154,7 +347,15 @@ private struct InboxDisk: Codable {
         let backup = disk
         disk.pending.append(d); disk.drafts[key] = nil; disk.selected = d.assignedActorID
         do { try writeDisk() } catch { disk = backup; throw error }
-        Task { await store.sync() }
+        // The queue is durable. Don't put a ready message behind a full history sync.
+        if let api = store.api, d.context.keys.allSatisfy({ id in
+            guard let record = store.record(id) else { return false }
+            return record.serverVersion > 0 && record.conflict == nil && !store.isPending(id)
+        }) {
+            Task { await refresh(store, api: api) }
+        } else {
+            Task { await store.sync() }
+        }
     }
     func removePending(_ key: String) {
         guard key != sending else { return }
@@ -162,7 +363,7 @@ private struct InboxDisk: Codable {
     }
     func refresh(_ store: AppStore, api: API) async {
         let id = api.credentials.id
-        guard store.credentials?.id == id else { return }
+        guard store.api?.credentials.id == id else { return }
         bind(id)
         guard !refreshing else { refreshAgain = true; return }
         refreshing = true
@@ -173,10 +374,13 @@ private struct InboxDisk: Codable {
         do {
             let capabilities = try await api.get("/v1/collaboration/capabilities", as: CollaborationCapabilities.self)
             guard accountID == id else { return }
-            supported = true; disk.capabilities = capabilities; warning = nil
-            if disk.selected.isEmpty, let first = recipients.first { disk.selected = first.id }
+            var changed = disk.capabilities != capabilities
+            if changed { disk.capabilities = capabilities }
+            updateAvailability(true)
+            if warning != nil { warning = nil }
+            if disk.selected.isEmpty, let first = recipients.first { disk.selected = first.id; changed = true }
             for request in disk.pending where !capabilities.paused {
-                guard accountID == id else { return }
+                guard store.api?.credentials.id == id, accountID == id else { return }
                 guard disk.pending.contains(where: { $0.id == request.id }) else { continue }
                 guard request.context.keys.allSatisfy({ key in
                     guard let r = store.record(key) else { return false }
@@ -184,8 +388,13 @@ private struct InboxDisk: Codable {
                 }) else { warning = "请先同步关联记录或处理冲突。"; continue }
                 sending = request.id
                 do {
-                    _ = try await api.send(path, body: request, as: CollaborationItem.self)
+                    let receipt = try await api.send(path, body: request, as: CollaborationItem.self)
                     guard accountID == id else { return }
+                    lastReceipt = (request.id, receipt)
+                    if request.source == "workout_editor", let workoutID = request.context.workoutID {
+                        if disk.lastWorkoutRequest == nil { disk.lastWorkoutRequest = [:] }
+                        disk.lastWorkoutRequest?[workoutID] = receipt.id
+                    }
                     disk.pending.removeAll { $0.id == request.id }; persist()
                 } catch { if accountID == id { warning = error.localizedDescription } }
                 sending = nil
@@ -203,13 +412,34 @@ private struct InboxDisk: Codable {
             }
             var seen = Set<String>()
             if !rows.isEmpty { disk.items = (rows + disk.items).filter { seen.insert($0.id).inserted } }
-            for item in disk.items where (item.waiting || details[item.id] != nil) && details[item.id]?.cursor != item.cursor {
+            for item in disk.items where (item.waiting || details[item.id] != nil ||
+                (item.status == "completed" && item.latestAgentMessageID == nil && disk.lastWorkoutRequest?.values.contains(item.id) == true))
+                && details[item.id]?.cursor != item.cursor {
                 try await load(item.id, api: api)
                 guard accountID == id else { return }
             }
-            persist()
+            // Revisions can change on every set. Only an actual new answer merits a notice.
+            // Initial history is still unread until displayed. Do not replay old banners.
+            let initialSync = disk.announcedReplies == nil && after == 0
+            if disk.announcedReplies == nil { disk.announcedReplies = [:] }
+            var newest: ReplyNotice?
+            for summary in rows {
+                let row = latest(summary)
+                guard let message = row.replyID,
+                      (disk.announcedReplies?[row.id] ?? 0) < message else { continue }
+                disk.announcedReplies?[row.id] = message
+                if (!initialSync || lastReceipt?.row.id == row.id) && newest == nil && (row.waiting || unread(row)) {
+                    newest = ReplyNotice(requestID: row.id, messageID: message)
+                }
+            }
+            if let newest { banner = newest }
+            if initialSync || changed || !rows.isEmpty { persist() }
+            // Fetch the new answer for its preview, without fetching the whole history on login.
+            if let newest, details[newest.requestID] == nil {
+                try? await load(newest.requestID, api: api)
+            }
         } catch let error as APIError where error.status == 404 {
-            if accountID == id { supported = false; warning = "资料服务需升级后才能接收协作请求。" }
+            if accountID == id { updateAvailability(false); warning = "资料服务需升级后才能接收协作请求。" }
         } catch { if accountID == id { warning = error.localizedDescription } }
     }
     func load(_ id: String, api: API) async throws {
@@ -229,10 +459,10 @@ private struct InboxDisk: Codable {
     }
     func decide(_ proposal: WorkoutProposal, accept: Bool, store: AppStore) async throws {
         guard let api = store.api, api.credentials.id == accountID else { throw APIError(message:"请先连接工作区。") }
+        try beginResolution([proposal.recordID], store: store, rejecting: !accept)
+        defer { endResolution([proposal.recordID]) }
         if accept {
-            let record = store.record(proposal.recordID)
-            guard record?.conflict == nil, !store.pending.contains(where: { $0.recordID == proposal.recordID }),
-                  (record?.serverVersion ?? 0) == proposal.baseVersion else {
+            guard proposal.isCurrent(in: store) else {
                 await store.sync()
                 throw APIError(message: "训练进度在变化，请同步并重新核对差异。")
             }
@@ -241,6 +471,7 @@ private struct InboxDisk: Codable {
         let action = ResolveWorkoutProposalBody(decision: decision, expectedVersion: proposal.baseVersion,
             requestID: proposal.id + "-" + decision + "-" + String(proposal.baseVersion), mergedData: nil)
         _ = try await api.send("/v1/workout-proposals/" + proposal.id + "/resolve", body: action, as: ResolveWorkoutProposalResponse.self)
+        guard api.credentials.id == accountID else { return }
         await store.sync()
     }
 }
@@ -290,7 +521,7 @@ struct CollaborationEntry: View {
                     .foregroundStyle(BojiStyle.ink)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 42)
-                    .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                    .bojiSurface(.card, in: Capsule())
             }
             .buttonStyle(BojiPressStyle())
             .accessibilityIdentifier("collaborate_" + source)
@@ -329,11 +560,131 @@ struct CollaborationSheet: View {
         .paperSheet()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .presentationBackground { BojiAmbientCanvas(mood: .agent) }
+    }
+}
+
+struct CollaborationRoutingHeader: View {
+    @Environment(AppStore.self) private var store
+    @Binding var draft: CollaborationDraft
+    let recipients: [CollaborationRecipient]
+    private var box: CollaborationInbox { store.inbox }
+    private var receiver: CollaborationRecipient? { recipients.first { $0.id == draft.assignedActorID } }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Menu {
+                ForEach(recipients) { item in
+                    Button {
+                        BojiHaptics.tick()
+                        draft.assignedActorID = item.id
+                        if !item.canPropose { draft.mode = "advice" }
+                    } label: {
+                        let label = collaborationRecipientName(item, among: recipients)
+                        if item.id == draft.assignedActorID {
+                            Label(label, systemImage: "checkmark")
+                        } else {
+                            Text(label)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if let receiver {
+                        if let provider = receiver.computerProvider, let logo = computerAssets[provider] {
+                            Image("AgentLogo" + logo).resizable().scaledToFit().padding(4)
+                                .frame(width: 26, height: 26)
+                                .background(AgentBrand(rawValue: provider)?.surface ?? .white, in: Circle())
+                                .accessibilityHidden(true)
+                        } else {
+                            AgentBrandGlyph(name: receiver.name, size: 26, circular: true)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(collaborationRecipientName(receiver, among: recipients))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(BojiStyle.ink)
+                                .lineLimit(1)
+                            PickupLabel(recipient: receiver)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(BojiStyle.graphite)
+                                .lineLimit(1)
+                        }
+                    } else {
+                        Image(systemName: "sparkles").font(.caption.bold()).foregroundStyle(BojiStyle.ink)
+                        Text("选择 Agent").font(.subheadline.weight(.semibold)).foregroundStyle(BojiStyle.ink)
+                    }
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(BojiStyle.graphite)
+                }
+                .padding(.leading, 6)
+                .padding(.trailing, 11)
+                .frame(minHeight: 38)
+                .bojiSurface(.card, in: Capsule())
+            }
+
+            .accessibilityIdentifier("collaborationRecipient")
+
+            Spacer(minLength: 4)
+
+            Menu {
+                Button {
+                    BojiHaptics.tick()
+                    draft.mode = "advice"
+                } label: {
+                    Label("只给建议", systemImage: draft.mode == "advice" ? "checkmark" : "text.bubble")
+                }
+                if receiver?.canPropose == true && draft.source != "meal" {
+                    Button {
+                        BojiHaptics.tick()
+                        draft.mode = "proposal"
+                    } label: {
+                        Label("提案需我确认", systemImage: draft.mode == "proposal" ? "checkmark" : "slider.horizontal.3")
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(draft.mode == "proposal" ? BojiStyle.signal : BojiStyle.graphite.opacity(0.45))
+                        .frame(width: 6, height: 6)
+                    Text(draft.mode == "proposal" ? "提案需我确认" : "只给建议")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BojiStyle.ink)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(BojiStyle.graphite)
+                }
+                .padding(.horizontal, 11)
+                .frame(minHeight: 36)
+                .bojiSurface(
+                    draft.mode == "proposal"
+                        ? .accent
+                        : .card,
+                    in: Capsule()
+                )
+            }
+            .accessibilityIdentifier("collaborationMode")
+        }
+    }
+}
+
+struct KeyboardCollapseButton: View {
+    let dismiss: () -> Void
+    var body: some View {
+        Button(action: dismiss) {
+            Image(systemName: "keyboard.chevron.compact.down")
+                .font(.body.weight(.medium))
+                .foregroundStyle(BojiStyle.ink)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("收起键盘")
+        .accessibilityIdentifier("dismissAgentKeyboard")
     }
 }
 
 struct CollaborationComposer: View {
+    @Environment(\.scenePhase) private var phase
     enum PresentationMode { case inlineDock, sheet }
 
     @Environment(AppStore.self) private var store
@@ -350,24 +701,34 @@ struct CollaborationComposer: View {
     @State private var expanded = false
     @FocusState private var enteringPrompt: Bool
     @State private var submitted = false
+    @State private var lastSubmission: String?
     @State private var account = ""
     @State private var draft = CollaborationDraft(assignedActorID: "", prompt: "", mode: "advice", source: "agent", context: .init())
 
     private var box: CollaborationInbox { store.inbox }
-    private var receiver: CollaborationRecipient? { box.recipient(draft.assignedActorID) }
+    private var eligible: [CollaborationRecipient] {
+        box.recipients.filter { $0.computerProvider == nil || contextWorkout?.status == "in_progress" }
+    }
+    private var receiver: CollaborationRecipient? { eligible.first { $0.id == draft.assignedActorID } }
     private var key: String { [source, initial.workoutID ?? "", initial.exerciseID ?? "", initial.setID ?? ""].joined(separator: "-") }
     private var contextWorkout: Workout? { store.record(draft.context.workoutID ?? "")?.decoded(Workout.self) }
     private var focused: Exercise? { contextWorkout?.exercises.first { $0.id == draft.context.exerciseID } }
     private var compact: Bool { presentationMode == .inlineDock && source == "agent" && !expanded }
     private var canSend: Bool {
-        receiver != nil && !box.caps.paused
+        receiver != nil && receiver.flatMap { box.externalDestination($0) } == nil && !box.caps.paused
             && !draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && draft.prompt.count <= 12000
     }
 
     var body: some View {
         Group {
-            if presentationMode == .sheet {
+            if let receiver, let platform = box.externalDestination(receiver) {
+                VStack(alignment: .leading, spacing: 12) {
+                    recipientAndModeHeader
+                    OpenAgentButton(provider: platform)
+                    Text("在 " + platform.title + " 里直接输入问题。").font(.footnote).foregroundStyle(BojiStyle.graphite)
+                }.padding(.horizontal, presentationMode == .sheet ? 18 : 0)
+            } else if presentationMode == .sheet {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         recipientAndModeHeader
@@ -382,25 +743,28 @@ struct CollaborationComposer: View {
                 .scrollDismissesKeyboard(.interactively)
                 .bojiSoftScrollEdges()
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    floatingInputBar
-                        .padding(.horizontal, 16)
-                        .padding(.top, 6)
-                        .padding(.bottom, 10)
+                    floatingInputBar.bojiStickyDock()
                 }
             } else {
                 VStack(alignment: .leading, spacing: 10) {
-                    if compact && draft.prompt.isEmpty {
+                    if compact && draft.prompt.isEmpty && !enteringPrompt && lastSubmission == nil {
                         quickPromptsStrip
                     }
-                    recipientAndModeHeader
-                    if !compact {
-                        contextFocusCard
-                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    if let id = lastSubmission, draft.prompt.isEmpty, !enteringPrompt {
+                        submissionReceipt(id)
+                    }
+                    HStack(spacing: 4) {
+                        recipientAndModeHeader
+                        if enteringPrompt {
+                            KeyboardCollapseButton { enteringPrompt = false }
+                        }
+                    }
+                    if !compact && !enteringPrompt {
+                        ScrollView { contextFocusCard }.frame(maxHeight: 148)
                     }
                     floatingInputBar
                     ErrorNotice(message: error)
                 }
-                .animation(reduceMotion ? nil : BojiMotion.accordion, value: expanded)
             }
         }
         .foregroundStyle(BojiStyle.ink)
@@ -408,11 +772,15 @@ struct CollaborationComposer: View {
             account = id ?? ""
             draft = box.draft(key) ?? fresh(suggestion, proposal)
         }
-        .onChange(of: draft) { _, value in
-            if !submitted && store.credentials?.id == account {
-                box.saveDraft(key, value.prompt.isEmpty && value.context.keys.isEmpty ? nil : value)
-            }
+        .task(id: draft) {
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            saveDraft()
         }
+        .onChange(of: phase) { _, state in if state != .active { saveDraft() } }
+        .onChange(of: enteringPrompt) { _, typing in
+            if typing { expanded = false; lastSubmission = nil } else { saveDraft() }
+        }
+        .onDisappear { saveDraft() }
         .sheet(isPresented: $adding) {
             NavigationStack {
                 ScrollView {
@@ -455,7 +823,7 @@ struct CollaborationComposer: View {
                     }
                     .padding(16)
                 }
-                .pageCanvas(.agent)
+                .pageCanvas()
                 .navigationTitle("关联资料")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -467,92 +835,27 @@ struct CollaborationComposer: View {
     }
 
     private var recipientAndModeHeader: some View {
-        BojiGlassContainer(spacing: 10) {
-            HStack(spacing: 8) {
-                Menu {
-                    ForEach(box.recipients) { item in
-                        Button {
-                            BojiHaptics.tick()
-                            draft.assignedActorID = item.id
-                            if !item.canPropose { draft.mode = "advice" }
-                        } label: {
-                            let label = collaborationRecipientName(item, among: box.recipients)
-                            if item.id == draft.assignedActorID {
-                                Label(label, systemImage: "checkmark")
-                            } else {
-                                Text(label)
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        if let receiver {
-                            AgentBrandGlyph(name: receiver.name, size: 26, circular: true)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(collaborationRecipientName(receiver, among: box.recipients))
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(BojiStyle.ink)
-                                    .lineLimit(1)
-                                Text(receiver.role == "worker" ? "Mac 自动接手" : box.schedule(receiver.id))
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundStyle(BojiStyle.graphite)
-                                    .lineLimit(1)
-                            }
-                        } else {
-                            Image(systemName: "sparkles").font(.caption.bold()).foregroundStyle(BojiStyle.ink)
-                            Text("选择 Agent").font(.subheadline.weight(.semibold)).foregroundStyle(BojiStyle.ink)
-                        }
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(BojiStyle.graphite)
-                    }
-                    .padding(.leading, 6)
-                    .padding(.trailing, 11)
-                    .frame(minHeight: 38)
-                    .bojiLiquidGlass(.frost(tint: BojiStyle.card.opacity(0.62), interactive: true), in: Capsule())
-                }
+        CollaborationRoutingHeader(draft: $draft, recipients: eligible)
+    }
 
-                Spacer(minLength: 4)
+    private func saveDraft() {
+        guard !submitted, !account.isEmpty, store.credentials?.id == account else { return }
+        box.saveDraft(key, draft.prompt.isEmpty && draft.context.keys.isEmpty ? nil : draft)
+    }
 
-                Menu {
-                    Button {
-                        BojiHaptics.tick()
-                        draft.mode = "advice"
-                    } label: {
-                        Label("只给建议", systemImage: draft.mode == "advice" ? "checkmark" : "text.bubble")
-                    }
-                    if receiver?.canPropose == true && source != "meal" {
-                        Button {
-                            BojiHaptics.tick()
-                            draft.mode = "proposal"
-                        } label: {
-                            Label("提案需我确认", systemImage: draft.mode == "proposal" ? "checkmark" : "slider.horizontal.3")
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(draft.mode == "proposal" ? BojiStyle.signal : BojiStyle.graphite.opacity(0.45))
-                            .frame(width: 6, height: 6)
-                        Text(draft.mode == "proposal" ? "提案需我确认" : "只给建议")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(BojiStyle.ink)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(BojiStyle.graphite)
-                    }
-                    .padding(.horizontal, 11)
-                    .frame(minHeight: 36)
-                    .bojiLiquidGlass(
-                        draft.mode == "proposal"
-                            ? .frost(tint: BojiStyle.signal.opacity(0.20), interactive: true)
-                            : .frost(tint: BojiStyle.card.opacity(0.58), interactive: true),
-                        in: Capsule()
-                    )
-                }
-                .accessibilityIdentifier("collaborationMode")
+    @ViewBuilder private func submissionReceipt(_ id: String) -> some View {
+        if box.pending.contains(where: { $0.id == id }) {
+            Label(box.warning ?? "已保存在本机，等待同步", systemImage: "icloud.and.arrow.up")
+                .font(.caption).lineLimit(2)
+                .accessibilityIdentifier("agentSending")
+        } else if let row = box.receipt(for: id) {
+            NavigationLink { CollaborationDetail(item: row) } label: {
+                let name = box.recipient(row.assignedActorID)?.name ?? "Agent"
+                Text(name + " · " + (row.status == "queued" && box.recipient(row.assignedActorID)?.role == "agent" ? "待接手，点此查看指令" : row.state))
+                    .font(.caption.weight(.semibold)).lineLimit(1)
+                Image(systemName: "chevron.right").font(.caption2)
             }
+            .accessibilityIdentifier("agentReceipt")
         }
     }
 
@@ -581,7 +884,7 @@ struct CollaborationComposer: View {
                         .foregroundStyle(BojiStyle.ink)
                         .padding(.horizontal, 9)
                         .frame(minHeight: 26)
-                        .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                        .bojiSurface(.card, in: Capsule())
                 }
                 .buttonStyle(BojiPressStyle())
             }
@@ -717,30 +1020,29 @@ struct CollaborationComposer: View {
                     .foregroundStyle(BojiStyle.graphite)
             }
         }
-        .bojiFocusGlassCard(radius: 18, inset: 13, dark: false)
+        .bojiCard(radius: 18, inset: 13)
     }
 
     private var quickPromptsStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            BojiGlassContainer(spacing: 8) {
-                HStack(spacing: 7) {
-                    shortcut("调整训练", icon: "slider.horizontal.3", "请帮我调整本次训练，", true)
-                    shortcut("训练复盘", icon: "chart.line.uptrend.xyaxis", "请复盘最近一次训练并给出下次建议。")
-                    shortcut("安排下次", icon: "calendar.badge.plus", "请帮我安排下一次训练，", true)
-                    shortcut("分析饮食", icon: "fork.knife", "请分析今天已经吃过的食物和营养。")
-                }
+            HStack(spacing: 7) {
+                shortcut("调整训练", icon: "slider.horizontal.3", "请帮我调整本次训练，", true)
+                shortcut("训练复盘", icon: "chart.line.uptrend.xyaxis", "请复盘最近一次训练并给出下次建议。")
+                shortcut("安排下次", icon: "calendar.badge.plus", "请帮我安排下一次训练，", true)
+                shortcut("分析饮食", icon: "fork.knife", "请分析今天已经吃过的食物和营养。")
             }
         }
     }
 
     private var floatingInputBar: some View {
-        BojiGlassContainer(spacing: 10) {
+        Group {
             HStack(alignment: .bottom, spacing: 8) {
                 Menu {
-                    Button { adding = true } label: { Label("添加记录", systemImage: "plus.circle") }
+                    Button { enteringPrompt = false; adding = true } label: { Label("添加记录", systemImage: "plus.circle") }
                     if presentationMode == .inlineDock && source == "agent" {
                         Button {
-                            withAnimation(reduceMotion ? nil : BojiMotion.accordion) { expanded.toggle() }
+                            enteringPrompt = false
+                            expanded.toggle()
                         } label: {
                             Label(expanded ? "收起关联" : "查看关联", systemImage: expanded ? "chevron.down" : "paperclip")
                         }
@@ -751,7 +1053,7 @@ struct CollaborationComposer: View {
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(BojiStyle.ink)
                             .frame(width: 44, height: 44)
-                            .bojiLiquidGlass(.frost(interactive: true), in: Circle())
+                            .background(BojiStyle.sunk, in: Circle())
                         if !draft.context.keys.isEmpty {
                             Text("\(draft.context.keys.count)")
                                 .font(.system(size: 9.5, weight: .bold))
@@ -770,24 +1072,27 @@ struct CollaborationComposer: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 11)
                     .frame(minHeight: 44)
-                    .bojiLiquidGlass(.frost(tint: BojiStyle.card.opacity(0.68), interactive: false), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .background(BojiStyle.card, in: RoundedRectangle(cornerRadius: 20))
+                    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(BojiStyle.line).allowsHitTesting(false) }
                     .focused($enteringPrompt)
                     .accessibilityIdentifier("collaborationPrompt")
 
+                if enteringPrompt && presentationMode == .sheet {
+                    KeyboardCollapseButton { enteringPrompt = false }
+                }
                 Button {
                     BojiHaptics.pop()
                     submit()
                 } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(canSend ? BojiStyle.iron : BojiStyle.graphite.opacity(0.5))
-                        .frame(width: 44, height: 44)
-                        .bojiLiquidGlass(
-                            canSend ? .signalTint(interactive: true) : .frost(interactive: false),
-                            in: Circle()
-                        )
+                    Text(receiver.map { box.needsManualPickup($0) } == true ? "放入收件箱" : "发送")
+                        .font(.subheadline.bold())
+                        .lineLimit(1).padding(.horizontal, 10)
+                        .foregroundStyle(canSend ? BojiStyle.iron : BojiStyle.graphite)
+                        .frame(minWidth: 58, minHeight: 44)
+                        .background(canSend ? BojiStyle.signal : BojiStyle.sunk, in: Capsule())
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(BojiPressStyle(haptic: false))
+                .buttonStyle(.plain)
                 .accessibilityLabel("发送请求")
                 .accessibilityIdentifier("sendCollaboration")
                 .disabled(!canSend)
@@ -796,19 +1101,22 @@ struct CollaborationComposer: View {
     }
 
     private func fresh(_ text: String, _ wantsProposal: Bool) -> CollaborationDraft {
-        .init(assignedActorID: box.selected, prompt: text, mode: wantsProposal && box.recipient(box.selected)?.canPropose == true ? "proposal" : "advice", source: source, context: initial)
+        let live = store.record(initial.workoutID ?? "")?.decoded(Workout.self)?.status == "in_progress"
+        let available = box.recipients.filter { $0.computerProvider == nil || live }
+        let target = available.first { $0.id == box.selected } ?? available.first
+        return .init(assignedActorID: target?.id ?? "", prompt: text, mode: wantsProposal && target?.canPropose == true ? "proposal" : "advice", source: source, context: initial)
     }
 
     private func shortcut(_ title: String, icon: String, _ text: String, _ wantsProposal: Bool = false) -> some View {
         Button {
             BojiHaptics.tap()
             draft = fresh(text, wantsProposal)
-            if title == "分析饮食" { draft.context.recordIDs = store.today("meal").map(\.id) }
+            if title == "分析饮食" { draft.context.recordIDs = store.todayMeals.map(\.record.id) }
             if title == "训练复盘" {
                 draft.context.workoutID = TrainingReport.eligible(store.analyticsEntries, now: Date()).max { $0.occurredAt < $1.occurredAt }?.id
             }
             if title == "调整训练" {
-                draft.context.workoutID = store.openWorkoutSessions.first?.id ?? ScheduledWorkout.on(Date(), calendar: .current, workouts: trainingHomeWorkouts(store)).first?.id
+                draft.context.workoutID = store.openWorkoutSessions.first?.id ?? ScheduledWorkout.on(Date(), calendar: .current, workouts: store.recordIndex.workouts).first?.id
             }
             expanded = !draft.context.keys.isEmpty
         } label: {
@@ -817,14 +1125,18 @@ struct CollaborationComposer: View {
                 .foregroundStyle(BojiStyle.ink)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 7)
-                .bojiLiquidGlass(.frost(tint: BojiStyle.card.opacity(0.6), interactive: true), in: Capsule())
+                .bojiSurface(.card, in: Capsule())
         }
         .buttonStyle(BojiPressStyle(haptic: false))
     }
 
     private func submit() {
+        guard canSend, !submitted else { return }
         do {
-            try box.enqueue(draft, key: key, store: store)
+            var outgoing = draft
+            outgoing.prompt = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+            try box.enqueue(outgoing, key: key, store: store)
+            lastSubmission = outgoing.id
             enteringPrompt = false
             submitted = close != nil
             draft = fresh("", false)
@@ -841,41 +1153,24 @@ struct CollaborationList: View {
     private var box: CollaborationInbox { store.inbox }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let selected = box.recipient(box.selected) {
-                HStack(spacing: 10) {
-                    AgentBrandGlyph(name: selected.name, size: 32, circular: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(collaborationRecipientName(selected, among: box.recipients))
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(BojiStyle.ink)
-                        Text(selected.lastCheck.map { "上次检查 " + dateFromISO($0).formatted(.relative(presentation: .named)) } ?? "等待首次检查")
-                            .font(.caption2)
-                            .foregroundStyle(BojiStyle.graphite)
-                    }
+        LazyVStack(alignment: .leading, spacing: 12) {
+            if box.ready {
+                HStack {
+                    Text("协作收件箱").font(.headline)
                     Spacer()
                     NavigationLink { DeliveryPreferences() } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: selected.role == "worker" ? "desktopcomputer" : "clock")
-                                .font(.system(size: 10, weight: .semibold))
-                            Text(selected.role == "worker" ? "Mac 接手" : box.schedule(selected.id))
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .foregroundStyle(BojiStyle.ink)
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 30)
-                        .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                        Label("接收设置", systemImage: "slider.horizontal.3")
+                            .font(.caption.weight(.semibold)).frame(minHeight: 44)
                     }
                     .buttonStyle(BojiPressStyle())
                 }
-                .bojiFocusGlassCard(radius: 18, inset: 12, dark: false)
             }
             if box.caps.paused {
                 Label("协作已暂停，待发送请求保留在本机。", systemImage: "pause.circle.fill")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(BojiStyle.warn)
                     .padding(.horizontal, 12).padding(.vertical, 8)
-                    .bojiLiquidGlass(.frost(tint: BojiStyle.warn.opacity(0.14), interactive: false), in: Capsule())
+                    .bojiSurface(.caution, in: Capsule())
             }
             ErrorNotice(message: box.warning)
             ForEach(box.pending) { draft in
@@ -895,11 +1190,12 @@ struct CollaborationList: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(BojiStyle.ink)
                         .padding(.horizontal, 9).padding(.vertical, 5)
-                        .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                        .bojiSurface(.card, in: Capsule())
                 }
                 .agentCard(16, inset: 12)
             }
-            let waiting = box.items.filter(\.waiting)
+            let rows = box.items.map { box.latest($0) }
+            let waiting = rows.filter(\.waiting)
             if !waiting.isEmpty {
                 HStack(spacing: 6) {
                     Text("等待你处理").font(BojiType.sectionTitle)
@@ -912,7 +1208,10 @@ struct CollaborationList: View {
                 }
             }
             ForEach(waiting) { row in link(row) }
-            let rest = box.items.filter { !$0.waiting }
+            let unread = rows.filter { box.unread($0) }
+            if !unread.isEmpty { Text("新回复").font(BojiType.sectionTitle) }
+            ForEach(unread) { row in link(row) }
+            let rest = rows.filter { !$0.waiting && !box.unread($0) }
             if !rest.isEmpty { Text("最近协作").font(BojiType.sectionTitle).padding(.top, 2) }
             ForEach(Array(rest.prefix(all ? rest.count : 5))) { row in link(row) }
             if rest.count > 5 {
@@ -922,11 +1221,11 @@ struct CollaborationList: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(BojiStyle.ink)
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
+                .bojiSurface(.card, in: Capsule())
                 .buttonStyle(BojiPressStyle())
             }
             if box.ready && box.items.isEmpty && box.pending.isEmpty {
-                Text("从下方发起第一项协作，或在训练中选择「与 Agent 协作」。")
+                Text("在下方选择接收者，也可以在训练时点「求助」。")
                     .font(.caption)
                     .foregroundStyle(BojiStyle.graphite)
             }
@@ -935,7 +1234,16 @@ struct CollaborationList: View {
         .padding(.vertical, 10)
     }
 
-    private func link(_ row: CollaborationItem) -> some View {
+    @ViewBuilder private func link(_ row: CollaborationItem) -> some View {
+        if row.source == "workout_editor" || (box.workoutKey(row) != nil && row.proposal == nil && (row.waiting || box.unread(row))) {
+            Button { box.show(row) } label: {
+                ReplySummary(item: row, expanded: row.waiting || box.unread(row))
+            }.buttonStyle(BojiPressStyle()).accessibilityIdentifier("inboxReply_" + row.status)
+        } else {
+            originalLink(row)
+        }
+    }
+    private func originalLink(_ row: CollaborationItem) -> some View {
         let recipient = box.recipient(row.assignedActorID)
         let actorName = recipient?.name ?? "连接已失效"
         return NavigationLink { CollaborationDetail(item: row) } label: {
@@ -958,7 +1266,7 @@ struct CollaborationList: View {
                 }
                 if let item = box.details[row.id], row.waiting && item.cursor == row.cursor {
                     if let p = item.proposal {
-                        Text(p.summary).font(.subheadline).foregroundStyle(BojiStyle.ink).lineLimit(2)
+                        Text(p.headline(in: store)).font(.subheadline).foregroundStyle(BojiStyle.ink).lineLimit(2)
                     } else if let body = item.messages?.last?.body {
                         Text(body).font(.subheadline).foregroundStyle(BojiStyle.ink).lineLimit(2)
                     }
@@ -968,7 +1276,7 @@ struct CollaborationList: View {
                     .foregroundStyle(BojiStyle.graphite)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .bojiFocusGlassCard(radius: 18, inset: 13, dark: false, tint: row.waiting ? BojiStyle.signal.opacity(0.08) : nil)
+            .bojiCard(radius: 18, inset: 13, surface: row.waiting ? .accent : .card)
         }
         .buttonStyle(BojiPressStyle())
         .accessibilityIdentifier("collaborationRow_" + row.status)
@@ -986,13 +1294,20 @@ struct CollaborationDetail: View {
     @State private var summary = ""
     @State private var copied = false
     @State private var undoing = false
+    @State private var declining: WorkoutProposal?
     @FocusState private var composing: Bool
 
     private var box: CollaborationInbox { store.inbox }
     private var row: CollaborationItem { box.details[item.id] ?? item }
     private var canReply: Bool { !["cancelled", "expired"].contains(row.status) }
     private var latest: Bool { row.cursor == box.items.first(where: { $0.id == row.id })?.cursor }
-    private var reply: Binding<String> { Binding(get: { box.reply(item.id) }, set: { box.saveReply(item.id, $0) }) }
+    @State private var reply = ""
+    @State private var replyAccount: String?
+    @Environment(\.scenePhase) private var phase
+    private func persistReply() {
+        guard let replyAccount, replyAccount == store.credentials?.id else { return }
+        box.saveReply(item.id, reply)
+    }
     private var actorName: String {
         if let rec = box.recipient(row.assignedActorID) {
             return collaborationRecipientName(rec, among: box.recipients)
@@ -1010,43 +1325,45 @@ struct CollaborationDetail: View {
                 }
 
                 ForEach(row.messages ?? []) { message in
-                    messageBubble(message)
+                    if message.kind == "awaiting_approval", row.proposal != nil {
+                        DisclosureGroup("查看 Agent 当时的说明") { messageBubble(message) }
+                            .font(.subheadline).foregroundStyle(BojiStyle.graphite)
+                    } else {
+                        messageBubble(message).onAppear { if row.replyID == message.id { box.read(row) } }
+                    }
                 }
 
                 if let p = row.proposal, let next = p.decodedWorkout {
                     BojiWorkoutProposalCard(
                         actorName: actorName,
                         badge: p.baseVersion == 0 ? "新建单次训练" : "仅调整本次训练",
-                        summary: p.summary,
+                        summary: p.headline(in: store),
                         previous: store.record(p.recordID)?.decoded(Workout.self),
                         next: next,
                         footerHint: "保留已记录的组，长期计划不变",
                         disabled: !latest || busy
                     ) {
-                        BojiGlassContainer(spacing: 10) {
-                            VStack(spacing: 8) {
-                                Button {
-                                    composing = false
-                                    run { try await box.decide(p, accept: true, store: store) }
-                                } label: {
-                                    HStack(spacing: 7) {
-                                        Image(systemName: "checkmark")
-                                            .font(.subheadline.weight(.bold))
-                                            .foregroundStyle(BojiStyle.signal)
-                                        Text("采纳调整")
-                                    }
+                        VStack(spacing: 8) {
+                            Button {
+                                composing = false
+                                run { try await box.decide(p, accept: true, store: store) }
+                            } label: {
+                                HStack(spacing: 7) {
+                                    Image(systemName: "checkmark")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(BojiStyle.signal)
+                                    Text("采纳调整")
                                 }
-                                .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
-                                .accessibilityIdentifier("collaborationAccept")
+                            }
+                            .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
+                            .disabled(!p.isCurrent(in: store) || box.blocked(p.recordID, store: store))
+                            .accessibilityIdentifier("collaborationAccept")
 
-                                HStack(spacing: 8) {
-                                    Button("继续讨论") { composing = true }
-                                        .buttonStyle(BojiSecondaryButtonStyle())
-                                    Button("忽略") {
-                                        run { try await box.decide(p, accept: false, store: store) }
-                                    }
+                            HStack(spacing: 8) {
+                                Button("继续讨论") { composing = true }
                                     .buttonStyle(BojiSecondaryButtonStyle())
-                                }
+                                Button("保持原计划") { declining = p }
+                                .buttonStyle(BojiSecondaryButtonStyle())
                             }
                         }
                     }
@@ -1067,51 +1384,69 @@ struct CollaborationDetail: View {
         .scrollDismissesKeyboard(.interactively)
         .agentCanvas()
         .navigationTitle("协作详情")
+        .alert("拒绝这次调整？", isPresented: Binding(get: { declining != nil }, set: { if !$0 { declining = nil } }),
+               presenting: declining) { proposal in
+            Button("取消", role: .cancel) {}
+            Button("确认拒绝", role: .destructive) {
+                run { try await box.decide(proposal, accept: false, store: store) }
+            }
+        } message: { _ in Text("保持原计划，提案将移入最近协作。") }
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.sync() }
         .task(id: item.id) {
             guard let api = store.api else { return }
+            replyAccount = api.credentials.id
+            reply = box.reply(item.id)
             do { try await box.load(item.id, api: api) } catch { self.error = error.localizedDescription }
         }
+        .task(id: reply) {
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            persistReply()
+        }
+        .onDisappear { persistReply() }
+        .onChange(of: phase) { _, state in if state != .active { persistReply() } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 6) {
                 ErrorNotice(message: error)
                 if canReply && !transferring {
-                    let replyTrimmed = reply.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let replyTrimmed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
                     let sendEnabled = !busy && latest && !replyTrimmed.isEmpty
-                    BojiGlassContainer(spacing: 10) {
-                        HStack(alignment: .bottom, spacing: 8) {
-                            TextField("追问或补充信息…", text: reply, axis: .vertical)
-                                .font(BojiType.body)
-                                .lineLimit(1...4)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 11)
-                                .frame(minHeight: 44)
-                                .bojiLiquidGlass(.frost(tint: BojiStyle.card.opacity(0.72), interactive: false), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                                .focused($composing)
-                                .accessibilityIdentifier("collaborationReply")
+                    HStack(alignment: .bottom, spacing: 8) {
+                        TextField("追问或补充信息…", text: $reply, axis: .vertical)
+                            .font(BojiType.body)
+                            .lineLimit(1...4)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11)
+                            .frame(minHeight: 44)
+                            .bojiSurface(.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .focused($composing)
+                            .disabled(busy)
+                            .accessibilityIdentifier("collaborationReply")
 
-                            Button {
-                                BojiHaptics.pop()
-                                composing = false
-                                let value = reply.wrappedValue
-                                run { try await box.act(row, "messages", store: store, prompt: value) }
-                            } label: {
-                                Image(systemName: "arrow.up")
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(sendEnabled ? BojiStyle.iron : BojiStyle.graphite.opacity(0.5))
-                                    .frame(width: 44, height: 44)
-                                    .bojiLiquidGlass(sendEnabled ? .signalTint(interactive: true) : .frost(interactive: false), in: Circle())
+                        if composing { KeyboardCollapseButton { composing = false } }
+                        Button {
+                            BojiHaptics.pop()
+                            composing = false
+                            persistReply()
+                            run {
+                                try await box.act(row, "messages", store: store, prompt: replyTrimmed)
+                                reply = ""
                             }
-                            .buttonStyle(BojiPressStyle(haptic: false))
-                            .disabled(!sendEnabled)
-                            .accessibilityLabel("发送")
-                            .accessibilityIdentifier("collaborationSendReply")
+                        } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(sendEnabled ? BojiStyle.iron : BojiStyle.graphite.opacity(0.5))
+                                .frame(width: 44, height: 44)
+                                .bojiSurface(sendEnabled ? .signal : .card, in: Circle())
                         }
+                        .buttonStyle(BojiPressStyle(haptic: false))
+                        .disabled(!sendEnabled)
+                        .accessibilityLabel("发送")
+                        .accessibilityIdentifier("collaborationSendReply")
                     }
                 }
             }
-            .agentDock()
+            .bojiStickyDock()
         }
     }
 
@@ -1149,7 +1484,7 @@ struct CollaborationDetail: View {
                 }
             }
         }
-        .bojiFocusGlassCard(radius: 18, inset: 13, dark: false)
+        .bojiCard(radius: 18, inset: 13)
     }
 
     private var queuedHandoffCard: some View {
@@ -1158,10 +1493,17 @@ struct CollaborationDetail: View {
                 Image(systemName: "paperplane.fill").font(.caption).foregroundStyle(BojiStyle.ink)
                 Text("等待对方领取").font(.subheadline.weight(.semibold))
             }
+            if let recipient = box.recipient(row.assignedActorID), recipient.role == "worker" {
+                PickupLabel(recipient: recipient).font(.subheadline.weight(.semibold))
+                Text("只有指定的 Mac 可以领取。可以继续训练，或在下方转交其他连接。")
+                    .font(.footnote).foregroundStyle(BojiStyle.graphite)
+            } else if !box.caps.paused, let recipient = box.recipient(row.assignedActorID),
+                      let platform = box.externalDestination(recipient) {
+                OpenAgentButton(provider: platform)
+            } else if !box.caps.paused, box.recipient(row.assignedActorID) != nil {
             Button {
                 BojiHaptics.tap()
-                UIPasteboard.general.setItems([["public.utf8-plain-text": "请通过 Boji MCP 调用 get_request 读取事项 \(item.id)，核对权限和版本，再用 claim_request 领取。使用返回的 task.id 处理并交回结果。"]],
-                    options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+                row.copyPickupInstruction()
                 copied = true
             } label: {
                 Label(copied ? "已复制领取指令" : "立即交给对方 · 复制指令", systemImage: copied ? "checkmark" : "doc.on.doc")
@@ -1169,29 +1511,28 @@ struct CollaborationDetail: View {
             .buttonStyle(BojiSecondaryButtonStyle())
 
             if copied {
-                BojiGlassContainer(spacing: 10) {
-                    HStack(spacing: 8) {
-                        Link(destination: URL(string: "https://chatgpt.com/")!) {
-                            Label("打开 ChatGPT", systemImage: "arrow.up.right")
-                                .font(.caption.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 36)
-                                .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
-                        }
-                        Link(destination: URL(string: "https://claude.ai/")!) {
-                            Label("打开 Claude", systemImage: "arrow.up.right")
-                                .font(.caption.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 36)
-                                .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
-                        }
+                HStack(spacing: 8) {
+                    Link(destination: URL(string: "https://chatgpt.com/")!) {
+                        Label("打开 ChatGPT", systemImage: "arrow.up.right")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .bojiSurface(.card, in: Capsule())
                     }
-                    .foregroundStyle(BojiStyle.ink)
+                    Link(destination: URL(string: "https://claude.ai/")!) {
+                        Label("打开 Claude", systemImage: "arrow.up.right")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .bojiSurface(.card, in: Capsule())
+                    }
                 }
+                .foregroundStyle(BojiStyle.ink)
                 Text("粘贴到指定连接所在的客户端，复制不代表对方已接手。")
                     .font(.caption2)
                     .foregroundStyle(BojiStyle.graphite)
             }
+            }
         }
-        .bojiFocusGlassCard(radius: 18, inset: 14, dark: false)
+        .bojiCard(radius: 18, inset: 14)
     }
 
     @ViewBuilder
@@ -1226,8 +1567,8 @@ struct CollaborationDetail: View {
                             if isUser {
                                 RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BojiStyle.ink)
                             } else {
-                                Color.clear.bojiLiquidGlass(
-                                    .frost(tint: BojiStyle.card.opacity(0.76), interactive: false),
+                                Color.clear.bojiSurface(
+                                    .card,
                                     in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                                 )
                             }
@@ -1239,7 +1580,7 @@ struct CollaborationDetail: View {
     }
 
     private func acceptedReceiptCard(_ saved: CollaborationItem.Accepted) -> some View {
-        let canUndo = store.record(saved.recordID)?.serverVersion == saved.version
+        let canUndo = box.canUndo(saved, store: store)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill")
@@ -1273,17 +1614,12 @@ struct CollaborationDetail: View {
             .confirmationDialog("仅在训练尚无后续修改时撤销。", isPresented: $undoing) {
                 Button("确认撤销", role: .destructive) {
                     run {
-                        guard let api = store.api, !store.pending.contains(where: { $0.recordID == saved.recordID }),
-                              store.record(saved.recordID)?.conflict == nil else {
-                            throw APIError(message: "请先同步本机训练。")
-                        }
-                        _ = try await api.send("/v1/tasks/" + saved.taskID + "/undo", body: TaskUndoBody(), as: EmptyResponse.self)
-                        await store.sync()
+                        try await box.undo(saved, store: store)
                     }
                 }
             }
         }
-        .bojiFocusGlassCard(radius: 18, inset: 14, dark: false, tint: BojiStyle.signal.opacity(0.10))
+        .bojiCard(radius: 18, inset: 14, surface: .accent)
     }
 
     @ViewBuilder
@@ -1292,37 +1628,35 @@ struct CollaborationDetail: View {
         let hasCancel = canReply && row.status != "completed"
         let hasRetry = row.status == "failed"
         if hasTransfer || hasCancel || hasRetry {
-            BojiGlassContainer(spacing: 10) {
-                HStack(spacing: 8) {
-                    if hasRetry {
-                        Button("重试") { run { try await box.act(row, "retry", store: store) } }
+            HStack(spacing: 8) {
+                if hasRetry {
+                    Button("重试") { run { try await box.act(row, "retry", store: store) } }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BojiStyle.ink)
+                        .padding(.horizontal, 12).frame(minHeight: 36)
+                        .bojiSurface(.card, in: Capsule())
+                        .buttonStyle(BojiPressStyle())
+                }
+                if hasTransfer {
+                    Button {
+                        withAnimation(reduceMotion ? nil : BojiMotion.accordion) { transferring.toggle() }
+                    } label: {
+                        Label(transferring ? "取消转交" : "转交其他 Agent", systemImage: "arrow.triangle.swap")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(BojiStyle.ink)
                             .padding(.horizontal, 12).frame(minHeight: 36)
-                            .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
-                            .buttonStyle(BojiPressStyle())
+                            .bojiSurface(.card, in: Capsule())
                     }
-                    if hasTransfer {
-                        Button {
-                            withAnimation(reduceMotion ? nil : BojiMotion.accordion) { transferring.toggle() }
-                        } label: {
-                            Label(transferring ? "取消转交" : "转交其他 Agent", systemImage: "arrow.triangle.swap")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(BojiStyle.ink)
-                                .padding(.horizontal, 12).frame(minHeight: 36)
-                                .bojiLiquidGlass(.frost(interactive: true), in: Capsule())
-                        }
+                    .buttonStyle(BojiPressStyle())
+                }
+                Spacer()
+                if hasCancel {
+                    Button("取消事项") { run { try await box.act(row, "cancel", store: store) } }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BojiStyle.danger)
+                        .padding(.horizontal, 12).frame(minHeight: 36)
+                        .bojiSurface(.destructive, in: Capsule())
                         .buttonStyle(BojiPressStyle())
-                    }
-                    Spacer()
-                    if hasCancel {
-                        Button("取消事项") { run { try await box.act(row, "cancel", store: store) } }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(BojiStyle.danger)
-                            .padding(.horizontal, 12).frame(minHeight: 36)
-                            .bojiLiquidGlass(.frost(tint: BojiStyle.danger.opacity(0.08), interactive: true), in: Capsule())
-                            .buttonStyle(BojiPressStyle())
-                    }
                 }
             }
         }
@@ -1366,7 +1700,7 @@ struct CollaborationDetail: View {
             .buttonStyle(BojiPrimaryButtonStyle(tone: .ink))
             .disabled(busy || !latest || target.isEmpty || summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .bojiFocusGlassCard(radius: 18, inset: 14, dark: false)
+        .bojiCard(radius: 18, inset: 14)
     }
 
     private func author(_ message: CollaborationItem.Message) -> String {
@@ -1385,7 +1719,7 @@ struct CollaborationDetail: View {
     }
 }
 
-// MARK: - 方案 C × 方案 A：半屏紧凑苹果极简 × iOS 26 液态玻璃训练提案对比卡
+// MARK: - 训练提案对比卡
 
 struct BojiWorkoutProposalCard<Actions: View>: View {
     let actorName: String
@@ -1602,7 +1936,7 @@ struct BojiWorkoutProposalCard<Actions: View>: View {
 
             actions()
         }
-        .bojiFocusGlassCard(radius: 22, inset: 15, dark: false)
+        .bojiCard(radius: 22, inset: 15)
         .disabled(disabled)
         .sheet(isPresented: $showPreviousSheet) {
             if let previous {
@@ -1618,7 +1952,7 @@ struct BojiWorkoutProposalCard<Actions: View>: View {
                         }
                         .padding(18)
                     }
-                    .pageCanvas(.agent)
+                    .pageCanvas()
                     .navigationTitle("原训练安排")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
@@ -1978,7 +2312,7 @@ struct BojiWorkoutProposalCard<Actions: View>: View {
 
     private func shortLoadSuffix(_ ex: Exercise) -> String {
         if let w = ex.targets?.weightKg ?? ex.sets.first(where: { $0.skipped != true })?.weightKg {
-            return " · \(w.short) kg"
+            return " · \(w.massText)"
         }
         if let r = ex.targets?.reps ?? ex.sets.first(where: { $0.skipped != true })?.reps {
             return " · \(r) 次"
@@ -1987,8 +2321,8 @@ struct BojiWorkoutProposalCard<Actions: View>: View {
     }
 
     private func setMetricLine(_ set: TrainingSet, fallback: String) -> String {
-        if let w = set.weightKg, let r = set.reps { return "\(w.short)kg×\(r)" }
-        if let w = set.weightKg { return "\(w.short) kg" }
+        if let w = set.weightKg, let r = set.reps { return "\(w.massText)×\(r)" }
+        if let w = set.weightKg { return "\(w.massText)" }
         if let r = set.reps { return "\(r) 次" }
         if let s = set.durationSeconds { return "\(s.short) 秒" }
         if let d = set.distanceKm { return "\(d.short) km" }
@@ -2045,7 +2379,7 @@ struct DeliveryPreferences: View {
                 if let actor = box.recipient(box.selected) {
                     if actor.role == "worker" {
                         BojiSectionCard(title: "接收方式") {
-                            Label("指定的 Mac 执行端在线时会自动领取协作请求。", systemImage: "desktopcomputer")
+                            Label { PickupLabel(recipient: actor) } icon: { Image(systemName: "desktopcomputer") }
                                 .font(.subheadline)
                                 .foregroundStyle(BojiStyle.ink)
                         }

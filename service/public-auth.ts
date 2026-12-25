@@ -21,7 +21,10 @@ export interface InviteBackend {
   claim(token:string,info:{clientName:string,origin:string|null}):Promise<{approvalID:string,code:string,name:string,access:string,account?:PairingAccount|null}>;
   status(token:string,approvalID:string):Promise<{status:'pending'|'approved'|'denied'|'expired',credential?:string}>;
 }
-const inviteCredential=/^(a[0-9a-f]{31}\.)?[A-Za-z0-9_-]{43}$/;
+const inviteCredential=/^((?:grok\.)?a[0-9a-f]{31}\.)?[A-Za-z0-9_-]{43}$/;
+// The hosted Grok Bot OAuth flow also registers a desktop loopback URI. Never
+// grant in-chat decisions to that URI or select a provider by its display name.
+export const grokCallback='https://www.cursor.com/agents/mcp/oauth/callback';
 
 type Token={clientID:string,grantID:string,used?:boolean};
 
@@ -32,6 +35,7 @@ export class PublicAuth implements OAuthServerProvider {
   readonly scope='boji';
   readonly prefix:string;
   invites?:InviteBackend;
+  grokInvites?:InviteBackend;
   credentialActive?:(credential:string)=>Promise<boolean>;
   constructor(readonly file:string,readonly issuer:string,readonly resource:string) {
     const url=new URL(issuer);
@@ -91,8 +95,12 @@ export class PublicAuth implements OAuthServerProvider {
     let invite:InviteClaim|undefined;
     if(inviteToken) {
       // Invite flow: ask the data service to open an approval on the phone; no code is typed here.
-      if(!this.invites){res.status(503).type('html').send(page(this.prefix,'连接波吉','<h1>暂时无法连接</h1><p>这个入口没有接到波吉资料服务。</p>'));return;}
-      try{invite={token:inviteToken,...await this.invites.claim(inviteToken,{clientName:client.client_name??'外部 Agent',origin:new URL(params.redirectUri).origin})};}
+      const grok=inviteToken.startsWith('grok.');
+      if(grok&&(params.redirectUri!==grokCallback||!params.state||!client.redirect_uris.includes(grokCallback)))
+        throw new InvalidTargetError('请从 Grok Bot 的云端连接器打开此邀请。');
+      const backend=grok?this.grokInvites:this.invites;
+      if(!backend){res.status(503).type('html').send(page(this.prefix,'连接波吉','<h1>暂时无法连接</h1><p>这个入口没有接到波吉资料服务。</p>'));return;}
+      try{invite={token:inviteToken,...await backend.claim(inviteToken,{clientName:grok?'Grok Bot':client.client_name??'外部 Agent',origin:new URL(params.redirectUri).origin})};}
       catch(error){res.status(400).type('html').send(page(this.prefix,'连接波吉','<h1>无法连接</h1><p>'+escape((error as Error).message||'这个邀请无效或已过期。')+'</p>'));return;}
     }
     const id=opaque(),nonce=opaque();this.clean();
@@ -108,6 +116,15 @@ export class PublicAuth implements OAuthServerProvider {
   waitingPage(id:string,clientName:string,redirectUri:string,invite:InviteClaim){
     const waitUrl=this.prefix+'/consent/wait?transaction='+encodeURIComponent(id);
     const statusUrl=this.prefix+'/consent/status?transaction='+encodeURIComponent(id);
+    if(invite.token.startsWith('grok.')){
+      const html=`<div class="eyebrow">BOJI · 首次授权</div><h1>连接 Grok Bot</h1>
+        <p class="lead">在发出邀请的波吉设备上核对账号和下方数字。数字不同，请拒绝连接。</p>
+        <div class="code">${escape(invite.code)}</div>
+        <div class="permission"><b>仅开放当前一节训练</b><p>Grok Bot 可以查看进行中或下一节待练的安排并给出提案。你在聊天卡片点采纳后，波吉才会修改未完成的组。可随时在波吉断开。</p></div>
+        <p class="return">确认后自动返回 Grok Bot。仅在你的个人账号中使用。</p>
+        <form method="post" action="${escape(this.prefix+'/consent')}"><input type="hidden" name="transaction" value="${escape(id)}"><button name="decision" value="deny">取消连接</button></form>`;
+      return page(this.prefix,'连接 Grok Bot',html,waitUrl,statusUrl);
+    }
     return page(this.prefix,'确认账户连接',`<div class="eyebrow">CONNECT · 账户授权</div><h1>在手机上确认，<br>即可完成连接。</h1><p class="lead"><strong>${escape(clientName)}</strong> 请求接入你的波吉资料，无需输入配对码。</p><ol class="progress" aria-label="连接进度"><li class="done"><b>01 · 已发起</b><span>授权请求已就绪</span></li><li class="active" data-step="2"><b>02 · 手机确认</b><span>在 App 核对账户与权限</span></li><li data-step="3"><b>03 · 完成</b><span>自动返回你的 Agent</span></li></ol>${pairingAccountCard(invite.account)}<ol class="steps"><li>打开波吉 App 的 Personal Agent</li><li>确认账户与权限，点「确认连接」</li></ol><div class="permission"><b>${invite.access==='write'?'读取和写入':'仅允许读取'}</b><p>${invite.access==='write'?'按你的要求读取和保存获准资料，每次修改均可撤销。':'仅读取获准资料，不修改任何记录。'}可随时在波吉 App 撤销。</p></div><p class="return">连接来源：${escape(this.formatOrigin(redirectUri))}<br>批准后本页会自动完成并返回；Agent 名字与头像可在 App 中修改。</p><form method="post" action="${escape(this.prefix+'/consent')}"><input type="hidden" name="transaction" value="${escape(id)}"><button name="decision" value="deny" formnovalidate>取消连接</button></form>`,waitUrl,statusUrl);
   }
   /** Polled by pairing.js via fetch without page flicker; issues the OAuth code once approved. */
@@ -116,7 +133,9 @@ export class PublicAuth implements OAuthServerProvider {
     if(!pending||!nonce||hash(nonce)!==pending.nonceHash||!pending.invite||!this.invites)throw new InvalidGrantError('授权页面已失效，请重新连接。');
     const redirect=new URL(pending.params.redirectUri);
     if(pending.params.state)redirect.searchParams.set('state',pending.params.state);
-    const status=await this.invites.status(pending.invite.token,pending.invite.approvalID);
+    const backend=pending.invite.token.startsWith('grok.')?this.grokInvites:this.invites;
+    if(!backend)throw new InvalidGrantError('连接服务不可用。');
+    const status=await backend.status(pending.invite.token,pending.invite.approvalID);
     if(status.status==='pending')return {status:'pending'};
     this.remove('pending',id);
     if(status.status!=='approved'||!status.credential){redirect.searchParams.set('error','access_denied');return {status:'denied',redirect:redirect.href};}

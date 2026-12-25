@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "boji": {
+      "url": "https://getboji.com/boji/chatgpt/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://getboji.com/boji/chatgpt/authorize",
+            "tokenUrl": "https://getboji.com/boji/chatgpt/token",
+            "registrationUrl": "https://getboji.com/boji/chatgpt/register",
+            "client": {
+              "mode": "dcr"
+            }
+          }
+        }
+      }
+    }
+  }
+}

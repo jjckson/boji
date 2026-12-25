@@ -143,7 +143,11 @@ struct WorkoutPreFlightEstimate {
         let percent: Int?
         var meter: Int { percent ?? 0 }
         var percentText: String { percent.map { "\($0)%" } ?? "—" }
-        let daysSinceLast: Int?
+        let hoursSinceLast: Int?
+        var intervalText: String {
+            guard let hours = hoursSinceLast else { return "近 7 天无记录" }
+            return hours == 0 ? "不足 1 小时" : "\(hours) 小时前"
+        }
         let weeklySets: Int
         let weeklyTarget: Int
         let recentSets: Int
@@ -151,20 +155,6 @@ struct WorkoutPreFlightEstimate {
         var title: String { muscle.title }
         var id: String { muscle.rawValue }
         var isFatigued: Bool { percent.map { $0 < 80 } ?? false }
-        var statusText: String {
-            guard let percent else { return "暂无记录" }
-            if percent >= 95 { return "已恢复" }
-            if percent >= 80 { return "状态良好" }
-            return "仍在恢复"
-        }
-        var detailText: String {
-            if let days = daysSinceLast {
-                if days == 0 { return "今日已练 \(recentSets) 组" }
-                if isFatigued { return "\(days) 天前 \(recentSets) 组" }
-                return "距上次 \(days) 天"
-            }
-            return "近 7 天未练"
-        }
     }
 
     struct PreWorkoutMemo {
@@ -225,6 +215,29 @@ struct WorkoutPreFlightEstimate {
         }
     }
 
+    struct Comparison {
+        let date: Date
+        let value: Double
+    }
+    struct Movement {
+        let name: String
+        let seconds: [Int]
+        let workSeconds: [Int]
+        let history: [Comparison]
+        let lastRPE: [Double?]
+        let setRPE: [Double?]
+        var predictedRPE: Double? { WorkoutPreFlightEstimate.mean(history.map(\.value)) }
+    }
+    let timeHistory: [Comparison]
+    let movements: [Movement]
+    var unallocatedSeconds: Int {
+        minutes * 60 - movements.reduce(0) { $0 + $1.seconds.reduce(0, +) }
+    }
+
+    private static func mean(_ values: [Double]) -> Double? {
+        values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+    }
+
     let minutes: Int
     let historicalSessions: Int
     let intensity: Intensity
@@ -256,8 +269,12 @@ struct WorkoutPreFlightEstimate {
         lastPracticeDays = prior.first.flatMap {
             calendar.dateComponents([.day], from: calendar.startOfDay(for: $0.at), to: calendar.startOfDay(for: now)).day
         }
-        let durations = prior.lazy.compactMap { TrainingAnalytics.recordedDuration($0.workout) }
-            .filter { (600...10_800).contains($0) }.prefix(3).sorted()
+        timeHistory = prior.lazy.compactMap { session -> Comparison? in
+            guard let seconds = TrainingAnalytics.recordedDuration(session.workout),
+                  (600...10_800).contains(seconds) else { return nil }
+            return Comparison(date: session.at, value: seconds / 60)
+        }.prefix(3).reversed()
+        let durations = timeHistory.map { $0.value * 60 }.sorted()
         historicalSessions = durations.count
 
         let compound: Set<String> = ["horizontal-press", "incline-press", "vertical-press", "horizontal-row",
@@ -291,6 +308,9 @@ struct WorkoutPreFlightEstimate {
             minutes = Int((median / 60).rounded())
         }
 
+        movements = Self.breakdown(draft: draft, prior: prior, minutes: minutes, setRest: setRest,
+                                    exerciseRestSeconds: exerciseRestSeconds)
+
         let effort = prior.first?.workout.exercises.flatMap(\.sets).filter(TrainingAnalytics.counted)
             .compactMap(\.exertion).filter { $0.isFinite && (0...10).contains($0) } ?? []
         let average = effort.isEmpty ? nil : effort.reduce(0, +) / Double(effort.count)
@@ -322,8 +342,8 @@ struct WorkoutPreFlightEstimate {
                 if let pr = prs[key]?.heaviest, let targetKg = exercise.targets?.weightKg, targetKg > 0 {
                     let gap = pr.weightKg - targetKg
                     if gap >= 0 && gap <= 5 {
-                        prHint = gap == 0 ? "\(exercise.name)追平历史最重 \(pr.weightKg.short) kg"
-                            : "\(exercise.name)距最重纪录仅差 \(gap.short) kg"
+                        prHint = gap == 0 ? "\(exercise.name)追平历史最重 \(pr.weightKg.massText)"
+                            : "\(exercise.name)距最重纪录仅差 \(gap.massText)"
                         break
                     }
                 }
@@ -399,7 +419,6 @@ struct WorkoutPreFlightEstimate {
         recoveries = targetSpecific.map { muscle in
             let last = lastTrainedAt[muscle]
             let hours = last.map { max(0, now.timeIntervalSince($0) / 3600) }
-            let days = last.map { localCal.dateComponents([.day], from: localCal.startOfDay(for: $0), to: localCal.startOfDay(for: now)).day ?? 0 }
             let recent = recentCounts[muscle, default: 0]
             let pct: Int?
             if let hours {
@@ -410,7 +429,7 @@ struct WorkoutPreFlightEstimate {
             } else {
                 pct = nil
             }
-            return MuscleRecovery(muscle: muscle, percent: pct, daysSinceLast: days,
+            return MuscleRecovery(muscle: muscle, percent: pct, hoursSinceLast: hours.map { Int($0) },
                                   weeklySets: weeklyCounts[muscle, default: 0],
                                   weeklyTarget: muscle.weeklyTarget, recentSets: recent)
         }
@@ -422,6 +441,69 @@ struct WorkoutPreFlightEstimate {
             memo = PreWorkoutMemo(source: "上次训练备注", text: note, isAgent: false)
         } else {
             memo = nil
+        }
+    }
+
+    private static func breakdown(draft: Workout, prior: [(workout: Workout, at: Date)], minutes: Int,
+                                  setRest: Int, exerciseRestSeconds: Int) -> [Movement] {
+        // Split the displayed total by planned work and breaks. Carry rounding
+        // across rows so that every second is accounted for exactly once.
+        let active = draft.exercises.filter { $0.sets.contains { $0.skipped != true } }
+        let weights = active.enumerated().map { index, exercise in
+            let count = exercise.sets.filter { $0.skipped != true }.count
+            return (0..<count).map { slot -> Double in
+                let cardio = exercise.kind == "cardio"
+                let work = cardio ? (exercise.targets?.durationSeconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 900) : 45
+                if slot + 1 < count { return work + (cardio ? 0 : Double(setRest)) }
+                return work + (index + 1 < active.count ? Double(max(0, exerciseRestSeconds)) : 0)
+            }
+        }
+        let total = weights.joined().reduce(0, +)
+        var elapsed = 0.0, assigned = 0
+        // A long session can include unlogged breaks. Never inflate set durations.
+        let budget = min(Double(minutes * 60), total.rounded())
+        var ratings: [String: [(Comparison, [Double?])]] = [:]
+        var needed = Set(active.map(TrainingAnalytics.key))
+        for session in prior {
+            if needed.isEmpty { break }
+            var sessionRatings: [String: [Double?]] = [:]
+            for exercise in session.workout.exercises {
+                let key = TrainingAnalytics.key(of: exercise)
+                guard needed.contains(key) else { continue }
+                let values = exercise.sets.map { set -> Double? in
+                    guard TrainingAnalytics.counted(set), let rpe = set.exertion, (0...10).contains(rpe) else { return nil }
+                    return rpe
+                }
+                sessionRatings[key, default: []].append(contentsOf: values)
+            }
+            for (key, values) in sessionRatings {
+                guard let value = Self.mean(values.compactMap { $0 }) else { continue }
+                ratings[key, default: []].append((Comparison(date: session.at, value: value), values))
+                if ratings[key]?.count == 3 { needed.remove(key) }
+            }
+        }
+        return zip(active, weights).map { exercise, slots in
+            let samples = ratings[TrainingAnalytics.key(of: exercise)] ?? []
+            var workSeconds: [Int] = []
+            let seconds = slots.map { weight in
+                elapsed += weight
+                let end = total.isFinite && total > 0 ? Int((elapsed / total * budget).rounded()) : assigned
+                let work = exercise.kind == "cardio" ? (exercise.targets?.durationSeconds ?? 900) : 45
+                let ratio = work.isFinite && work > 0 ? min(1, work / weight) : 1
+                workSeconds.append(Int((Double(end - assigned) * ratio).rounded()))
+                defer { assigned = end }
+                return end - assigned
+            }
+            let indices = exercise.sets.indices.filter { exercise.sets[$0].skipped != true }
+            let last = indices.map { index -> Double? in
+                guard let values = samples.first?.1, values.indices.contains(index) else { return nil }
+                return values[index]
+            }
+            let rpe = indices.map { index in
+                Self.mean(samples.compactMap { $0.1.indices.contains(index) ? $0.1[index] : nil })
+            }
+            return Movement(name: exercise.name, seconds: seconds, workSeconds: workSeconds,
+                            history: samples.reversed().map { $0.0 }, lastRPE: last, setRPE: rpe)
         }
     }
 }

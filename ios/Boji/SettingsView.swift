@@ -41,7 +41,7 @@ struct SettingsView: View {
                         settingsRow("连接与管理", icon: "sparkles") { ConnectOnboardingView() }
                             .accessibilityIdentifier("openConnectOnboarding")
                         Text(store.syncLabel).font(.caption).foregroundStyle(BojiStyle.graphite).accessibilityIdentifier("syncStatus")
-                        if store.credentials != nil {
+                        if store.isAccountLoggedIn {
                             Button("同步最新记录") { store.retryFailedUploads(); Task { await store.sync() } }
                                 .buttonStyle(BojiSecondaryButtonStyle())
                                 .disabled(store.syncBusy)
@@ -57,7 +57,7 @@ struct SettingsView: View {
                 BojiSectionCard(
                     title: "Apple 健康",
                     footer: HealthBridge.shared.isAvailable
-                        ? "训练结束后以力量训练或有氧写入「健身」，并与「我的」里的体重双向同步：最近 90 天的体重导入波吉，手动记录的体重写回「健康」。只写真实完成的组，每次训练只写一次。"
+                        ? "训练结束后以力量训练或有氧写入「健身」，并与「我的」里的体重双向同步：最近 90 天的体重导入波吉，登录后同步到资料服务，向获准访问身体数据的助手开放。手动记录的体重写回「健康」。只写真实完成的组，每次训练只写一次。"
                         : "这台设备不支持 Apple 健康。"
                 ) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -100,7 +100,17 @@ struct SettingsView: View {
                 }
 
                 ErrorNotice(message: error)
-                Text("波吉 0.1 · 今天比昨天更了解自己")
+                BojiSectionCard(title: "隐私与支持") {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Link("隐私政策", destination: URL(string: "https://getboji.com/zh/privacy/")!)
+                            .accessibilityIdentifier("privacyPolicy")
+                        Link("联系支持 · hello@getboji.com", destination: URL(string: "mailto:hello@getboji.com")!)
+                            .accessibilityIdentifier("contactSupport")
+                        Text("波吉用于健身记录。AI 建议可能出错，请根据身体状况决定是否采纳。")
+                            .font(.footnote).foregroundStyle(BojiStyle.graphite)
+                    }
+                }
+                Text("波吉 \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · 今天比昨天更了解自己")
                     .font(.caption).foregroundStyle(BojiStyle.graphite)
                     .frame(maxWidth: .infinity, alignment: .center)
             }

@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, readySimulator } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -9,6 +10,8 @@ import { createApp } from '../service/app.js';
 import { invitationURL } from '../service/connection-schema.js';
 import { connectMCP } from '../tests/mcp-client.js';
 import QRCode from 'qrcode';
+
+await acquireIOS();
 
 const deviceID=process.env.BOJI_PLAN_SIMULATOR_ID;
 assert.ok(deviceID,'Set BOJI_PLAN_SIMULATOR_ID to a dedicated Boji Plan UI Validation simulator.');
@@ -92,9 +95,9 @@ try {
   await app.listen({host:'127.0.0.1',port:8894});await control.listen({host:'127.0.0.1',port:8895});
   client=await connectMCP(app,{authorization:'Bearer '+agent.token},'connection-validation');
   writeFileSync(resource,JSON.stringify({invitationURL:url,validationURL:'http://localhost:8895',triggerToken:token}),{mode:0o600});
-  if(!wasBooted)execFileSync('/usr/bin/xcrun',['simctl','boot',deviceID]);
+  readySimulator(deviceID);
   try {execFileSync('/usr/bin/xcrun',['simctl','uninstall',deviceID,'com.jakksey.boji.fitness'],{stdio:'pipe'});} catch(error:any) {if(!String(error.stderr).includes('not installed'))throw error;}
-  runner=spawn('/usr/bin/xcodebuild',['-project','ios/Boji.xcodeproj','-scheme','Boji','-destination','platform=iOS Simulator,id='+deviceID,
+  runner=spawn('/usr/bin/xcodebuild',[...simulatorFlags, '-project','ios/Boji.xcodeproj','-scheme','Boji','-destination','platform=iOS Simulator,id='+deviceID,
     '-derivedDataPath','/private/tmp/boji-connection-build','-resultBundlePath',resolve(root,'Connection.xcresult'),'-only-testing:BojiUITests/BojiUITests/testQRPairRetryAndPhoneReceipt','-only-testing:BojiUITests/BojiUITests/testInvalidPairingInvitations','CODE_SIGN_IDENTITY=-','test'],{stdio:['ignore','pipe','pipe']});
   let log='';for(const stream of [runner.stdout,runner.stderr])stream?.on('data',bytes=>{log+=bytes;writeFileSync(resolve(root,'uitest.log'),log,{mode:0o600});});
   const exit=await new Promise((done,reject)=>{runner!.on('exit',done);runner!.on('error',reject);});

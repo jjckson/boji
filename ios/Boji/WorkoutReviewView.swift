@@ -34,7 +34,7 @@ private struct WorkoutReviewData {
         let reps = sets.compactMap(\.reps).reduce(0, +)
         let distance = sets.compactMap(\.distanceKm).reduce(0, +)
         let duration = sets.compactMap(\.durationSeconds).reduce(0, +)
-        if volume > 0 { return (volume.short, "KG") }
+        if volume > 0 { return (volume.massNumber, BojiMass.current.rawValue.uppercased()) }
         if reps > 0 { return (reps.formatted(), "次") }
         if distance > 0 { return (distance.short, "KM") }
         if duration > 0 { return (sessionClock(duration), "动作时长") }
@@ -48,8 +48,8 @@ private struct WorkoutReviewData {
 
     static func setLabel(_ set: TrainingSet) -> String {
         var parts: [String] = []
-        if let kg = set.weightKg, let reps = set.reps { parts.append("\(kg.short) kg × \(reps)") }
-        else if let kg = set.weightKg { parts.append("\(kg.short) kg") }
+        if let kg = set.weightKg, let reps = set.reps { parts.append("\(kg.massText) × \(reps)") }
+        else if let kg = set.weightKg { parts.append("\(kg.massText)") }
         else if let reps = set.reps { parts.append("\(reps) 次") }
         if let duration = set.durationSeconds { parts.append(sessionClock(duration)) }
         if let distance = set.distanceKm { parts.append("\(distance.short) km") }

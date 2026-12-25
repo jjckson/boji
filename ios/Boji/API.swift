@@ -4,6 +4,12 @@ import CryptoKit
 
 struct Credentials: Codable {
     var baseURL: String, token: String, id: String
+    /// nil is a pre-upgrade credential. Pairing alone never grants permission to upload.
+    var loginAccountID: String?
+    func permitsLogin(_ account: String, retained: String?) -> Bool {
+        guard !account.isEmpty, retained == nil || retained == account else { return false }
+        return (loginAccountID ?? retained) == account
+    }
 }
 enum AppKeychain {
     static let service = "com.jakksey.boji.fitness"
@@ -85,14 +91,6 @@ struct ResolveWorkoutProposalResponse: Decodable {
 }
 struct TasksResponse: Decodable { var tasks: [AgentTask] }
 struct ChangesResponse: Decodable { var changes: [Change] }
-struct EventsResponse: Decodable { var events: [TaskEvent] }
-struct NewTaskBody: Encodable {
-    var prompt: String, contextIDs: [String], requestID = newID(), timeZone = TimeZone.current.identifier
-    var purpose: String = "general", attachmentIDs: [String] = []
-    var intent: String?, modelTier: String?, focus: TrainingSetFocus?
-    var conversationID: String?
-}
-struct FollowupBody: Encodable { var prompt: String, requestID = newID(), modelTier: String? }
 struct PauseBody: Encodable { var agentPaused: Bool }
 struct UndoBody: Encodable { var changeIDs: [String], requestID = newID() }
 struct EmptyBody: Encodable {}
@@ -188,7 +186,7 @@ struct API {
         let key = PairingRetry.key(baseURL: base, code: cleanCode)
         let response = try await API(credentials: Credentials(baseURL: base, token: "", id: ""))
             .send("/v1/pair", body: PairBody(code: cleanCode, nonce: PairingRetry.nonce(for: key)), as: PairResponse.self)
-        let credentials = Credentials(baseURL: base, token: response.token, id: response.id)
+        let credentials = Credentials(baseURL: base, token: response.token, id: response.id, loginAccountID: "")
         try AppKeychain.save(credentials)
         UserDefaults.standard.removeObject(forKey: key)
         return credentials

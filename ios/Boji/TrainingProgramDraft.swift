@@ -35,7 +35,7 @@ extension TemplateExercise {
             else { parts.append("时间选填") }
         } else if let reps = targetReps { parts.append("\(reps) 次") }
         else { parts.append("次数选填") }
-        if let weight = targetWeightKg { parts.append((loadMode == "assisted" ? "辅助 " : optionalWeight ? "附加 " : "") + "\(weight.short) kg") }
+        if let weight = targetWeightKg { parts.append((loadMode == "assisted" ? "辅助 " : optionalWeight ? "附加 " : "") + "\(weight.massText)") }
         else if loadMode == "bodyweight" { parts.append("自重") }
         if let distance = targetDistanceKm { parts.append("\(distance.short) km") }
         return parts.joined(separator: " · ")
@@ -60,7 +60,7 @@ extension TrainingProgram {
             for exercise in day.template.exercises {
                 let values = [(exercise.targetWeightKg, 2000.0), (exercise.targetDurationSeconds, 604800.0), (exercise.targetDistanceKm, 10000.0)]
                 if exercise.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || exercise.name.count > 200 || !(1...50).contains(exercise.setCount) || !(0...10000).contains(exercise.targetReps ?? 0) || values.contains(where: { value, limit in value.map { !$0.isFinite || $0 < 0 || $0 > limit } ?? false }) {
-                    return .init(message: "请检查「\(prefix) · \(exercise.name)」的目标：组数 1–50，次数 0–10000，重量 0–2000 kg，时间 0–604800 秒，距离 0–10000 km。", dayID: day.id)
+                    return .init(message: "请检查「\(prefix) · \(exercise.name)」的目标：组数 1–50，次数 0–10000，重量 0–\(BojiMass.current.label(2000))，时间 0–604800 秒，距离 0–10000 km。", dayID: day.id)
                 }
             }
         }

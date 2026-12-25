@@ -8,8 +8,6 @@ struct TrainingActionCard: View {
     var onOpen: () -> Void
     var onExpand: () -> Void
     var onReplace: () -> Void
-    /// 保留参数以兼容调用点；当前统一使用长按菜单与展开抽屉进行更换。
-    var showSwipeHint = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var targetText: String {
@@ -20,10 +18,10 @@ struct TrainingActionCard: View {
         let load = ExerciseCatalog.load(id: exercise.catalogID)
         if exercise.kind == "strength", load == "bodyweight" || load == "assisted", exercise.targetDurationSeconds == nil {
             let reps = "\(exercise.setCount) × \(exercise.targetReps.map(String.init) ?? "—") 次"
-            return reps + " · " + (exercise.targetWeightKg.map { (load == "assisted" ? "辅助 " : "+") + "\($0.short) kg" } ?? "自重")
+            return reps + " · " + (exercise.targetWeightKg.map { (load == "assisted" ? "辅助 " : "+") + "\($0.massText)" } ?? "自重")
         }
         if exercise.kind == "strength", exercise.targetDurationSeconds == nil {
-            return "\(exercise.setCount) × \(exercise.targetReps.map(String.init) ?? "—") / " + (exercise.targetWeightKg.map { "\($0.short) kg" } ?? "— kg")
+            return "\(exercise.setCount) × \(exercise.targetReps.map(String.init) ?? "—") / " + (exercise.targetWeightKg.map { "\($0.massText)" } ?? "— \(BojiMass.current.rawValue)")
         }
         return "\(exercise.setCount) × \(exercise.planTarget.value) \(exercise.planTarget.unit)"
     }

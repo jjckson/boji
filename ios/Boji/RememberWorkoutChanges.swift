@@ -69,14 +69,14 @@ struct RememberWorkoutChanges: View {
                                 RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BojiStyle.line, lineWidth: 0.9)
                             }
                         }
-                        .bojiFocusGlassCard(radius: 18, inset: 12, dark: false)
+                        .bojiCard(radius: 18, inset: 12)
                     }
                 }
                 ErrorNotice(message: error)
             }
             .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 32)
         }
-        .pageCanvas(.trainingReady)
+        .pageCanvas()
         .navigationTitle("以后也这样练")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }

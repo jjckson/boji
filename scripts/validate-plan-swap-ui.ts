@@ -1,3 +1,4 @@
+import { acquireIOS, simulatorFlags, readySimulator } from './ios-queue.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -5,6 +6,8 @@ import { resolve } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { Store } from '../service/store.js';
 import { createApp } from '../service/app.js';
+
+await acquireIOS();
 
 // 计划页换动作验收：隔离资料库预置一个两动作的循环计划（腿举、高位下拉）。App 在计划页右滑第一个动作，
 // 直接打开换动作（不先进入训练页），候选不问原因、按同肌群排序，确认后进入训练并定位到新动作。
@@ -33,12 +36,12 @@ try {
   const pair = store.createPairing('合成换动作验收模拟器', 'owner');
   writeFileSync(connectionFile, JSON.stringify({baseURL: 'http://localhost:8801', code: pair.code}), {mode: 0o600});
   await app.listen({host: '127.0.0.1', port: 8801});
-  if (device.state !== 'Booted') execFileSync('/usr/bin/xcrun', ['simctl', 'boot', simulatorID]);
+  readySimulator(simulatorID, device.state === 'Shutdown');
   try { execFileSync('/usr/bin/xcrun', ['simctl', 'uninstall', simulatorID, 'com.jakksey.boji.fitness'], {stdio: 'pipe'}); }
   catch (error: any) { if (!String(error.stderr).includes('not installed')) throw error; }
   execFileSync('/usr/bin/xcrun', ['simctl', 'keychain', simulatorID, 'reset']);
   const extra = process.env.BOJI_SKIP_TEST_DIAGNOSTICS === '1' ? ['-collect-test-diagnostics', 'never'] : [];
-  runner = spawn('/usr/bin/xcodebuild', ['-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID,
+  runner = spawn('/usr/bin/xcodebuild', [...simulatorFlags, '-project', 'ios/Boji.xcodeproj', '-scheme', 'Boji', '-destination', 'platform=iOS Simulator,id=' + simulatorID,
     '-derivedDataPath', '/private/tmp/boji-training-ui-build', '-resultBundlePath', resolve(root, 'PlanSwapReview.xcresult'), ...extra,
     '-only-testing:BojiUITests/BojiUITests/testPlanSwipeReplacement', 'CODE_SIGN_IDENTITY=-', 'test'], {stdio: ['ignore', 'pipe', 'pipe']});
   let log = ''; for (const stream of [runner.stdout, runner.stderr]) stream?.on('data', b => {log += b; writeFileSync(resolve(root, 'uitest.log'), log, {mode: 0o600});});

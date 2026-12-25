@@ -14,6 +14,8 @@ const help = `boji <command> [--demo | --provider codex|claude] [--json] [--time
   changes --since <cursor>   增量索引，hasMore 时继续使用返回的 cursor
   inbox [list] [--status queued] [--limit 30] [--before cursor]
   inbox show|claim <事项编号>  领取可用 --request-id <重试编号>
+  inbox brief <事项编号>       领取后读取当前训练和限时方案
+  inbox respond <事项编号> --stdin  提交精简调整并交回，等待用户确认
   inbox progress|reply|ask|propose <事项编号> --stdin
 默认 JSON。仅 inbox 可领取、回复或提交待确认的提案。--demo 使用独立合成资料。个人资料需显式选择已配对的桌面连接。`;
 
@@ -97,7 +99,8 @@ async function run(argv:string[]) {
     if(request.name==='get_context' && !data.snapshot)throw new Failure('server_needs_context_views');
     const output=request.name==='get_agent_contract' ?
       {schemaVersion:data.schemaVersion,connection:data.connection,liveReads:data.liveReads,
-        views:(data.workflow as {views?:unknown})?.views} : data;
+        views:(data.workflow as {views?:unknown})?.views,
+        liveWorkout:(data.workflow as {liveWorkout?:unknown})?.liveWorkout} : data;
     console.log(JSON.stringify({demo:request.demo,...output}));
   } finally {
     try { await client?.close(); } finally { await cleanup?.(); }

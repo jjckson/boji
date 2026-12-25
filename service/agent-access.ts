@@ -32,8 +32,9 @@ export const inviteInputSchema=z.object({name:z.string().trim().min(1).max(60).d
 /** Two-digit code shown on both the authorization page and the phone; distinct among live requests. */
 function pairCode(store:Store) {
   const live=new Set((store.db.prepare("SELECT code FROM agent_approvals WHERE status='pending' AND expires_at>?").all(now()) as any[]).map(row=>row.code));
-  for(let i=0;i<50;i++){const code=String(randomInt(10,100));if(!live.has(code))return code;}
-  return String(randomInt(10,100));
+  const available=Array.from({length:90},(_,i)=>String(i+10)).filter(code=>!live.has(code));
+  if(!available.length)throw new DomainError(429,'too_many_requests','待核对的连接过多，请先处理已有请求。');
+  return available[randomInt(available.length)];
 }
 
 // Client-supplied display name is a label, not verified identity. Keep explicit legacy labels.
@@ -51,10 +52,32 @@ export function createInvite(store:Store,raw:unknown) {
     .run(id,hash(token),input.name,input.access,input.kinds?JSON.stringify(input.kinds):null,createdAt,expiresAt);
   return {token,invite:{id,name:input.name,access:input.access,kinds:input.kinds,createdAt,expiresAt}};
 }
+
+// Only the hosted OAuth gateway can redeem this type of invitation. Its public URL
+// is never an Agent credential. Existing clients cannot opt themselves in.
+export function createGrokInvite(store:Store,owner:Actor) {
+  if(owner.role!=='owner')throw new DomainError(403,'forbidden','请先登录波吉。');
+  ensure(store);
+  return store.transaction(()=>{
+    const {token,invite}=createInvite(store,{name:'Grok Bot · 聊天内采纳',access:'write',kinds:['workout']});
+    const expiresAt=new Date(Date.now()+10*60000).toISOString();
+    store.db.prepare('UPDATE agent_invites SET expires_at=? WHERE id=?').run(expiresAt,invite.id);
+    store.db.prepare('INSERT INTO grok_grants(invite_id,owner_id) VALUES(?,?)').run(invite.id,owner.id);
+    return {token,invite:{...invite,provider:'grok' as const,expiresAt}};
+  });
+}
+function grokOwner(store:Store,inviteID:string) {
+  return (store.db.prepare('SELECT owner_id FROM grok_grants WHERE invite_id=?').get(inviteID) as {owner_id:string}|undefined)?.owner_id;
+}
+export function isGrokClient(store:Store,actor:Actor) {
+  if(actor.via!=='invite')return false;
+  ensure(store);
+  return !!store.db.prepare('SELECT 1 FROM grok_grants WHERE client_id=?').get(actor.id);
+}
 export function listInvites(store:Store) {
   ensure(store);
-  return (store.db.prepare('SELECT id,name,access,kinds,created_at,expires_at FROM agent_invites WHERE used_at IS NULL AND revoked=0 AND expires_at>? ORDER BY created_at DESC').all(now()) as any[])
-    .map(row=>({id:row.id as string,name:row.name as string,access:row.access as 'read'|'write',kinds:row.kinds?JSON.parse(row.kinds) as RecordKind[]:null,createdAt:row.created_at as string,expiresAt:row.expires_at as string}));
+  return (store.db.prepare('SELECT id,name,access,kinds,created_at,expires_at,EXISTS(SELECT 1 FROM grok_grants WHERE invite_id=agent_invites.id) AS grok FROM agent_invites WHERE used_at IS NULL AND revoked=0 AND expires_at>? ORDER BY created_at DESC').all(now()) as any[])
+    .map(row=>({id:row.id as string,name:row.name as string,...(row.grok?{provider:'grok' as const}:{}),access:row.access as 'read'|'write',kinds:row.kinds?JSON.parse(row.kinds) as RecordKind[]:null,createdAt:row.created_at as string,expiresAt:row.expires_at as string}));
 }
 export function revokeInvite(store:Store,id:string) {
   ensure(store);
@@ -69,16 +92,18 @@ function liveInvite(store:Store,token:string) {
   return row;
 }
 /** Called by the gateway when an Agent opens the authorization page with this invite. */
-export function claimInvite(store:Store,token:string,info:{clientName:string,origin:string|null}) {
+export function claimInvite(store:Store,token:string,info:{clientName:string,origin:string|null},grok=false) {
   ensure(store);
   const invite=liveInvite(store,token);
   const clientName=info.clientName.slice(0,100);
-  const current=now(),nextExpires=new Date(Date.now()+APPROVAL_MS).toISOString();
+  if(Boolean(grokOwner(store,invite.id))!==grok)throw new DomainError(404,'invite_invalid','请使用原邀请地址。');
+  const current=now(),nextExpires=new Date(Math.min(Date.now()+APPROVAL_MS,Date.parse(invite.expires_at))).toISOString();
   // Deduplicate rapid retries from the same client/origin on the same invite (e.g. mcp-remote or IDE reloads).
   const existing=store.db.prepare(
     "SELECT id,code FROM agent_approvals WHERE invite_id=? AND status='pending' AND expires_at>? AND client_name=? AND COALESCE(origin,'')=COALESCE(?,'') ORDER BY created_at DESC LIMIT 1",
   ).get(invite.id,current,clientName,info.origin) as {id:string,code:string}|undefined;
-  if(existing){
+  // Never share one approval across distinct OAuth transactions for a decision grant.
+  if(existing&&!grok){
     store.db.prepare('UPDATE agent_approvals SET expires_at=? WHERE id=?').run(nextExpires,existing.id);
     return {approvalID:existing.id,code:existing.code,name:inviteName(invite.name,clientName),access:invite.access as string};
   }
@@ -91,10 +116,11 @@ export function claimInvite(store:Store,token:string,info:{clientName:string,ori
   return {approvalID:id,code,name:inviteName(invite.name,clientName),access:invite.access as string};
 }
 /** Gateway polls this; the credential is handed out exactly once and then erased. */
-export function inviteStatus(store:Store,token:string,approvalID:string) {
+export function inviteStatus(store:Store,token:string,approvalID:string,grok=false) {
   ensure(store);
   const row=store.db.prepare('SELECT a.* FROM agent_approvals a JOIN agent_invites i ON i.id=a.invite_id WHERE a.id=? AND i.token_hash=?').get(approvalID,hash(token)) as any;
   if(!row)throw new DomainError(404,'approval_not_found','连接请求不存在。');
+  if(Boolean(grokOwner(store,row.invite_id))!==grok)throw new DomainError(404,'approval_not_found','连接请求不存在。');
   if(row.status==='pending'&&row.expires_at<=now())return {status:'expired' as const};
   if(row.status!=='approved')return {status:row.status as 'pending'|'denied'|'expired'};
   if(!row.credential)return {status:'expired' as const};
@@ -137,9 +163,10 @@ export function listApprovals(store:Store) {
     .map(row=>({id:row.id as string,source:row.source as 'invite'|'link',reason:row.reason as 'new'|'first_use'|'source_changed',name:row.source==='invite'?inviteName(row.agent_name,row.client_name):(profiles.get(row.link_client_id)?.name??row.agent_name) as string,
       avatar:row.source==='link'?(profiles.get(row.link_client_id)?.avatar??null):null,
       client:row.client_name as string,origin:(row.origin??null) as string|null,code:row.code as string,access:(row.access==='write'?'write':'read') as 'read'|'write',
+      ...(row.invite_id&&grokOwner(store,row.invite_id)?{provider:'grok' as const}:{}),
       kinds:row.kinds?JSON.parse(row.kinds) as RecordKind[]:null,createdAt:row.created_at as string,expiresAt:row.expires_at as string}));
 }
-export function decideApproval(store:Store,id:string,allow:boolean,profile?:unknown) {
+export function decideApproval(store:Store,id:string,allow:boolean,profile?:unknown,owner?:Actor,confirmedCode?:string) {
   ensure(store);
   const customization=allow&&profile!==undefined?agentProfileInput.parse(profile):undefined;
   if(customization)agentProfileMap(store);
@@ -149,13 +176,23 @@ export function decideApproval(store:Store,id:string,allow:boolean,profile?:unkn
     const decided=now();
     if(row.source==='invite') {
       const invite=store.db.prepare('SELECT * FROM agent_invites WHERE id=?').get(row.invite_id) as any;
+      const issuer=grokOwner(store,invite.id);
+      if(allow&&issuer&&(owner?.role!=='owner'||owner.id!==issuer))
+        throw new DomainError(403,'original_device_required','请在发出邀请的波吉设备上确认。');
+      if(allow&&issuer&&confirmedCode!==row.code)
+        throw new DomainError(403,'grok_confirmation_required','请核对 Grok 授权页上的数字后再确认。');
+      if(allow&&invite.expires_at<=decided)throw new DomainError(410,'invite_expired','邀请已到期，请重新连接。');
       if(!allow||invite.used_at||invite.revoked) {
         store.db.prepare("UPDATE agent_approvals SET status='denied',decided_at=? WHERE id=?").run(decided,id);
         store.notify('approvals');
         if(allow)throw new DomainError(410,'invite_used','这个邀请已经用过或已撤销。');
         return {status:'denied' as const};
       }
-      const client=store.createClient(inviteName(invite.name,row.client_name),'agent',{access:invite.access,via:'invite',kinds:invite.kinds?JSON.parse(invite.kinds):null,approval:'approved'});
+      const client=store.createClient(inviteName(invite.name,row.client_name),'agent',{access:invite.access,via:'invite',kinds:invite.kinds?JSON.parse(invite.kinds):null,approval:'approved',
+        ...(issuer?{expiresAt:new Date(Date.now()+90*86400000).toISOString()}:{})});
+      if(!issuer&&store.db.prepare('UPDATE reply_invites SET client_id=? WHERE invite_id=?').run(client.id,invite.id).changes)
+        store.db.prepare('UPDATE clients SET expires_at=? WHERE id=?').run(new Date(Date.now()+90*86400000).toISOString(),client.id);
+      if(issuer)store.db.prepare('UPDATE grok_grants SET client_id=? WHERE invite_id=?').run(client.id,invite.id);
       store.db.prepare('UPDATE agent_invites SET used_at=?,client_id=? WHERE id=?').run(decided,client.id,invite.id);
       store.db.prepare("UPDATE agent_approvals SET status='approved',decided_at=?,credential=?,client_id=? WHERE id=?").run(decided,client.token,client.id,id);
       // Other requests on the same invite can no longer succeed.

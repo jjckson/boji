@@ -31,7 +31,7 @@ struct SetCelebrationEvent: Identifiable, Equatable {
         case .set: return "\(name) · 第 \(number) 组已记录"
         case .exerciseComplete:
             var items = ["\(exerciseCompleted) 组"]
-            if exerciseVolume > 0 { items.append("容量 \(exerciseVolume.short) kg") }
+            if exerciseVolume > 0 { items.append("容量 \(exerciseVolume.massText)") }
             else if exerciseReps > 0 { items.append("\(exerciseReps) 次") }
             if let nextExerciseName { items.append("下一项 \(nextExerciseName)") }
             return items.joined(separator: " · ")

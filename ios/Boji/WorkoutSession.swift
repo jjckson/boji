@@ -7,6 +7,25 @@ struct WorkoutSessionTiming {
 }
 
 extension Workout {
+    var runningSet: TrainingSet? {
+        for exercise in exercises {
+            if let set = exercise.sets.first(where: { $0.setStartedAt != nil }) { return set }
+        }
+        return nil
+    }
+
+    mutating func clearSetTimer(force: Bool = false) {
+        for i in exercises.indices {
+            for j in exercises[i].sets.indices {
+                let set = exercises[i].sets[j]
+                if set.setStartedAt != nil && (force || set.completed || set.skipped == true ||
+                    status != "in_progress" || endedAt != nil || startedAt == nil) {
+                    exercises[i].sets[j].setStartedAt = nil
+                }
+            }
+        }
+    }
+
     var sessionIsClosed: Bool { endedAt != nil || (status == "completed" && startedAt == nil) }
 
     func isOngoingTraining(on now: Date, calendar: Calendar) -> Bool {
@@ -21,11 +40,19 @@ extension Workout {
             let date = dateFromISO(text)
             return date != .distantPast && date <= now ? date : nil
         }
-        let completed = exercises.flatMap(\.sets).compactMap { valid($0.firstCompletedAt) }
+        var earliest: Date?
+        var latest: Date?
+        for exercise in exercises {
+            for set in exercise.sets {
+                guard let time = valid(set.firstCompletedAt) else { continue }
+                earliest = min(earliest ?? time, time)
+                latest = max(latest ?? time, time)
+            }
+        }
         // Completed legacy imports are history, not an unclosed session.
-        guard let start = valid(startedAt) ?? (status == "in_progress" ? completed.min() ?? valid(occurredAt) : nil) else { return nil }
-        let candidates = [valid(lastInteractionAt), localInteraction].compactMap { $0 } + completed
-        let last = candidates.filter { $0 >= start && $0 <= now }.max() ?? start
+        guard let start = valid(startedAt) ?? (status == "in_progress" ? earliest ?? valid(occurredAt) : nil) else { return nil }
+        var last = max(start, latest ?? start, valid(lastInteractionAt) ?? start)
+        if let localInteraction, localInteraction <= now { last = max(last, localInteraction) }
         return .init(startedAt: start, lastInteractionAt: last)
     }
     mutating func recordInteraction(at date: Date = Date()) {
@@ -57,6 +84,7 @@ extension Workout {
         result.lastInteractionAt = isoDate(timing.lastInteractionAt)
         result.endedAt = result.lastInteractionAt
         result.status = "completed"
+        result.clearSetTimer()
         return result
     }
 }
@@ -129,8 +157,8 @@ struct TrainingHomeSelection: Equatable {
     func finishInactiveWorkouts(at now: Date = Date(), journal: WorkoutCommandJournal? = nil) {
         let journal = journal ?? .shared
         workoutInactivityHandler?.handle(now)
-        for record in records where record.kind == "workout" && !record.archived && record.id != workoutInactivityHandler?.id {
-            guard let workout = record.decoded(Workout.self), !workout.sessionIsClosed, workout.status != "planned" else { continue }
+        for (recordID, workout) in recordIndex.workouts where recordID != workoutInactivityHandler?.id {
+            guard !workout.sessionIsClosed, workout.status != "planned", let record = record(recordID) else { continue }
             do {
                 let epoch = workout.startedAt ?? ""
                 let local = try journal.interaction(recordID: record.id, epoch: epoch)

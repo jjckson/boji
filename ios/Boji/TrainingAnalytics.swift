@@ -78,12 +78,9 @@ enum TrainingAnalytics {
         if let id = exercise.catalogID, !id.isEmpty { return id }
         return exercise.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
-    private static let catalogByID: [String: CatalogExercise] = Dictionary(
-        uniqueKeysWithValues: ExerciseCatalog.entries.map { ($0.id, $0) }
-    )
     static func catalogEntry(id: String?) -> CatalogExercise? {
         guard let id, !id.isEmpty else { return nil }
-        return catalogByID[id]
+        return ExerciseCatalog.byID[id]
     }
     static func counted(_ set: TrainingSet) -> Bool { set.completed && set.skipped != true }
     static func isWarmup(_ set: TrainingSet) -> Bool { set.notes?.contains("热身组") == true }
@@ -199,17 +196,17 @@ enum TrainingAnalytics {
             var ids: Set<String> = []
             if let value = best.heaviest, value.workoutID == current.id, let old = old.heaviest, value.weightKg > old.weightKg,
                let set = sets.first(where: { $0.weightKg == value.weightKg }) {
-                labels.append("最大重量 \(value.weightKg.short) kg")
+                labels.append("最大重量 \(value.weightKg.massText)")
                 ids.insert(set.id)
             }
             if let value = best.bestEstimated1RM, value.workoutID == current.id, let old = old.bestEstimated1RM, value.valueKg > old.valueKg,
                let set = sets.first(where: { estimated1RM($0) == value.valueKg }) {
-                labels.append("估算 1RM \(value.valueKg.short) kg")
+                labels.append("估算 1RM \(value.valueKg.massText)")
                 ids.insert(set.id)
             }
             if let value = best.bestSetVolume, value.workoutID == current.id, let old = old.bestSetVolume, value.volumeKg > old.volumeKg,
                let set = sets.first(where: { volume($0) == value.volumeKg }) {
-                labels.append("单组容量 \(value.volumeKg.short) kg")
+                labels.append("单组容量 \(value.volumeKg.massText)")
                 ids.insert(set.id)
             }
             return ids.isEmpty ? nil : RecordBreak(key: best.key, name: best.name, labels: labels, setIDs: ids)
@@ -258,31 +255,39 @@ enum TrainingAnalytics {
     }
 }
 
-@MainActor
-private enum AnalyticsEntriesCache {
-    struct Cached {
-        let revision: Int
-        let count: Int
-        let entries: [TrainingAnalytics.Entry]
-    }
-    static var storage: [ObjectIdentifier: Cached] = [:]
-}
+/// Owned by one store. Reloading replaces the index and all of its derived values together.
+@MainActor final class AppStoreRecordIndex {
+    let records: [LocalRecord]
+    let byID: [String: LocalRecord]
+    let visibleByKind: [String: [LocalRecord]]
+    let revision = UUID()
 
-extension AppStore {
-    /// 本机全部训练（含归档，由分析函数自行排除），供历史与纪录页面使用。
-    /// 结果按 AppStoreRecordIndex.revision 缓存，避免 SwiftUI 每次重绘重复全量反序列化。
-    var analyticsEntries: [TrainingAnalytics.Entry] {
-        let current = records
-        let rev = AppStoreRecordIndex.revision(owner: self)
-        let key = ObjectIdentifier(self)
-        if let hit = AnalyticsEntriesCache.storage[key], hit.revision == rev, hit.count == current.count {
-            return hit.entries
+    init(_ records: [LocalRecord] = []) {
+        self.records = records
+        var ids = Dictionary<String, LocalRecord>(minimumCapacity: records.count)
+        var visible: [String: [LocalRecord]] = [:]
+        for record in records {
+            ids[record.id] = record
+            if !record.archived { visible[record.kind, default: []].append(record) }
         }
-        let entries: [TrainingAnalytics.Entry] = current.compactMap { record in
-            guard record.kind == "workout", let workout = record.decoded(Workout.self) else { return nil }
-            return TrainingAnalytics.Entry(id: record.id, version: record.serverVersion, archived: record.archived, workout: workout)
-        }
-        AnalyticsEntriesCache.storage[key] = .init(revision: rev, count: current.count, entries: entries)
-        return entries
+        byID = ids
+        visibleByKind = visible
     }
+
+    // Keep archived workouts in analytics only. Both projections preserve the SwiftData sort.
+    lazy var entries: [TrainingAnalytics.Entry] = records.compactMap { record in
+        guard record.kind == "workout", let workout = record.decoded(Workout.self) else { return nil }
+        return .init(id: record.id, version: record.serverVersion, archived: record.archived, workout: workout)
+    }
+    lazy var workouts: [(id: String, workout: Workout)] = entries.compactMap {
+        $0.archived ? nil : ($0.id, $0.workout)
+    }
+    lazy var meals: [(record: LocalRecord, meal: Meal, date: Date)] = (visibleByKind["meal"] ?? []).compactMap { record in
+        guard let meal = record.decoded(Meal.self) else { return nil }
+        return (record, meal, dateFromISO(meal.occurredAt))
+    }
+    // Only identifiers cross the actor boundary when matching an external review.
+    lazy var reviewRecordIDs = Set(records.compactMap { record in
+        record.kind == "workout" || record.kind == "meal" ? record.id : nil
+    })
 }

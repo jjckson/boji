@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { exerciseCatalog } from './catalog.js';
 import { idSchema, workoutSchema, type MutationContext } from './schema.js';
-import { DomainError, Store } from './store.js';
+import type { Store } from './store.js';
+import { DomainError } from './domain-error.js';
 
 export const replacementInputSchema = z.object({
   workoutID: idSchema, exerciseID: idSchema, catalogID: idSchema,
