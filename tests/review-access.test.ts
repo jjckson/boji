@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes,createHash} from 'node:crypto';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {AccountHub,createHostedApp} from '../service/hub.js';
+const email='apple-review@getboji.com', url='/v1/accounts/review-access', origin='https://getboji.com';
+test('Review delivery is scoped to the enrolled account and live phone challenge',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'review-')),hub=new AccountHub(root);
+ const {accountID}=hub.createInvitedAccount('Demo');
+ hub.db.prepare('UPDATE accounts SET email=? WHERE id=?').run(email,accountID);
+ const file=join(root,'review-access.json'),password=randomBytes(24).toString('base64url');
+ let time=Date.now(),sent='';
+ const enable=()=>writeFileSync(file,JSON.stringify({digest:createHash('sha256').update(password).digest('hex'),accountID,until:null}));
+ enable();
+ const app=createHostedApp(hub,{emailClock:()=>time,requireHumanVerification:false,emailSender:{async send(_,code){sent=code}}});
+ t.after(async()=>{await app.close();rmSync(root,{recursive:true,force:true})});
+ const read=(pass=password,site=origin)=>app.inject({method:'POST',url,headers:{origin:site},payload:{password:pass}});
+ const issue=(to=email)=>app.inject({method:'POST',url:'/v1/accounts/email/start',payload:{email:to}});
+ const view=await app.inject({url});assert.equal(view.statusCode,200);assert.equal(view.headers['cache-control'],'no-store');
+ assert.equal((await read('wrong')).statusCode,401);assert.equal((await read(password,'https://example.com')).statusCode,403);
+ assert.equal((await app.inject({url:'/v1/accounts/capabilities',headers:{origin}})).statusCode,403);
+ await issue('someone@example.com');assert.equal((await read()).json().code,null);
+ const ch=await issue();assert.equal(ch.statusCode,200);
+ const result=await read();assert.ok(result.json().code===sent&&sent.length===6);
+ assert.equal(result.headers['cache-control'],'no-store');
+ const login=await app.inject({method:'POST',url:'/v1/accounts/email/verify',payload:{challengeID:ch.json().challengeID,code:sent}});
+ assert.equal(login.statusCode,200);assert.ok(login.json().accountID===accountID);assert.equal((await read()).json().code,null);
+ time+=61000;await issue();time+=600001;assert.equal((await read()).json().code,null);
+ await issue();hub.db.prepare('UPDATE email_challenges SET attempts=5').run();assert.equal((await read()).json().code,null);
+ for(let i=0;i<10;i++)await read('bad');
+ assert.equal((await read()).statusCode,429);
+ time+=61000;await issue();rmSync(file);assert.equal((await read()).statusCode,401);
+ enable();hub.db.prepare("UPDATE accounts SET deleted_at='gone' WHERE id=?").run(accountID);assert.equal((await read()).statusCode,401);
+});
+
+test('Review access is disabled without a private configuration',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'review-off-')),hub=new AccountHub(root);
+ const app=createHostedApp(hub,{});
+ t.after(async()=>{await app.close();rmSync(root,{recursive:true,force:true})});
+ const page=await app.inject({url});
+ assert.ok(page.statusCode>=400);
+ assert.equal((await app.inject({url,method:'POST',headers:{origin},payload:{password:'invalid'}})).statusCode,403);
+});

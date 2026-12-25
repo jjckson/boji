@@ -1,3 +1,4 @@
+import { reviewAccess } from './review-access.js';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
@@ -166,7 +167,8 @@ const agentCodeSchema=z.object({name:z.string().min(1).max(100).default('外部 
 
 export function createHostedApp(hub:AccountHub,options:HostedOptions) {
   const requireHuman=options.requireHumanVerification??true;
-  const emailIdentity=new EmailIdentity(hub.db,hub.root,options.emailSender,options.emailClock,requireHuman,options.humanDifficulty??14);
+  const review=reviewAccess(hub.db,hub.root,options.emailClock);
+  const emailIdentity=new EmailIdentity(hub.db,hub.root,options.emailSender,options.emailClock,requireHuman,options.humanDifficulty??14,review);
   const app=Fastify({logger:false,bodyLimit:25*1024*1024,requestTimeout:30000,trustProxy:options.trustProxy??false});
   app.setErrorHandler((error,_request,reply)=>{
     if(error instanceof DomainError){
@@ -179,10 +181,11 @@ export function createHostedApp(hub:AccountHub,options:HostedOptions) {
     return reply.code(500).send({error:'internal',message:'服务暂时无法处理，请稍后重试。'});
   });
   const hubPaths=new Set(['/health','/v1/accounts/apple','/v1/accounts/self','/v1/accounts/agent-code','/v1/accounts/email/start','/v1/accounts/email/verify','/v1/accounts/human-challenge','/v1/accounts/capabilities','/v1/accounts/logout','/v1/pair','/v1/pairing','/v1/agent/invites/claim','/v1/agent/invites/status']);
+  if(review){hubPaths.add(review.route);review.register(app)}
   // Everything that is not a hub route belongs to exactly one account and is answered by that account's app.
   app.addHook('onRequest',async(request,reply)=>{
     if(request.url.startsWith('/v1/accounts/'))reply.header('Cache-Control','no-store');
-    if(request.headers.origin)return reply.code(403).send({error:'origin_not_allowed',message:'请通过已配对的 App 或 Agent 访问。'});
+    if(request.headers.origin&&!(review&&request.url===review.route&&request.headers.origin===review.origin))return reply.code(403).send({error:'origin_not_allowed',message:'请通过已配对的 App 或 Agent 访问。'});
     const path=request.url.split('?')[0]!;
     if(hubPaths.has(path))return;
     const header=request.headers.authorization;
