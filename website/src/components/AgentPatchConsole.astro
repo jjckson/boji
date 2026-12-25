@@ -30,8 +30,8 @@ const platforms = [
     desktop('claude'),
     t('Cloud OAuth connector or local CLI', '云端连接器或本机 CLI'),
     t(
-      'In ChatGPT or Claude web, add the full /boji/i/…/mcp invitation URL as an OAuth MCP server and confirm your Boji account in the iOS app. For self-hosted Claude Code, run the check on the left.',
-      '在 ChatGPT 或 Claude 网页端直接将完整 /boji/i/…/mcp 邀请地址添加为 OAuth 远程 MCP，再回波吉 App 核对账户确认即可。自托管本机 Claude Code 可运行左侧检查命令。',
+      'If your ChatGPT or Claude workspace permits custom connectors, add the full /boji/i/…/mcp invitation URL as an OAuth MCP server and confirm your Boji account in the iOS app. For self-hosted Claude Code, run the check on the left.',
+      '如果 ChatGPT 或 Claude 网页版账号允许添加自定义连接器，将完整 /boji/i/…/mcp 邀请地址添加为 OAuth 远程 MCP，再回波吉 App 核对账户确认即可。自托管本机 Claude Code 可运行左侧检查命令。',
     ),
     'agents',
   ],
@@ -60,12 +60,12 @@ const platforms = [
     demoMcpBridge,
     t('Zero-install read-only sandbox', '零安装、免登录只读沙盒'),
     t(
-      'Try Boji before installing anything. Point Claude, ChatGPT, Cursor, or Codex at ' +
+      'Try Boji before installing anything. Point a compatible MCP client at ' +
         demoMcpUrl +
         ' (no auth) to query 4 weeks of realistic workouts, PRs, muscle volume, body weight, and meals.',
-      '无需安装 App 或配置服务器，直接将 ' +
+      '无需安装 App 或配置服务器，可将 ' +
         demoMcpUrl +
-        '（无需认证）填入 Claude、ChatGPT、Cursor 或 Codex，30 秒内即可体验 4 周真实感训练、PR、容量、体重与饮食数据。',
+        '（无需认证）填入 Claude、ChatGPT、Cursor 或 Codex，在支持自定义 MCP 的账号中体验 4 周真实感训练、PR、容量、体重与饮食数据。',
     ),
     'demo',
   ],

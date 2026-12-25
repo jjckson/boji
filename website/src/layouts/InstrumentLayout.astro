@@ -4,12 +4,15 @@ import { brand } from '../lib/brand';
 import enCard from '../media/boji-en.jpg?url';
 import zhCard from '../media/boji-zh.jpg?url';
 import { locale, repo } from '../lib/i18n';
+import { GA4_ID, isAllowedPath } from '../lib/ga4';
 const path = Astro.url.pathname;
+const showGaUi = Boolean(GA4_ID) && isAllowedPath(path);
 const { zh, t, url } = locale(path);
 const { title, description } = Astro.props;
 const enPath = path.replace(/^\/zh\//, '/');
 const copy = brand(zh);
 const links = [
+  [t('Get started', '新手指南'), url('start')],
   [t('Our story', '品牌故事'), url('story')],
   [t('Docs', '文档'), url('docs')],
   [t('Skills', '技能'), url('skills')],
@@ -47,7 +50,7 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
     <meta property="og:image:width" content="1920" />
     <meta property="og:image:height" content="1080" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="/assets/logo.png" />
+    <link rel="icon" href="/assets/logo.png?v=boji03" />
   </head>
   <body>
     <a class="skip btn" href="#main">
@@ -57,7 +60,7 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
       <div class="wrap navshell">
         <div class="navrow">
           <a class="brand" href={url()}>
-            <img src="/assets/logo.png" alt="" width="34" height="34" />
+            <img src="/assets/logo.png?v=boji03" alt="" width="34" height="34" />
             <span>{t('Boji', '波吉 Boji')}</span>
           </a>
           <nav class="primary" aria-label={t('Main navigation', '主导航')}>
@@ -68,15 +71,15 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
             ))}
           </nav>
           <div class="navtools">
-            <div class="seg langs">
+            <div class="seg langs" role="group" aria-label="Language / 语言">
               {langs.map(([l, p]) => (
                 <a href={p} aria-current={path === p ? 'page' : undefined}>
                   {l}
                 </a>
               ))}
             </div>
-            <a class="btn quick" href={url('docs') + '#demo'}>
-              {t('Try Demo', '30 秒试玩')} →
+            <a class="btn quick" href={url('start') + '?mode=demo#connect'}>
+              {t('Try Demo', '试连 AI')} →
             </a>
             <button
               class="menu"
@@ -121,7 +124,7 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
       <div class="wrap footgrid">
         <div class="footbrand">
           <a class="brand" href={url()}>
-            <img src="/assets/logo.png" width="36" height="36" alt="" />
+            <img src="/assets/logo.png?v=boji03" width="36" height="36" alt="" />
             <span>{t('Boji', '波吉 Boji')}</span>
           </a>
           <p>{copy.signature}</p>
@@ -136,11 +139,52 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
           ].map(([l, p]) => (
             <a href={p}>{l}</a>
           ))}
+          {showGaUi && (
+            <button
+              type="button"
+              id="ga-manage"
+              class="foot-pref"
+              aria-controls="ga-banner"
+              aria-expanded="false"
+              hidden
+            >
+              {t('Analytics settings', '统计设置')}
+            </button>
+          )}
         </div>
       </div>
     </footer>
+    {showGaUi && (
+      <aside
+        id="ga-banner"
+        class="ga-banner"
+        role="region"
+        aria-label={t('Analytics consent', '网站统计偏好')}
+        hidden
+      >
+        <p>
+          {t(
+            'Allow optional Google Analytics cookies to measure public pages and actions? No advertising.',
+            '允许使用可选 Google Analytics Cookie 统计公开页面访问与操作？不用于广告。',
+          )}{' '}
+          <a href={url('privacy')}>{t('Privacy', '隐私政策')}</a>
+        </p>
+        <div class="ga-actions">
+          <button type="button" class="ga-btn" data-ga-choice="denied">
+            {t('Refuse', '拒绝')}
+          </button>
+          <button type="button" class="ga-btn" data-ga-choice="granted">
+            {t('Accept', '同意')}
+          </button>
+        </div>
+      </aside>
+    )}
     <script>
       import { initMotion } from '../lib/motion';
+      import { attribution, visit } from '../lib/growth';
+      import { initGa4 } from '../lib/ga4';
+      visit();
+      initGa4(attribution());
       initMotion();
       const header = document.querySelector<HTMLElement>('#mast')!;
       function scrollUpdate() {
@@ -177,10 +221,10 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
     position: sticky;
     top: 0;
     z-index: 30;
-    padding-top: 8px;
+    padding-top: 4px;
     background: color-mix(in srgb, var(--paper) 74%, transparent);
     backdrop-filter: blur(22px) saturate(1.4);
-    border-bottom: 1px solid transparent;
+    border-bottom: 1px solid var(--line);
     transition:
       border-color 0.24s,
       background-color 0.24s;
@@ -206,11 +250,11 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
   .brand {
     gap: 10px;
     font-weight: 800;
-    font-size: 1.28rem;
+    font-size: 1.48rem;
+    letter-spacing: -.055em;
   }
   .brand img {
     border-radius: 10px;
-    box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--ink) 35%, transparent);
   }
   .primary { gap: clamp(4px,.95vw,18px); }
   .primary a {
@@ -245,6 +289,9 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
     padding: 6px 10px;
   }
   .quick {
+    background: var(--signal);
+    color: var(--ink);
+    font-weight: 700;
     min-height: 42px;
     padding: 8px 16px;
     font-size: 0.84rem;
@@ -365,24 +412,112 @@ const absolute = (p: string) => new URL(p, Astro.site).href;
   .footlinks a:hover {
     color: var(--ink);
   }
-  @media (min-width: 860px) and (max-width: 1040px) {
-    .primary { gap: 3px }
+  .foot-pref {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-weight: 560;
+    font-size: 0.86rem;
+    color: var(--graphite);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .foot-pref:hover {
+    color: var(--ink);
+  }
+  .foot-pref[hidden],
+  .ga-banner[hidden] {
+    display: none;
+  }
+  .ga-banner {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 25;
+    width: min(360px, calc(100vw - 24px));
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--card) 94%, var(--paper));
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--line);
+    box-shadow: 0 18px 40px -16px color-mix(in srgb, var(--iron) 45%, transparent);
+    display: grid;
+    gap: 10px;
+  }
+  .ga-banner p {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--ink);
+  }
+  .ga-banner a {
+    color: var(--graphite);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .ga-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .ga-btn {
+    flex: 1;
+    min-height: 36px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 640;
+    cursor: pointer;
+    transition: background-color 0.18s, border-color 0.18s;
+  }
+  .ga-btn:hover {
+    background: var(--card);
+    border-color: var(--graphite);
+  }
+  .ga-btn:focus-visible,
+  .foot-pref:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  @media (max-width: 520px) {
+    .ga-banner {
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      width: auto;
+    }
+  }
+  @media (min-width: 860px) and (max-width: 1120px) {
+    .primary { gap: 2px }
+    .navrow .primary a:last-child {display:none}
     .primary a { font-size: .8rem; padding-inline: 6px }
     .navtools { gap: 6px }
     .navrow { gap: 8px }
     .quick { padding-inline: 12px }
   }
   @media (max-width: 859px) {
-    .primary,
-    .langs {
+    .primary {
       display: none;
     }
+    .langs { display:flex;flex-wrap:nowrap;gap:0;padding:2px;background:var(--card);border-color:var(--line) }
+    .langs a { min-width:42px; min-height:38px; padding:6px 7px; color:var(--ink); font-size:.87rem; font-weight:720 }
+    .langs [aria-current="page"] { background:var(--ink); color:var(--signal) }
+    .navtools {gap:6px}
+    .quick {padding-inline:10px}
     .menu {
       display: flex;
     }
     .navrow {
       height: 58px;
     }
+  }
+  @media (max-width: 410px) {
+    .navtools .quick { display:none }
   }
   @media (max-width: 370px) {
     .navrow, .navtools, .navrow .brand {

@@ -1,0 +1,34 @@
+{
+  "sources": {
+    "direct":"直接访问", "x":"X", "xiaohongshu":"小红书", "jike":"即刻", "reddit":"Reddit", "github":"GitHub",
+    "producthunt":"Product Hunt", "youtube":"YouTube", "bilibili":"B 站", "instagram":"Instagram", "tiktok":"TikTok",
+    "hackernews":"Hacker News", "v2ex":"V2EX", "douyin":"抖音", "zhihu":"知乎", "discord":"Discord",
+    "wechat":"微信", "newsletter":"内测邮件", "friend":"朋友推荐", "search":"搜索", "other":"其他来源"
+  },
+  "assets": {
+    "none":"未标记", "brand":"品牌海报", "pain":"痛点海报", "product":"产品海报",
+    "brand15":"品牌 15 秒", "pain15":"痛点 15 秒", "product15":"产品 15 秒",
+    "brand27":"品牌 27 秒", "pain27":"痛点 27 秒", "product27":"产品 27 秒",
+    "hello":"轮播 · 认识波吉", "screenshots":"轮播 · 告别截图", "twenty":"轮播 · 20 分钟",
+    "profile":"主页简介", "readme":"项目说明", "guide":"上手指南", "invite":"内测邀请",
+    "firstset":"首次记组与提问", "firstplan":"新建计划", "walkthrough":"操作教程", "gallery":"产品展示页",
+    "permissions":"授权范围", "review":"训练复盘", "diff":"调整对比", "qa":"接入答疑", "oss":"开源介绍",
+    "paid_pain":"推广 · 省截图", "paid_product":"推广 · 20 分钟"
+  },
+  "agents": {"claude":"Claude", "chatgpt":"ChatGPT", "codex":"Codex", "grok":"Grok Bot", "other":"其他 AI", "solo":"先只记训练"},
+  "regions": {
+    "CN":["Mainland China","中国大陆"],"HK":["Hong Kong","中国香港"],"MO":["Macao","中国澳门"],"TW":["Taiwan","中国台湾"],
+    "US":["United States","美国"],"CA":["Canada","加拿大"],"GB":["United Kingdom","英国"],"AU":["Australia","澳大利亚"],
+    "SG":["Singapore","新加坡"],"MY":["Malaysia","马来西亚"],"JP":["Japan","日本"],"KR":["South Korea","韩国"],
+    "IN":["India","印度"],"DE":["Germany","德国"],"FR":["France","法国"],"OTHER":["Other","其他地区"]
+  },
+  "issues":{
+    "login":["Can’t sign in","登不进去"],"no_connector":["No connector option","找不到接入入口"],
+    "auth":["No approval prompt","收不到授权提示"],"read":["Can’t see my sets","读不到训练"],
+    "waiting":["No reply in Boji","波吉没收到回复"],"ok":["It worked","顺利收到回复"]
+  },
+  "events":{
+    "visit":"访问会话", "film":"主动播放", "demo":"动手体验", "finish":"完成演示", "open":"打开预约", "sent":"完成提交",
+    "guide":"进入指南", "choose":"选择助手", "copy":"复制示例", "check":"复制读取检查", "feedback":"反馈卡点", "demo_link":"复制试玩配置", "demo_check":"复制示例检查"
+  }
+}

@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boji · 首批 100 人</title>
+<link rel="icon" href="/assets/logo.png?v=boji03">
+<style nonce="NONCE_GOES_HERE">
+:root{--paper:#f3f1eb;--white:#fbfaf6;--ink:#121412;--muted:#5b5f58;--line:#dcd8cd;--lime:#d2f53c;--rail:#e7e4db;scroll-padding-top:24px}
+*{box-sizing:border-box}
+body{margin:auto;max-width:1340px;padding:0 4vw 80px;background:var(--paper);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,4vw,56px);letter-spacing:-.055em;line-height:1.15}
+h2{font-size:clamp(23px,2.2vw,34px);letter-spacing:-.045em}h3{font-size:18px;letter-spacing:-.025em}
+a{color:inherit;text-underline-offset:4px}
+p,small,.soft{color:var(--muted);font-size:13px}
+b,button{font-weight:650}button,input,select{font:inherit;color:inherit}
+button,select,input{border:1px solid var(--line);background:var(--white);border-radius:13px;min-height:43px;padding:9px 14px;max-width:100%}
+button,select,summary{cursor:pointer}button{font-size:14px;font-weight:650;white-space:nowrap}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.45;cursor:wait}
+button.main{background:var(--ink);color:var(--white);border-color:var(--ink)}
+:focus-visible{outline:3px solid #689119;outline-offset:2px}
+header,.line,.actions,.filters,.tabs,.logo,.metric{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.line,.metric{justify-content:space-between}
+header{padding:20px 0;border-bottom:1px solid var(--line)}
+.logo{letter-spacing:-.05em;font-size:26px;font-weight:800;gap:9px}
+.logo img{border-radius:10px;width:38px}
+.tag{border-radius:5px;padding:4px 9px;background:var(--lime);color:var(--ink);font:700 12px/1.4 ui-monospace,monospace;letter-spacing:0}
+.tabs a{text-decoration:none;font-size:14px;font-weight:600;padding:6px 4px}
+.tabs a:hover{text-decoration:underline}
+.headline{margin:32px 0 20px}section{margin:42px 0 0}
+.panel{padding:clamp(17px,2vw,30px);background:var(--white);border:1px solid var(--line);border-radius:23px;min-width:0}
+.graphite{background:radial-gradient(ellipse at 99% 100%,#353d1a,#1b1f17 48%,#111210);color:var(--paper);display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+.graphite p{color:#c5c7be}
+#goal{font-size:clamp(66px,7vw,98px);line-height:1.1;font-weight:730;letter-spacing:-.065em;color:var(--lime)}
+.of{font-size:26px;color:#acafa8;letter-spacing:-.05em}
+progress{height:9px;width:100%;border:0;border-radius:9px;overflow:hidden;appearance:none;background:var(--rail);accent-color:var(--ink)}
+progress::-webkit-progress-bar{background:var(--rail)}
+progress::-webkit-progress-value{background:var(--ink)}
+progress::-moz-progress-bar{background:var(--ink)}
+.graphite progress{accent-color:var(--lime);background:#42483b}
+.graphite progress::-webkit-progress-bar{background:#42483b}
+.graphite progress::-webkit-progress-value{background:var(--lime)}
+.graphite progress::-moz-progress-bar{background:var(--lime)}
+.split,.metrics,.compact,.checklist,.generator{display:grid;gap:16px}
+.split{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:16px}
+.metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin:17px 0}
+.metrics .panel{padding:18px 20px}
+.metrics strong,.compact strong{display:block;font-size:clamp(27px,3vw,40px);letter-spacing:-.055em;line-height:1.3}
+.metrics .panel:first-child{background:var(--lime);border-color:transparent}
+.compact{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:20px;gap:18px}
+.compact strong{font-size:29px}
+#trend{display:flex;height:162px;gap:min(1.2vw,12px);align-items:end;margin:20px 0 4px}
+.day{display:flex;flex:1;flex-direction:column;justify-content:end;text-align:center;font-size:12px;height:100%;min-width:0}
+.bar{display:flex;flex-direction:column;justify-content:end;position:relative;flex:1}
+.bar svg{width:100%;height:100%;max-width:47px;margin:auto;display:block}
+.day span{white-space:nowrap;font:12px ui-monospace,monospace;padding-top:8px}
+.dot{display:inline-block;border-radius:3px;width:11px;height:11px;background:var(--ink);margin-right:5px}
+.dot.lime{background:var(--lime);border:1px solid #c0db41}
+.flow{margin-top:15px;display:grid;gap:12px}
+.metric{gap:8px;font-size:14px;flex-wrap:nowrap}
+.metric b{min-width:3ch;text-align:right}
+.metric progress{flex:1;min-width:20px}
+.metric span{width:9em}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:14px}
+th,td{white-space:nowrap;padding:13px 12px;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--muted);font-weight:550}
+td:first-child,th:first-child{padding-left:0}td:last-child,th:last-child{padding-right:0}
+.num td:not(:first-child),.num th:not(:first-child){text-align:right}
+.filters{margin:16px 0;gap:8px}
+.filters input{flex:1;min-width:145px}
+#contactList{min-height:70px}
+.badge{font-weight:600;font-size:12px;padding:4px 7px;display:inline-block;border-radius:6px;background:var(--rail);margin:2px}
+.good{background:var(--lime)}#contacts .line{gap:8px}
+#contactList small{display:block;font-size:12px}
+.generator{grid-template-columns:repeat(4,minmax(0,1fr));margin:18px 0}
+.generator span{display:block;font-size:13px;margin-bottom:7px;color:var(--muted)}
+.generator select{width:100%}
+#generated{flex:1;font:14px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;padding:13px 15px;border-radius:14px;background:var(--rail)}
+.output{flex-wrap:nowrap}
+details{margin-top:14px}summary{font-weight:600;font-size:14px}
+details p{padding:8px 0}
+dialog{background:var(--paper);color:var(--ink);width:min(540px,94vw);padding:27px;border-radius:23px;border:none;max-height:90dvh}
+dialog::backdrop{background:#12141280;backdrop-filter:blur(5px)}
+.checklist{grid-template-columns:repeat(2,minmax(0,1fr));margin:20px 0;gap:8px}
+.checklist label{display:flex;align-items:center;gap:7px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--white);cursor:pointer;font-size:14px}
+.checklist label:has(:checked){background:#eaf3bf;border-color:#bed66a}
+.checklist input{min-height:19px;width:18px;height:18px;margin:0;accent-color:var(--ink);flex-shrink:0}
+#address{overflow-wrap:anywhere;margin:5px 0}
+#notice:not(:empty){position:fixed;left:50%;bottom:24px;transform:translateX(-50%);color:var(--paper);background:var(--ink);border-radius:14px;padding:13px 20px;width:max-content;max-width:90vw;box-shadow:0 7px 20px #12141240}
+#conflict{color:#9b3713;margin:10px 0}
+footer{margin-top:35px;border-top:1px solid var(--line);padding-top:20px}
+@media(max-width:900px){
+ .split{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}.generator{grid-template-columns:1fr 1fr}
+ .tabs{order:3;flex-basis:100%;justify-content:space-between}
+}
+@media(max-width:600px){
+ body{padding-inline:14px}header{gap:9px;padding:15px 0}
+ section{margin-top:30px}
+ .tabs{gap:4px}.tabs a{font-size:13px}.metrics,.split{gap:10px}
+ .metrics .panel{padding:15px;border-radius:18px}
+ .compact{gap:15px 7px}.compact small{font-size:12px}.compact strong{font-size:24px}
+ .filters input{flex-basis:100%;font-size:16px}.filters select{min-width:0;flex:1;font-size:13px;padding-inline:4px}
+ .generator{gap:10px}.generator select{font-size:14px;padding-inline:8px}
+ .output{display:grid}.output button{width:100%}
+ .day span{font-size:10px}.day{font-size:11px}
+ #contactList thead{display:none}#contactList tr,#contactList td{display:block;width:100%}
+ #contactList tr{display:grid;grid-template-columns:1fr auto;gap:5px;border-bottom:1px solid var(--line);padding:15px 0}
+ #contactList td{padding:0;border:0;white-space:normal;overflow-wrap:anywhere;min-width:0}
+ #contactList td:not(:last-child){grid-column:1/3}
+ #contactList td small{display:inline;margin-right:5px}
+ #contactList td:first-child small{display:block}
+ #contactList td:last-child{grid-row:4;grid-column:1/3}#contactList button{width:100%}
+ dialog{padding:19px}.checklist label{font-size:13px}
+}
+</style></head>
+<body>
+<header>
+<div class="logo"><img src="/assets/logo.png?v=boji03" alt="">Boji <span class="tag">内测运营</span></div>
+<nav class="tabs"><a href="#stats">流量</a><a href="#channels">渠道</a><a href="#agents">接入</a><a href="#contacts">名单</a><a href="#create">推广链接</a></nav>
+<button id="refresh">刷新 ↻</button>
+</header>
+<div class="line headline"><h1>首批 100 人</h1><p id="asof">正在加载…</p></div>
+<div class="split">
+ <div class="panel graphite">
+ <div class="line"><h3>已完成首练并收到 AI 回复</h3><span class="tag">累计</span></div>
+ <div><span id="goal">—</span><span class="of"> / 100</span></div>
+ <progress id="progress" max="100" value="0" aria-label="首次有效体验进度"></progress>
+ <p id="remaining">以测试者反馈为准</p>
+ </div>
+ <div class="panel"><div class="line"><h3>招募进度</h3><a href="#contacts">记录进度 ↘</a></div><div class="compact" id="totals"></div>
+ <details><summary>哪些是自动统计的？</summary><p>邮箱提交成功后按地址去重，自动计入预约。邀请、安装、训练与 Agent 进度由你根据测试者反馈勾选，彼此独立。没有读取 TestFlight、App 或训练数据库。只把波吉中收到的有效回复计入目标，复制问题后在外部聊天看到的回答单独看待。</p></details>
+ </div>
+</div>
+<section id="stats">
+ <div class="line"><h2>网站表现</h2><select id="period" aria-label="网站统计时段"><option value="1">今天</option><option value="7" selected>最近 7 天</option><option value="30">最近 30 天</option><option value="0">全部时间</option></select></div>
+ <div class="metrics" id="metrics"></div>
+ <div class="split">
+  <div class="panel"><div class="line"><h3>每日趋势</h3><p><i class="dot"></i>访问　<i class="dot lime"></i>新预约</p></div>
+    <div id="trend"></div><p id="trendNote"></p>
+    <details><summary>逐日查看</summary><div class="scroll" id="dates"></div></details>
+  </div>
+  <div class="panel"><h3>用户在官网做了什么</h3><div id="events" class="flow"></div><p id="abandon"></p></div>
+ </div>
+ <details><summary>统计口径与隐私</summary><p>UTC+8，最近 7 天含今天。同一标签页每天首次访问计一次，按首次来源和素材归因。不同设备或多个标签页可能重复。每个行为分别去重，不代表必经顺序。关闭存储、DNT、GPC 或统计被拦截时会漏计。主动播放不含静音自动预览。预约率为可归因的新邮箱数除以访问会话数，可能受多人共用设备、机器人或漏记影响。表单完成包括重复提交，未完成为打开与完成会话数之差的估计。</p></details>
+</section>
+<section id="channels">
+ <div class="line"><h2>用户从哪里来</h2><a href="#create">生成推广链接 ↘</a></div>
+ <div class="split">
+  <div class="panel"><h3>渠道</h3><div class="scroll" id="sources"></div></div>
+  <div class="panel"><h3>宣发素材</h3><div class="scroll" id="assets"></div></div>
+ </div>
+ <div class="split">
+  <div class="panel"><h3>预约地区 · 自愿填写</h3><div class="flow" id="regions"></div></div>
+  <div class="panel"><h3>想先试哪个 AI</h3><div class="flow" id="interests"></div><p id="langs"></p></div>
+ </div>
+ <p>首练按所选时段预约的人统计，可能在之后完成。无渠道参数或来源信息的访问归为直接访问。</p>
+</section>
+<section id="agents">
+ <div class="line"><h2>助手接入</h2><a href="/zh/start/#connect" target="_blank" rel="noopener">查看指南 ↗</a></div>
+ <div class="split">
+  <div class="panel"><h3>接入进度 · 累计人工确认</h3><div id="steps" class="flow"></div></div>
+  <div class="panel"><h3>新手指南 · 所选时段</h3><div class="scroll" id="clients"></div><div id="issues" class="flow"></div><p>每个助手单独计数，复制检查指令不等于接入成功。反馈为用户自报，不进入名单。</p></div>
+ </div>
+</section>
+<section class="panel" id="contacts">
+ <div class="line"><h2>预约名单</h2><button id="export">导出筛选结果 CSV ↓</button></div>
+ <p>全部日期 · 邮箱未经验证。导出仅供内测联系，记录已邀请不会发送邮件。</p>
+ <form id="filters" class="filters">
+  <input aria-label="搜索邮箱" type="search" id="search" maxlength="254" placeholder="搜索邮箱" autocomplete="off">
+  <select aria-label="按进度筛选" id="stage"></select><select aria-label="按渠道筛选" id="channel"></select>
+  <select aria-label="按意向筛选" id="interest"></select><button class="main">查询</button><button type="reset">清空</button>
+ </form>
+ <div class="scroll" id="contactList"></div>
+ <div class="line"><small id="pages"></small><div class="actions"><button id="back">上一页</button><button id="next">下一页</button></div></div>
+</section>
+<section class="panel" id="create">
+ <h2>生成推广链接</h2><p>每个渠道、每份素材单独生成一条。请勿在参数里填写邮箱或邀请密钥。</p>
+ <div class="generator">
+ <label><span>渠道</span><select id="from"></select></label><label><span>素材</span><select id="asset"></select></label>
+ <label><span>语言</span><select id="language"><option value="zh">中文</option><option value="en">English</option></select></label>
+ <label><span>落地页</span><select id="target"><option value="">网站首页</option><option value="#waitlist">预约表单</option><option value="#next-set">20 分钟演示</option><option value="start/">新手指南</option><option value="start/#connect">选择助手</option></select></label>
+ </div>
+ <div class="line output"><div id="generated"></div><button class="main" id="copy">复制链接</button></div>
+</section>
+<footer><p>Boji · 仅限管理员。使用私人浏览窗口时，请在使用完毕后关闭所有私人窗口。</p></footer>
+<dialog id="edit" aria-labelledby="editTitle">
+  <h2 id="editTitle">记录内测进度</h2><b id="address"></b>
+  <p>只勾选测试者已经确认的环节。可取消误选，不会发送通知或改动训练资料。</p>
+  <div class="checklist" id="checks"></div>
+  <p id="conflict" role="alert"></p>
+  <div class="line"><button id="cancel">取消</button><button class="main" id="save">保存进度</button></div>
+</dialog>
+<div id="notice" role="status"></div>
+<script nonce="NONCE_GOES_HERE">
+'use strict';
+const cfg=CONFIG_GOES_HERE;
+const $=id=>document.getElementById(id);
+function node(tag,text,cls){
+ const e=document.createElement(tag);
+ if(text!=null)e.textContent=text;
+ if(cls)e.className=cls;
+ return e;
+}
+const pct=(a,b)=>b?(a*100/b).toFixed(1)+'%':'—';
+function options(id,items){for(const [key,value] of Object.entries(items))$(id).add(new Option(value,key))}
+function table(id,head,rows,empty='当前时段暂无数据'){
+ const table=node('table'), thead=table.createTHead(), body=table.createTBody(), row=thead.insertRow();
+ if(id!=='contactList')table.className='num';
+ for(const label of head)row.append(node('th',label))
+ for(const cells of rows){
+  const tr=body.insertRow()
+  for(const value of cells){
+   const td=tr.insertCell()
+   if(value instanceof Node)td.append(value)
+   else td.textContent=value
+  }
+ }
+ $(id).replaceChildren(rows.length?table:node('p',empty))
+}
+let timer;
+function notify(s){clearTimeout(timer);$('notice').textContent=s;timer=setTimeout(()=>$('notice').textContent='',5000)}
+async function request(action,fields={}){
+ const r=await fetch('/admin/waitlist',{method:'POST',cache:'no-store',
+  headers:{'Content-Type':'application/json','X-Boji-Admin':'1'},body:JSON.stringify({action,...fields})})
+ if(!r.ok)throw Error(({409:'这条记录已有更新，请关闭后刷新重试。',401:'请重新登录。',429:'操作过于频繁，请稍后重试。'})[r.status]||'加载失败，请检查网络后刷新。')
+ return action==='export'?r.blob():r.json()
+}
+function bars(id,pairs,base){
+ const target=$(id);target.replaceChildren()
+ if(!pairs.length)target.append(node('p','当前时段暂无数据'))
+ for(const [key,n] of pairs){
+  const row=node('div',null,'metric'),meter=node('progress')
+  meter.max=Math.max(n,base,1);meter.value=n;meter.setAttribute('aria-label',key)
+  row.append(node('span',key),meter,node('b',n));target.append(row)
+ }
+}
+function numbers(id,pairs){
+ $(id).replaceChildren()
+ for(const [label,n] of pairs){
+  const d=node('div',null,id==='metrics'?'panel':'')
+  d.append(node('small',label),node('strong',n));$(id).append(d)
+ }
+}
+function trend(days,today,range){
+ const display=range===1?1:range===7?7:30
+ const series=[]
+ for(let i=display-1;i>=0;i--){
+  const iso=new Date(Date.parse(today)-i*86400000).toISOString().slice(0,10)
+  series.push([iso,days[iso]?.visit||0,days[iso]?.joins||0])
+ }
+ const high=Math.max(1,...series.flatMap(x=>x.slice(1)))
+ $('trend').replaceChildren()
+ for(const [i,[date,visits,joins]] of series.entries()){
+  const d=node('div',null,'day'),bar=node('div',null,'bar')
+  d.title=date+' · '+visits+' 次访问，'+joins+' 人预约'
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('viewBox','0 0 44 100');svg.setAttribute('preserveAspectRatio','none')
+  for(const [x,val,color] of [[0,visits,'#121412'],[23,joins,'#c0e322']]){
+   const r=document.createElementNS(svg.namespaceURI,'rect'),h=val?Math.max(2,100*val/high):.6
+   for(const [k,v] of Object.entries({x,y:100-h,width:21,height:h,fill:val?color:'#dcd8cd',rx:2}))r.setAttribute(k,v)
+   svg.append(r)
+  }
+  bar.append(svg)
+  d.append(node('b',display<=7?visits:''),bar,node('span',display<=7||i%7===0?date.slice(5).replace('-','/'):''))
+  $('trend').append(d)
+ }
+ $('trendNote').textContent='同一刻度 · 峰值 '+Math.max(0,...series.flatMap(x=>x.slice(1)))+(range===0?' · 图示最近 30 天':'')
+ const data=range===0?Object.keys(days).sort().map(k=>[k,days[k].visit||0,days[k].joins||0]):series
+ table('dates',['日期','访问','新预约'],data.reverse())
+}
+function render({totals:t,activity,cohorts,today},range){
+ const goal=t.active
+ $('goal').textContent=goal;$('progress').value=Math.min(goal,100)
+ $('remaining').textContent=goal>=100?'已达到首批 100 人目标':'还差 '+(100-goal)+' 人 · 根据测试者反馈人工确认'
+ $('asof').textContent='更新于 '+new Date().toLocaleString('zh-CN',{timeZone:'Asia/Taipei',hour12:false})+' UTC+8'
+ numbers('totals',[['去重预约',t.registered],['待邀请',t.registered-(t.invited||0)],['邀请已发',t.invited||0],['已安装',t.installed||0],['已完成首练',t.trained||0],['收到有效回复',t.replied||0]])
+ bars('steps',Object.entries(cfg.steps).slice(3).map(([k,v])=>[v,t[k]||0]),t.registered)
+ const sources={},assets={},days={},agents={},issues={},regions={},interests={},counts={},langs={}
+ function inc(o,k,n){o[k]=(o[k]||0)+n}
+ function add(o,id,k,n){inc(o[id]??={},k,n)}
+ function bucket(r,k,n){
+  inc(counts,k,n);add(days,r.day,k,n);add(sources,r.source,k,n);add(assets,r.asset,k,n)
+ }
+ for(const r of activity){
+  bucket(r,r.event,r.n)
+  if(r.agent)add(agents,r.agent,r.event,r.n)
+  if(r.issue){inc(issues,r.issue,r.n);add(agents,r.agent,r.issue,r.n)}
+ }
+ for(const r of cohorts){
+  bucket(r,'joins',r.n);bucket(r,'trained',r.trained);if(r.source)inc(counts,'attributed',r.n)
+  inc(regions,r.region,r.n);inc(interests,r.interest,r.n);inc(langs,r.lang,r.n)
+ }
+ const v=counts.visit||0,j=counts.joins||0,o=counts.open||0
+ numbers('metrics',[['访问会话',v],['新预约',j],['预约率',pct(counts.attributed||0,v)],['打开未完成 ≈',Math.max(0,o-(counts.sent||0))]])
+ trend(days,today,range)
+ bars('events',['film','demo','finish','guide','open','sent'].map(k=>[cfg.events[k],counts[k]||0]),v)
+ $('abandon').textContent='表单完成率 '+pct(counts.sent||0,o)+' · 未归因预约 '+(j-(counts.attributed||0))
+ for(const [id,obj] of [['sources',sources],['assets',assets]]){
+  const rows=Object.entries(obj).sort((a,b)=>(b[1].joins||0)-(a[1].joins||0)||(b[1].visit||0)-(a[1].visit||0))
+  table(id,[id==='sources'?'来源':'素材','访问','预约','预约率','首练'],rows.map(([k,d])=>[cfg[id][k]||'未归因',d.visit||0,d.joins||0,pct(d.joins||0,d.visit),d.trained||0]))
+ }
+ function pairs(obj,map){return Object.entries(obj).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[map(k)||'未填写',v])}
+ bars('regions',pairs(regions,k=>cfg.regions[k]?.[1]),j)
+ bars('interests',pairs(interests,k=>cfg.agents[k]),j)
+ $('langs').textContent='预约页语言 · 中文 '+(langs.zh||0)+' / EN '+(langs.en||0)
+ table('clients',['路线','选择','试玩配置','示例检查','个人检查','收到回复','卡点'],Object.entries(agents).map(([k,d])=>[cfg.agents[k],d.choose||0,d.demo_link||0,d.demo_check||0,d.check||0,d.ok||0,(d.feedback||0)-(d.ok||0)]))
+ bars('issues',pairs(issues,k=>cfg.issues[k][1]),counts.feedback||0)
+}
+let selected, currentPage=1, lastPage=1, listVersion=0, statsVersion=0
+const filters=()=>({search:$('search').value.trim(),stage:$('stage').value,source:$('channel').value,interest:$('interest').value})
+async function list(page=1){
+ const version=++listVersion
+ const data=await request('records',{...filters(),page})
+ if(version!==listVersion)return
+ currentPage=data.page;lastPage=data.pages
+ $('pages').textContent='共 '+data.total+' 条 · '+data.page+' / '+data.pages+' 页'
+ $('back').disabled=currentPage===1;$('next').disabled=currentPage===lastPage
+ table('contactList',['邮箱 / 预约时间','来源 / 素材','意向 / 地区','已确认进度','操作'],data.rows.map(row=>{
+  const email=node('div',row.email),source=node('div',cfg.sources[row.source]||'未归因'),agent=node('div',cfg.agents[row.interest]||'未选择'),marks=node('div')
+  email.append(node('small',row.joined+' · '+row.lang.toUpperCase()))
+  source.append(node('small',cfg.assets[row.asset]||'—'))
+  agent.append(node('small',cfg.regions[row.region]?.[1]||'未填写'))
+  const tags=row.steps.length?Object.keys(cfg.steps).filter(s=>row.steps.includes(s)).map(k=>cfg.steps[k]):['待邀请']
+  for(const t of tags.slice(-3))marks.append(node('span',t,'badge'+(t==='有效回复'?' good':'')))
+  const edit=node('button','记录进度');edit.onclick=()=>openEdit(row)
+  return [email,source,agent,marks,edit]
+ }),'没有符合条件的预约')
+}
+async function overview(){
+ const version=++statsVersion,days=Number($('period').value)
+ const response=await request('overview',{days})
+ if(version===statsVersion)render(response,days)
+}
+function refresh(){return Promise.all([overview(),list(currentPage)])}
+function run(p){p.catch(e=>notify(e.message))}
+function openEdit(row){
+ selected=row;$('address').textContent=row.email;$('checks').replaceChildren();$('conflict').textContent=''
+ for(const [k,label] of Object.entries(cfg.steps)){
+  const input=node('input'),box=node('label')
+  input.type='checkbox';input.value=k;input.checked=row.steps.includes(k)
+  box.append(input,label);$('checks').append(box)
+ }
+ $('edit').showModal()
+}
+$('save').onclick=async()=>{
+ const button=$('save');button.disabled=true
+ try{
+  const steps=Array.from($('checks').querySelectorAll('input:checked')).map(i=>i.value)
+  await request('progress',{email:selected.email,revision:selected.revision,steps})
+  $('edit').close();notify('进度已保存');run(refresh())
+ }catch(e){$('conflict').textContent=e.message}
+ finally{button.disabled=false}
+}
+$('cancel').onclick=()=>$('edit').close()
+$('filters').onsubmit=e=>{e.preventDefault();run(list())}
+$('filters').onreset=()=>setTimeout(()=>run(list()),0)
+for(const id of ['stage','channel','interest'])$(id).onchange=()=>run(list())
+$('back').onclick=()=>run(list(currentPage-1));$('next').onclick=()=>run(list(currentPage+1))
+$('period').onchange=()=>run(overview());$('refresh').onclick=()=>run(refresh())
+$('export').onclick=async()=>{
+ try{
+  const blob=await request('export',filters())
+  const a=node('a');a.href=URL.createObjectURL(blob);a.download='Boji-waitlist.csv';a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ }catch(e){notify(e.message)}
+}
+function generate(){
+ const target=$('target').value
+ const link=new URL(($('language').value==='zh'?'/zh/':'/')+target,'https://getboji.com')
+ link.searchParams.set('utm_source',$('from').value);link.searchParams.set('utm_content',$('asset').value)
+ $('generated').textContent=link.href
+}
+options('from',cfg.sources);options('asset',cfg.assets)
+$('from').value='xiaohongshu';$('asset').value='screenshots'
+for(const id of ['from','asset','language','target'])$(id).onchange=generate
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('generated').textContent);notify('推广链接已复制')}
+ catch{window.getSelection().selectAllChildren($('generated'));notify('已选中链接，请手动复制')}
+}
+options('interest',{'':'全部意向',...cfg.agents});options('channel',{'':'全部渠道',...cfg.sources})
+options('stage',{'':'全部进度',pending:'待邀请',...cfg.steps,active:'首练 + 回复'})
+generate();run(refresh())
+</script></body></html>

@@ -104,7 +104,7 @@ output {
   letter-spacing: -0.025em;
 }
 .wrap {
-  width: min(1320px, calc(100% - clamp(32px, 7.5vw, 120px)));
+  width: min(1260px, calc(100% - clamp(32px, 7.5vw, 120px)));
   margin-inline: auto;
 }
 .section {
@@ -137,17 +137,16 @@ output {
 .eyebrow::before {
   content: '';
   display: inline-block;
-  width: 4px;
-  height: 19px;
-  margin-inline: 6px;
-  border-radius: 8px;
-  background: var(--ink);
-  box-shadow: -6px 0 0 -1px var(--graphite), 6px 0 0 -1px var(--graphite);
+  width: 23px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--signal);
+  transform: skewX(-16deg);
 }
 .dark .eyebrow { color:var(--chalk) }
 .dark .eyebrow::before {
   background:var(--signal);
-  box-shadow:-6px 0 0 -1px var(--ash), 6px 0 0 -1px var(--ash);
+
 }
 .ink-stroke {
   position:relative;
@@ -369,7 +368,8 @@ button:active {
   min-width: 0;
 }
 .pagehead-split h1 {
-  font-size: clamp(2.15rem, 4vw, 4.2rem);
+  font-size: clamp(2.35rem, 4.6vw, 4.6rem);
+  letter-spacing: -.055em;
   text-wrap: balance;
 }
 .pagehead-split p {
@@ -386,7 +386,7 @@ button:active {
   border-radius: var(--stage);
   overflow: hidden;
   background: var(--paper);
-  mix-blend-mode: multiply;
+  border-bottom: 7px solid var(--signal);
 }
 .felt-frame img {
   width: 100%;

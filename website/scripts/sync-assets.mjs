@@ -5,7 +5,7 @@ const root = new URL('../../', import.meta.url);
 const publicDir = new URL('website/public/', root);
 const data = new URL('website/src/data/', root);
 const routes = ['', 'zh/'].flatMap((lang) =>
-  ['', 'story/', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
+  ['', 'start/', 'story/', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
 );
 const domain = 'https://getboji.com';
 

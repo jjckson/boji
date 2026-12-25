@@ -1,0 +1,116 @@
+---
+import {locale} from '../lib/i18n';
+import config from '../data/growth.json';
+const {t,zh,url} = locale(Astro.url.pathname);
+---
+<dialog id="waitlist" aria-labelledby="join-title" data-lenis-prevent>
+  <button type="button" class="dismiss" aria-label={t('Close','关闭')}>×</button>
+  <span class="tag">BOJI　/　TESTFLIGHT</span>
+  <h2 id="join-title">{t('Join the iPhone beta waitlist','预约 iPhone 内测')}</h2>
+  <form action="/api/waitlist" method="post" data-lang={zh?'zh':'en'}>
+    <p>{t('Leave your email so we can reach you when spots open.','留下邮箱，方便我们在开放名额时联系你。')}</p>
+    <label for="join-email">{t('Email address','邮箱地址')}</label>
+    <input id="join-email" name="email" type="email" maxlength="254" placeholder="you@example.com" autocomplete="email" required/>
+    <input type="text" name="company" hidden tabindex="-1" autocomplete="off" aria-hidden="true"/>
+    <details>
+      <summary>{t('Your AI and region (optional)','常用 AI 和地区（选填）')}</summary>
+      <label for="join-agent">{t('Which AI would you like to try?','想先用哪个 AI？')}</label>
+      <select id="join-agent" name="interest">
+        <option value="">{t('Undecided','暂不选择')}</option>
+        {Object.entries(config.agents).map(([id,label])=><option value={id}>{id==='solo'?t('Just logging','先只记训练'):id==='other'?t('Other AI','其他 AI'):label}</option>)}
+      </select>
+      <label for="join-region">{t('Country or region','国家或地区')}</label>
+      <select id="join-region" name="region">
+        <option value="">{t('Prefer not to say','暂不选择')}</option>
+        {Object.entries(config.regions).map(([id,label])=><option value={id}>{t(label[0],label[1])}</option>)}
+      </select>
+    </details>
+    <p role="alert"></p>
+    <button class="btn" type="submit">{t('Join the waitlist','确认预约')} <span>→</span></button>
+    <small>{t('Beta contact and signup analytics. ','用于内测联系与预约统计。')}<a href={url('privacy')+'#beta-privacy'} target="_blank" rel="noopener">{t('Privacy policy','隐私说明')} ↗</a></small>
+  </form>
+  <div class="success" hidden tabindex="-1" role="status">
+    <p>{t('You’re on the list. We’ll use this email for beta invitations. You don’t need to send us anything.','你的邮箱已登记。开放名额后，我们会通过邮箱联系你，无需再发邮件。')}</p>
+    <a class="btn signal" href={url('start')+'#connect'}>{t('Try the getting started guide','先体验新手指南')} →</a>
+    <button class="btn outline" type="button">{t('Done','完成')} ✓</button>
+  </div>
+</dialog>
+<script>
+  import { measure, attribution } from '../lib/growth';
+  const modal = document.querySelector<HTMLDialogElement>('#waitlist')!;
+  const form = modal.querySelector('form')!;
+  const email = form.querySelector('input')!;
+  const submit = form.querySelector('button')!;
+  const message = form.querySelector<HTMLElement>('[role=alert]')!;
+  const done = modal.querySelector<HTMLElement>('.success')!;
+  const title = modal.querySelector('h2')!;
+  const heading = title.textContent;
+  const zh = form.dataset.lang==='zh';
+  function openForm(){
+    if(modal.open)return;
+    if(!submit.disabled){
+      form.hidden=false; done.hidden=true; message.textContent=''; title.textContent=heading;
+    }
+    modal.showModal();
+    document.querySelectorAll('video').forEach(v=>v.pause());
+    measure("open");
+    email.focus();
+  }
+  for(const link of document.querySelectorAll<HTMLAnchorElement>('a[href="#waitlist"]')){
+    link.setAttribute('aria-haspopup','dialog');
+    link.onclick = e=>{
+      if(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)return;
+      e.preventDefault(); e.stopPropagation(); openForm();
+    };
+  }
+  if(location.hash==='#waitlist') openForm();
+  modal.querySelectorAll('button[type=button]').forEach(b=>b.addEventListener('click',()=>modal.close()));
+  modal.onclose=()=>{if(location.hash==='#waitlist')history.replaceState(null,'',location.pathname+location.search)};
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(submit.disabled)return;
+    submit.disabled=true; message.textContent='';
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
+    try{
+      const response=await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/json'},
+        referrerPolicy:'no-referrer',credentials:'omit',body:JSON.stringify({...Object.fromEntries(new FormData(form)),lang:form.dataset.lang,...attribution()}),signal:controller.signal});
+      if(response.status===400){message.textContent=zh?'请检查邮箱地址。':'Check your email address.';return}
+      if(response.status===429){message.textContent=zh?'提交过于频繁，请稍后再试。':'Too many attempts. Try again later.';return}
+      if(!response.ok || !(await response.json()).ok)throw Error();
+      measure("sent");
+      const guide=done.querySelector('a')!;
+      const destination=new URL(guide.getAttribute('href')!,location.href);
+      const selected=String(new FormData(form).get('interest') || '');
+      if(selected && selected!=='solo')destination.searchParams.set('agent',selected);
+      else destination.searchParams.delete('agent');
+      destination.searchParams.set('mode','demo');
+      destination.hash=selected==='solo'?'install':'connect';
+      guide.href=destination.href;
+      form.reset();form.hidden=true;done.hidden=false;
+      title.textContent=zh?'预约成功':'You’re on the list';
+      if(modal.open)done.focus();
+    }catch{message.textContent=zh?'暂时无法确认预约，请稍后重试。':'Could not confirm your signup. Please try again.'}
+    finally{clearTimeout(timer);submit.disabled=false}
+  };
+</script>
+<style>
+  dialog{max-width:min(460px,92vw);width:100%;padding:clamp(23px,5vw,40px);border:0;border-radius:var(--tile);background:var(--paper);color:var(--ink);max-height:90dvh}
+  dialog::backdrop{background:color-mix(in srgb,var(--iron) 55%,transparent);backdrop-filter:blur(6px)}
+  .dismiss{position:absolute;right:10px;top:10px;width:44px;height:44px;font-size:26px}
+  .tag{background:var(--signal);font:700 .72rem var(--mono);padding:5px 9px;border-radius:5px}
+  h2{font-size:clamp(1.65rem,5vw,2.15rem);margin:22px 0 12px}
+  p{font-size:.95rem}
+  label{display:block;margin:20px 0 7px;font-weight:650;font-size:.9rem}
+  details{margin-top:12px;font-size:.87rem;color:var(--graphite)}
+  summary{min-height:32px;padding-block:5px}
+  details label{margin-top:8px;color:var(--ink)}
+  select{font:inherit;max-width:100%}
+  input[type=email],select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:10px 16px;font-size:16px}
+  .btn{margin-top:18px;width:100%;min-height:50px;font-size:1rem}
+  .btn span{color:var(--signal)}
+  .btn:disabled{opacity:.6;cursor:wait}
+  small{display:block;text-align:center;margin-top:14px;color:var(--graphite)}
+  small a{text-decoration:underline}
+  [role=alert]:not(:empty){margin-top:9px;font-weight:650;color:var(--ink)}
+</style>

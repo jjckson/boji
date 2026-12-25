@@ -1,4 +1,5 @@
 ---
+import Waitlist from '../components/Waitlist.astro';
 import { locale } from '../lib/i18n';
 import { brand } from '../lib/brand';
 import FilmSignoff from '../components/FilmSignoff.astro';
@@ -7,18 +8,18 @@ const copy = brand(zh);
 const principles = [
   [
     t('Start with the set in front of you.', '从眼前这一组开始。'),
-    t('Two sets into lat pulldowns, 60 kg feels heavy. You want to ask, “Can I go lighter?” You shouldn’t have to explain the exercise, the weight and the last two sets all over again.',
-      '高位下拉练完两组，60 公斤有点重。组间休息时，你只想问一句「接下来能轻一点吗？」动作、重量、已经练了几组，手机上都有。再解释一遍，休息时间就快过去了。'),
+    t('You’ve done two sets of pulldowns and have to leave in 20 minutes. With eight sets still on the schedule, which ones do you keep?',
+      '高位下拉刚练完两组，突然有事，20 分钟后就得走。计划里还有 8 组，下拉、划船、弯举，先练什么？'),
   ],
   [
     t('You decide what changes.', '下一组怎么练，你来定。'),
-    t('Ask from the workout screen. Your AI can check the sets you’ve logged and suggest 55 kg for the next two. Tap Apply and the new target is waiting on your phone. The first two sets stay at 60 kg.',
-      '在训练页直接提问，授权的 AI 就能结合刚才两组的记录，建议把剩下两组降到 55 公斤。你点「采纳调整」，下一组就显示新目标。练过的两组，依然是 60 公斤。'),
+    t('Ask from the workout screen. Your AI keeps two pulldown sets, trims rows from three sets to two and drops curls for today. That leaves eight minutes for each back exercise and four to switch stations. Tap Apply to update this workout. Your first two sets stay logged.',
+      '直接在训练页问你的 AI。下拉保留两组，划船从三组减到两组，今天先跳过弯举。两个练背动作各留 8 分钟，再留 4 分钟换器械。点「采纳调整」，今天的安排就更新了。已经练完的两组原样保留。'),
   ],
   [
     t('Your log goes with you.', '换一个 AI，训练接得上。'),
-    t('After the workout, an agent you authorize can read all four sets. If you switch agents next month, your log is still there. You choose which records to share and whether to pass on a summary of the conversation.',
-      '练完后，获授权的 AI 可以直接读到四组实绩。下个月想换个 AI，训练历史还在波吉。你可以分享必要的记录和确认过的摘要，保留原来的私人对话。'),
+    t('After the workout, an agent you authorize can read all six sets. If you switch agents next month, your log is still there. You choose which records to share and whether to pass on a summary of the conversation.',
+      '练完后，获授权的 AI 可以直接读到六组实绩。下个月想换个 AI，训练历史还在波吉。你可以分享必要的记录和确认过的摘要，保留原来的私人对话。'),
   ],
 ];
 ---
@@ -37,7 +38,7 @@ const principles = [
   </header>
   <div class="story-body">
     <aside>
-      <span class="eyebrow">{t('The Next Set · 22s', '下一组 · 22 秒')}</span>
+      <span class="eyebrow">{t('The Next Set · 27s', '下一组 · 27 秒')}</span>
       <h2><span>{copy.hook[0]}</span><span>{copy.hook[1]}</span></h2>
       <a class="text-link" href={url()+'#film'}>{t('Watch the film', '看宣传片')} <span>↗</span></a>
     </aside>
@@ -49,7 +50,7 @@ const principles = [
           <p>{body}</p>
         </section>
       ))}
-      <a class="btn signal" href={url()+'#next-set'}>{t('Try the next set', '体验这一组')} →</a>
+      <a class="btn signal" href={url()+'#next-set'}>{t('Try the plan', '体验重排')} →</a>
     </div>
   </div>
   <FilmSignoff />
@@ -135,3 +136,5 @@ const principles = [
     }
   }
 </style>
+
+<Waitlist />

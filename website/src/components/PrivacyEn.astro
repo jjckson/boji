@@ -1,9 +1,11 @@
 <section class="policy-section">
-  <h2>1. No Ads, No Third-Party Trackers, No Model Training</h2>
+  <h2>1. No Ads, Opt-In Website Analytics Only, No Model Training</h2>
   <ul>
     <li>
-      Neither getboji.com nor the Boji app embeds third-party advertising SDKs, analytics pixels, or
-      cross-app tracking.
+      Neither getboji.com nor the Boji app embeds third-party advertising SDKs or cross-app tracking.
+      The Boji iOS app contains no third-party analytics SDKs; on public pages of getboji.com,
+      Google Analytics 4 loads only after your affirmative consent (with ads, Google Signals, and
+      automatic form collection disabled, and Do Not Track / Global Privacy Control honored).
     </li>
     <li>
       We never sell or rent your fitness, nutrition, body, or photo records, and we never use your
@@ -15,15 +17,9 @@
 <section class="policy-section">
   <h2>2. Where Your Data Lives</h2>
   <ul>
-    <li>
-      <strong>Local-only &amp; Self-Hosted mode</strong>: All records and photos stay exclusively on your
-      iPhone and your own Mac/server SQLite instance. Boji maintainers have zero access to your data.
-    </li>
-    <li>
-      <strong>Optional Managed Hosting (when enabled)</strong>: Stored in per-account isolated SQLite
-      databases solely to sync between your devices and agents you explicitly authorize. You can export
-      full JSON/CSV or permanently delete your account and all files at any time.
-    </li>
+    <li>You can log workouts on your phone without signing in. If you self-host, you manage your server and its backups.</li>
+    <li>For managed accounts, Boji uses your email and account ID for authentication. An email provider delivers verification codes. You can add a display name and avatar. We store and sync workouts, meals, body measurements, photos, goals, notes, questions, replies and permission records for your account so you can use them across devices and work with your chosen assistants.</li>
+    <li>We keep account records while the account is active. Signing out keeps local records. Export your records in Settings. To delete the hosted account, records and attachments and revoke connections, open 我的 → 设置 → 账户设置与邮箱登录 → 删除账号. Manage copies on other devices, exported files, Apple Health and external services separately. If you cannot access your account, contact support below.</li>
     <li>
       <strong>Public Demo MCP Sandbox (<code>getboji.com/demo/mcp</code>)</strong>: Runs exclusively on
       an ephemeral, synthetic read-only dataset destroyed on restart. No write tools are registered and
@@ -44,8 +40,7 @@
       Health (real completed sets only, written once per session).
     </li>
     <li>
-      <strong>Read weight &amp; heart rate</strong>: Displays your latest body weight in Boji and mirrors
-      live Apple Watch heart rate during workouts.
+      <strong>Read weight &amp; heart rate</strong>: Boji imports up to 90 days of weight data and syncs it when signed in. Manually logged weight can be written to Apple Health. Apple Watch can record workout heart rate and active energy. Revoke access in Health at any time. Revoking access leaves previously imported weight records in place.
     </li>
     <li>
       <strong>HealthKit restrictions</strong>: Data obtained from HealthKit is never used for
@@ -67,6 +62,7 @@
 </section>
 
 <section class="policy-section">
+  <p>Body measurement access includes imported weight. When you pair a computer, the assistant you choose may send your question and current workout progress to its third-party AI provider for analysis and replies. Review the scope first. Revoking access stops future requests. The provider’s retention and deletion terms apply to previously shared data.</p>
   <h2>5. Contact</h2>
   <p>
     For privacy inquiries, data export help, or deletion requests, contact{' '}

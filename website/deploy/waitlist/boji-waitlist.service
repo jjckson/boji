@@ -1,0 +1,22 @@
+[Unit]
+Description=Boji TestFlight waitlist
+After=local-fs.target
+[Service]
+DynamicUser=yes
+Group=www-data
+StateDirectory=boji-waitlist
+StateDirectoryMode=0700
+RuntimeDirectory=boji-waitlist
+RuntimeDirectoryMode=0750
+ExecStart=/usr/bin/python3 -I -B /opt/boji-waitlist/server.py
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=96M
+[Install]
+WantedBy=multi-user.target

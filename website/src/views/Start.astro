@@ -1,0 +1,390 @@
+---
+import Waitlist from '../components/Waitlist.astro';
+import {locale, waitlist} from '../lib/i18n';
+import growth from '../data/growth.json';
+import {demoMcpUrl} from '../data/connections';
+const {t,url}=locale(Astro.url.pathname);
+const sample=t(
+ 'Example only. I logged two sets of lat pulldowns at 60 kg × 10. I have 20 minutes for two more pulldown sets, three sets of seated rows and three sets of curls. Which sets would you keep and why? Leave time to switch stations. Do not change my records.',
+ '这是一次模拟训练。高位下拉 60 公斤 × 10 次，已做两组。还剩两组下拉、三组坐姿划船、三组弯举，只有 20 分钟了。你会保留哪几组？说明取舍，给换器械留时间。请不要改动任何记录。');
+const readCheck=t(
+ 'Use the connected Boji tools to read only my latest synced workout. Tell me the first exercise and how many sets I actually completed for it. Distinguish targets from completed sets. Do not change any records. If you cannot access the data, tell me where the connection failed. Do not guess.',
+ '请调用已连接的波吉工具，只读取最近一次已同步的训练。告诉我第一个动作的名称和实际完成的组数，区分计划与实绩，不修改记录。读不到就说清楚卡在哪里，不要猜。');
+const demoCheck=t(
+  'Only use the public read-only Boji Demo connector. Call get_context and find the sample profile. How many times a week does this person plan to train and what squat goal is recorded? Do not use my personal data or guess.',
+  '仅使用 Boji Demo 公开只读连接，调用 get_context 查看示例档案。示例用户每周计划练几次？记录的深蹲目标是多少？请不要读取我的个人资料，也不要猜测。');
+const demoSteps:Record<string,string>={
+        claude:t('On Claude web, open Connectors → Add → Custom → Web. Paste the public URL, choose no authentication and enable the connector in a new chat.', '进入 Claude 网页版的连接器，选 Add → Custom → Web，填入公开地址，选择无需认证。新建对话并启用这个连接。'),
+        chatgpt:t('If your workspace allows it, go to Plugins → + → Add custom MCP server, enter the public URL and choose no authentication. Review the tools before enabling it. If unavailable, use the sample question above.', '网页版打开 Plugins → ＋ → Add custom MCP server，填入公开地址并选择无需认证。核对工具后启用。如果工作区不提供入口，直接用上方的示例问题。'),
+        codex:t('Add a Streamable HTTP server in MCP settings. In the CLI you can use the command below. Refresh the tools, then start a new chat.', '在 MCP 设置中新增 Streamable HTTP 服务，也可用下方的命令行配置。刷新工具后再开对话。'),
+        grok:t('If your bot offers custom remote MCP, add this public URL without credentials. A scheduled task or webhook is not needed for this example.', '如果你的 Bot 提供自定义远程 MCP，添加这个公开地址，无需密钥。示例查询不用创建定时任务或 Webhook。'),
+        other:t('Look for remote MCP with Streamable HTTP. Paste the public address and select no authentication.', '查找远程 MCP 或 Streamable HTTP，粘贴公开地址并选择无需认证。')
+      };
+const paths=[
+ {id:'claude',name:'Claude',icon:'claude',
+ title:t('Add Boji on Claude web','用 Claude 网页版添加波吉'),
+ body:t('Open Connectors, choose Add → Custom → Web and name it Boji. Paste the full invitation URL in the server field. Continue with OAuth and connect. An organization may restrict custom connectors.',
+ '打开连接器页面，点 Add → Custom → Web，命名为 Boji。在服务器地址栏粘贴完整邀请地址，按 OAuth 提示连接。组织账号可能需要管理员开放权限。'),
+ link:'https://claude.ai/customize/connectors',cta:t('Open Connectors','打开 Claude 连接器'),help:'https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities'},
+ {id:'chatgpt',name:'ChatGPT',icon:'chatgpt',
+ title:t('Check your ChatGPT workspace first','先看 ChatGPT 里有没有添加入口'),
+ body:t('On the web, open Plugins → + → Add custom MCP server. If available, enter the full Boji URL and choose OAuth. Follow the prompts to authorize and review tools. Check workspace rules before connecting personal data. No option? Use the copy path below.',
+ '在网页版打开 Plugins → ＋ → Add custom MCP server。若有权限，填入完整波吉地址，使用 OAuth 授权并核对工具。先确认工作区允许连接个人资料。没有该选项，直接用下方的复制方法。'),
+ link:'https://chatgpt.com/plugins',cta:t('Open Plugins','查看 ChatGPT 插件入口'),help:'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt'},
+ {id:'codex',name:'Codex',icon:'codex',
+ title:t('Add a remote server to Codex','在 Codex 添加远程服务'),
+ body:t('In MCP settings add a Streamable HTTP server named boji, paste the complete URL and authorize it. For CLI users, check the saved server with codex mcp list. If prompted, run codex mcp login boji. Refresh the connection and start a new chat.',
+ '在 MCP 设置中新建名为 boji 的 Streamable HTTP 服务，粘贴完整地址并授权。命令行用户可用 codex mcp list 检查配置，如需登录则执行 codex mcp login boji。刷新连接后新开对话。'),
+ link:'https://developers.openai.com/codex/mcp/',cta:t('Codex setup guide','查看 Codex 配置说明')},
+ {id:'grok',name:'Grok Bot',
+ title:t('Start with one request','先验证一次手动求助'),
+ body:t('Enter Grok Bot as a custom name. If your bot supports the invitation’s OAuth flow, use its private connector settings and confirm the new connection in Boji. If it only accepts a static key, skip the invitation and copy a question. A routine or webhook is a separate setup.',
+ '在助手名称里填写 Grok Bot。如果你的 Bot 支持邀请中的 OAuth 流程，请在私密连接设置中添加并回波吉确认。若它只接受固定密钥，先用复制问题。自动接手还要另配例行任务或推送。'),
+ extra:t('Test notifications do not prove the bot can answer. For a bot with a working connection and a routine, use Personal Agent → Manage → Add push address, then bind real-time delivery in collaboration settings. Never paste webhook secrets here or into chat.',
+ '已有可用连接和例行任务时，在「Personal Agent → 管理 → 添加推送地址」配置，再到「接收协作请求」选择实时通知。测试通知送达不等于收到回复。不要把 Webhook 密钥贴到这里或聊天里。')},
+ {id:'other',name:t('Other AI','其他 AI'),
+ title:t('Check for remote MCP with OAuth','查找远程 MCP 和 OAuth 选项'),
+ body:t('If the client supports both Streamable HTTP and OAuth, add a new server with the full Boji invitation URL. An ordinary chat or API key field will not work. If the option is missing, copy a question instead.',
+ '客户端同时支持 Streamable HTTP 和 OAuth 时，用完整邀请地址添加服务器。普通聊天框和 API Key 输入框都不适用。没有这个功能，先复制问题即可。'),
+ link:url('docs')+'#agents',cta:t('Technical setup','查看技术文档')}
+];
+const qa=[
+ [t('How do I install the beta?','怎么安装内测版？'),t('Join the waitlist first. Registration does not grant immediate access. Once invited, install Apple’s TestFlight on an iPhone running iOS 18 or later. Open the invitation on that iPhone, accept it and install Boji.','先在官网预约，提交邮箱不会立即获得安装资格。收到邀请后，在 iOS 18 或以上的 iPhone 安装 Apple 的 TestFlight，用这台手机打开邀请，接受后安装 Boji。')],
+ [t('Can I create a plan or import old logs?','怎么建计划或导入旧记录？'),t('Go to Training → + → New plan. Name the plan, add training days, exercises and set targets, then save. To import Strong or Hevy CSV, sign in and open Profile → Settings & Sync → Import & Export. Check the preview before confirming.','点「训练 → ＋ → 新建计划」，填计划名称，设置训练日、动作和每组目标，点「保存计划」。导入 Strong 或 Hevy 的 CSV 需要登录，在「我的 → 设置与同步 → 导入与导出」选择文件，先预览再确认。')],
+ [t('I received an invitation but no approval prompt.','生成邀请后，为什么手机没有弹窗？'),t('The assistant has to start authorization. Check that its server field contains the full personal URL, not the public demo. Reopen Personal Agent and check pending approvals. Delete an expired, used or exposed invitation and create a fresh one.','外部助手需要先发起授权。确认服务器栏里是完整的个人邀请地址，没有用公开试玩地址。回「Personal Agent」查看待确认事项。邀请已用、过期或外泄时，请撤销后重新生成。')],
+ [t('I only see demo data, or the number of sets is wrong.','能连接，但读到的组数不对？'),t('Check sync status in Profile → Settings & Sync. Use the same account and service on both sides. Check workout permissions and start a fresh chat with the personal connector enabled. Never share your invitation to troubleshoot.','在「我的 → 设置与同步」确认上传已完成。核对两端是同一账户和服务，确认授权包含训练记录，再开一个启用个人连接的新对话。排查时不要分享邀请地址。')],
+ [t('How do I get a review or change today’s plan?','怎么做练后复盘或调整计划？'),t('After finishing, use Ask Agent to review if available. For plan changes, select a trusted assistant with workout edit access. Inspect the proposed sets, the scope and what was already logged. Apply only if appropriate. With read-only access, ask for advice and make the change yourself.','结束训练后，如果总结页出现「请 Agent 复盘」，可以从这里发起。要生成调整方案，需为信任的助手开放训练调整权限。先看它改了哪几组、是否只影响今天、已做的组是否保留，再决定是否采纳。只读连接也可以先听建议，自己改。')],
+ [t('How do I stop sharing?','怎么停止共享？'),t('Open Personal Agent → Manage, choose the assistant and revoke access. Pause any external routines separately. Boji does not charge for connecting. The AI provider may charge for usage.','到「Personal Agent → 管理」选择对应的助手并撤销连接。外部例行任务请另外停用。波吉不收连接费，外部 AI 的订阅或调用可能收费。')]
+];
+---
+<div class="wrap start">
+ <header class="begin">
+  <div>
+   <span class="tag">{t('GET STARTED','新手指南')}</span>
+   <h1>{t('One set.','先记一组，')}<br/>{t('One question.','再问一句。')}</h1>
+   <p>{t('Try asking about a set with sample data. No login or AI connection needed for this walkthrough.','拿一组示例数据试试训练求助。还没收到内测邀请，或者没连 AI，也能先体验。')}</p>
+   <div class="links"><a class="btn" href="#connect">{t('Connect my AI','连接我的 AI')} ↓</a><a class="text-link" href={waitlist}>{t('Join waitlist','预约内测')} ↗</a></div>
+  </div>
+  <div class="practice" id="sample">
+   <div class="spread"><strong>{t('Lat pulldown','高位下拉')}</strong><small>{t('Try it here','模拟体验')}</small></div>
+   <div class="sets"><i></i><i></i><i></i><i></i></div>
+   <div id="swipeTip">{t('Swipe right from the set number or tap the row.','从组号向右滑，也可以直接点这一行。')}</div>
+   <div class="swipe">
+    <span aria-hidden="true">↪ {t('Ask','提问')}</span>
+    <button type="button" id="sampleRow" aria-controls="sampleQuestion" aria-expanded="false">
+      <b>02</b><strong>60 <small>kg</small> × 10</strong><span>✓</span>
+    </button>
+   </div>
+   <div id="sampleQuestion" hidden>
+    <p>{t('Only 20 minutes left. Which sets should I keep?','只剩 20 分钟，接下来保留哪几组？')}</p>
+    <button class="btn signal" data-clip="exampleText">{t('Copy sample question','复制示例问题')} ⧉</button>
+   </div>
+   <small id="sampleHelp">{t('Sample only. Nothing is sent automatically.','仅演示手势，不会自动发送。')}</small>
+   <details><summary>{t('Read the full example','查看完整问题')}</summary><p id="exampleText">{sample}</p></details>
+  </div>
+ </header>
+ <section class="first">
+  <div class="spread"><h2>{t('On your iPhone','拿到内测版后')}</h2><a href="#install">{t('Installation help','安装方法')} ↘</a></div>
+  <ol>
+   <li><b>01</b><h3>{t('Start a workout','开始训练')}</h3><p>{t('In Training (训练), tap + → Free workout (自由训练). Add a familiar exercise. No AI setup required.','进入「训练」，点左上角 ＋ → 自由训练 → 添加动作，选一个熟悉的动作。可以先不接 AI。')}</p></li>
+   <li><b>02</b><h3>{t('Log a real set','记下实际完成的一组')}</h3><p>{t('Start the set, enter the actual weight and reps and mark it complete. Swipe from the set number to ask about it.','开始这一组，填实际重量和次数，完成后点「完成第 1 组」。从组号右滑，松开即可提问。')}</p></li>
+   <li><b>03</b><h3>{t('Ask before you connect','不接入也能问')}</h3><p>{t('With no assistant connected, choose Copy question (复制问题). Review it before pasting it into your AI. Finish the workout and check the summary.','没有可用连接时，点「复制问题」。检查内容后粘贴到自己的 AI 对话，回答留在对话里。练完后结束训练，核对总结。')}</p></li>
+  </ol>
+ </section>
+ <section id="connect">
+  <span class="tag">{t('PERSONAL AGENT','连接助手')}</span>
+  <h2>{t('Which AI do you use?','你平时用哪个 AI？')}</h2>
+  <p>{t('Choose a client to see its setup. If you just want to ask a question, use the sample above.','选一个助手，查看对应步骤。只想先问一句，可以直接复制上方的示例问题。')}</p>
+  <div class="mode" role="group" aria-label={t('Data to connect','选择体验方式')}>
+    <button data-mode-key="demo" aria-pressed="false">{t('Try sample data','用示例试连')}</button>
+    <button data-mode-key="personal" aria-pressed="true">{t('My workouts','连接我的训练')}</button>
+  </div>
+  <div class="picker" role="group" aria-label={t('Choose your AI','选择常用 AI')}>
+   {paths.map((item,i)=><button class="btn" data-path={item.id} aria-pressed={i===0?'true':'false'} aria-controls={'path-'+item.id}>
+     {item.icon&&<img src={'/assets/brands/'+item.icon+'.png'} width="24" height="24" class:list={[item.icon!=='claude'&&'invert']} alt=""/>}{item.name}
+   </button>)}
+  </div>
+  <div class="shortcut">
+   <a class="text-link" href="#sample">{t('Can’t add a connector? Ask without setup','没有连接器入口？直接复制问题')} ↑</a>
+  </div>
+  <div class="road">
+   <div class="steps">
+    <div class="item" data-for="demo" hidden>
+     <h3>{t('Copy the public server URL','复制公开试玩地址')}</h3>
+     <p>{t('No Boji account or app required. This connector only sees simulated workouts. Use the name Boji Demo and keep it separate from your personal connector.','不用登录波吉，也不用安装 App。这里只能读合成数据。命名为 Boji Demo，和个人连接分开。')}</p>
+     <div class="server-url"><code id="demoURL">{demoMcpUrl}</code><button data-clip="demoURL" class="btn">{t('Copy URL','复制地址')}</button></div>
+    </div>
+    <div class="item" data-for="personal">
+     <h3>{t('Create a personal invitation','在波吉生成一次性邀请')}</h3>
+     <p>{t('Sign in and sync first. In Personal Agent, tap +. Choose a name, keep only Workout records (训练记录), select Read only (只看给建议), then generate an invite. Expand the manual option and copy just the URL.','登录并同步后，点「Personal Agent → ＋」。选择助手或填自定义名称，只勾选「训练记录」，选「只看给建议」。点「生成专属邀请」，展开「手动查看或复制连接地址」，点「仅复制连接地址」。')}</p>
+    </div>
+    {paths.map((item,i)=><div class="item route" id={'path-'+item.id} hidden={i!==0}>
+     <h3 data-for="personal">{item.title}</h3><p data-for="personal">{item.body}</p>
+     <div data-for="demo" hidden>
+      <h3>{t('Set up Boji Demo in ','在 ')}{item.name}{t('',' 添加试玩服务')}</h3>
+      <p>{demoSteps[item.id]}</p>
+      {item.id==='codex'&&<div class="server-url"><code id="demoCLI">codex mcp add boji-demo --url {demoMcpUrl}</code><button class="btn" data-clip="demoCLI">{t('Copy','复制命令')}</button></div>}
+     </div>
+     {item.link&&<div class="links"><a class="text-link" target="_blank" rel="noreferrer" href={item.link}>{item.cta} ↗</a>
+       {item.help&&<a class="soft" target="_blank" rel="noreferrer" href={item.help}>{t('Official help','官方说明')} ↗</a>}</div>}
+     {item.extra&&<details data-for="personal"><summary>{t('About automatic pickups','关于自动接手')}</summary><p>{item.extra}</p></details>}
+    </div>)}
+    <div class="item" data-for="demo" hidden>
+     <h3>{t('Check the sample answer','核对示例答案')}</h3>
+     <p>{t('Send the demo question in that chat. Look for a get_context call and compare the result below. The demo cannot change records or handle your inbox.','把示例检查问题发到刚才的对话。确认助手调用了 get_context，再对照答案。试玩服务不能改训练，也不能接手私人收件箱。')}</p>
+     <details><summary>{t('Reveal answer','展开对照答案')}</summary><p>{t('Alex plans to train four times a week. The squat goal is 110 kg, not an achieved PR.','示例用户 Alex 每周计划训练 4 次，深蹲目标是 110 公斤。目标不等于已经完成的成绩。')}</p></details>
+    </div>
+    <div class="item" data-for="personal">
+     <h3>{t('Confirm and check access','回手机确认，再检查一次')}</h3>
+     <p>{t('Check the account, source and permissions on your iPhone. Confirm the connection. Start a new chat with that connector enabled and use the read check below.','在手机核对账户、来源和权限，点「确认连接」。新开一个启用该连接的对话，发送下面的检查指令。')}</p>
+    </div>
+    <div class="item" data-for="personal">
+     <h3>{t('Bring the reply back to Boji','让回复回到波吉')}</h3>
+     <p>{t('Swipe a set, ask for advice and select the same assistant. For manual pickup, choose Put in inbox (放入收件箱), then Copy instruction (复制指令) on the workout screen. Paste it into the connected chat. Look for a reply in Boji.','右滑一组，选「自己说」并指定同一助手。手动接手时点「放入收件箱」，回训练页点「复制指令」，粘贴给已经接通的 AI。回波吉查看训练页或协作收件箱里的回复。')}</p>
+    </div>
+   </div>
+   <aside>
+    <img src="/assets/illustrations/agent-bridge.jpg" alt="" width="960" height="540" loading="lazy"/>
+    <div data-for="demo" hidden>
+     <h3>{t('Try a real tool call','试一次工具读取')}</h3>
+     <p id="demoCheck">{demoCheck}</p>
+     <button class="btn" data-clip="demoCheck">{t('Copy demo check','复制示例检查问题')} ⧉</button>
+     <p>{t('If you see a request for a private Boji login, check the URL. The public demo needs no Boji sign-in.','如果要求你登录波吉，先核对地址。使用公开示例不需要波吉账号。')}</p>
+    </div>
+    <div data-for="personal">
+     <h3>{t('Did it read my set?','它真的读到训练了吗？')}</h3>
+     <p id="readText">{readCheck}</p>
+     <button class="btn" data-clip="readText">{t('Copy read check','复制读取检查指令')} ⧉</button>
+     <p>{t('Compare the exercise and completed sets with your phone. A match confirms a read. Automatic pickup still needs a separate test.','对照手机上的动作和完成组数。对得上，说明能读训练。能否自动接手，还要单独验证。')}</p>
+    </div>
+   </aside>
+  </div>
+  <div class="caution"><b>{t('Keep your link private.','保护好连接地址。')}</b> {t('Only enter it into a trusted connector. Never post it in a shared chat, a screenshot or this website. If your client cannot connect, use Copy question and review what you share.','只在你信任的连接器里填入邀请地址，不要发到群聊、截图或本网站。没有接入权限时，用「复制问题」，发送前先检查内容。')}</div>
+ </section>
+ <section class="faq" id="install">
+  <h2>{t('Before your next set','常见问题')}</h2>
+  {qa.map(([q,a],i)=><details><summary>{q}</summary><p>{a}</p>
+    {i===0&&<div class="links"><a class="text-link" href={waitlist}>{t('Join waitlist','预约内测')} ↗</a><a target="_blank" rel="noreferrer" href="https://testflight.apple.com/">{t('TestFlight help','TestFlight 使用说明')} ↗</a></div>}
+   </details>)}
+ </section>
+ <section class="feedback">
+  <span class="tag">{t('ONE TAP','一步反馈')}</span>
+  <h2>{t('How did it go?','你走到了哪一步？')}</h2>
+  <p>{t('Choose your assistant and the closest result. No email, invitation or workout details.','选一下助手和实际情况。不需要邮箱、邀请地址或训练内容。')}</p>
+  <select id="who" aria-label={t('Assistant for feedback','反馈对应助手')}>
+   {paths.map(item=><option value={item.id}>{item.name}</option>)}
+  </select>
+  <div class="issues">
+   {Object.entries(growth.issues).map(([k,text])=><button type="button" data-issue={k} class="btn outline">{t(text[0],text[1])}</button>)}
+  </div>
+  <p id="answer" role="status"></p>
+  <div class="links"><a href={url('docs')+'#agents'}>{t('Advanced setup','高级接入文档')} ↗</a><a href={url()+'#next-set'}>{t('Try the 20-minute plan','体验 20 分钟重排')} →</a></div>
+ </section>
+ <section id="support">
+  <h2>{t('App support','应用支持')}</h2>
+  <p>{t('For sign-in, sync or account deletion issues, email us with your iOS version and the step that failed. Leave out health records, codes and private invitation links.', '登录、同步或删除账号遇到问题，请提供 iOS 版本与出错步骤。请勿发送健康记录、验证码或私人邀请链接。')}</p>
+  <a href="mailto:hello@getboji.com">hello@getboji.com</a>
+ </section>
+ <div role="status" id="toast"></div>
+</div>
+<Waitlist />
+<script>
+  import { measure } from '../lib/growth';
+  const zh=document.documentElement.lang.startsWith('zh');
+  const q=(id:string)=>document.getElementById(id)!;
+  const row=q('sampleRow'),question=q('sampleQuestion');
+  const who=q('who') as HTMLSelectElement;
+  const selectors=Array.from(document.querySelectorAll<HTMLButtonElement>('[data-path]'));
+  const panels=document.querySelectorAll<HTMLElement>('.route');
+  function select(agent:string){
+    if(!selectors.some(b=>b.dataset.path===agent))return;
+    selectors.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.path===agent)));
+    panels.forEach(p=>p.hidden=p.id!=='path-'+agent);
+    who.value=agent;
+    q('answer').textContent='';
+    document.querySelectorAll<HTMLElement>('[data-issue]').forEach(button=>button.setAttribute('aria-pressed','false'));
+  }
+  const modes=document.querySelectorAll<HTMLButtonElement>('[data-mode-key]');
+  function setMode(mode:string){
+    modes.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.modeKey===mode)));
+    document.querySelectorAll<HTMLElement>('[data-for]').forEach(el=>el.hidden=el.dataset.for!==mode);
+  }
+  if(new URLSearchParams(location.search).get('mode')==='demo')setMode('demo');
+  modes.forEach(b=>b.onclick=()=>{
+    const mode=b.dataset.modeKey!;
+    setMode(mode);
+    const u=new URL(location.href);
+    u.searchParams.set('mode',mode);
+    history.replaceState(null,'',u);
+  });
+  const initial=new URLSearchParams(location.search).get('agent');
+  if(initial)select(initial);
+  document.querySelector('.shortcut a')?.addEventListener('click',expand);
+  if(document.visibilityState==='visible')measure('guide');
+  else document.addEventListener('visibilitychange',()=>measure('guide'),{once:true});
+  selectors.forEach(b=>b.onclick=()=>{
+    const agent=b.dataset.path!;
+    select(agent); measure('choose',agent);
+    const u=new URL(location.href);
+    u.searchParams.set('agent',agent);
+    history.replaceState(null,'',u);
+  });
+  who.onchange=()=>select(who.value);
+  const install=q('install').querySelector('details')!;
+  document.querySelector('a[href="#install"]')?.addEventListener('click',()=>install.open=true);
+  if(location.hash==='#install')install.open=true;
+  let start=0,offset=0,dragging=false;
+  function expand(){
+    question.hidden=false;row.setAttribute('aria-expanded','true');
+    q('swipeTip').textContent=zh?'选好了第 2 组。试着把问题带给 AI。':'Set 2 selected. Take the question to your AI.';
+  }
+  row.onclick=expand;
+  row.onpointerdown=e=>{start=e.clientX;dragging=true;row.setPointerCapture(e.pointerId)};
+  row.onpointermove=e=>{
+    if(!dragging)return;
+    offset=Math.min(105,Math.max(0,e.clientX-start));
+    row.style.translate=offset+'px';
+  };
+  row.onpointerup=()=>{if(offset>45)expand();offset=0;dragging=false;row.style.translate=''};
+  row.onpointercancel=()=>{offset=0;dragging=false;row.style.translate=''};
+  let timer:number;
+  for(const button of document.querySelectorAll<HTMLButtonElement>('[data-clip]')){
+    button.onclick=async()=>{
+      const key=button.dataset.clip!, text=q(key);
+      try{
+        await navigator.clipboard.writeText(text.textContent!.trim());
+        if(key==='readText')measure('check',who.value);
+        else if(key==='demoURL'||key==='demoCLI')measure('demo_link',who.value);
+        else if(key==='demoCheck')measure('demo_check',who.value);
+        else measure('copy');
+        q('toast').textContent=key==='demoURL'?(zh?'地址已复制，请粘贴到连接器设置。':'Copied. Paste into connector settings.'):key==='demoCLI'?(zh?'命令已复制。':'Command copied.'):(zh?'已复制，粘贴到你的 AI 对话即可。':'Copied. Paste into your AI chat.');
+      }catch{
+        if(key==='exampleText')text.closest('details')!.open=true;
+        window.getSelection()?.selectAllChildren(text);
+        q('toast').textContent=zh?'已选中文字，请手动复制。':'Text selected. Copy it manually.';
+      }
+      clearTimeout(timer);timer=window.setTimeout(()=>q('toast').textContent='',3500);
+    };
+  }
+  const tips:Record<string,string>=zh?{
+    login:'先用自由训练。登录时确认邮箱拼写，使用最近一次收到的验证码。',
+    no_connector:'先用「复制问题」，在自己的 AI 对话里看建议，之后再检查连接权限。',
+    auth:'在外部助手中启动授权，再回波吉看待确认事项。邀请过期时请重新生成。',
+    read:'在「我的 → 设置与同步」检查进度，确认用的是个人连接而非试玩入口。',
+    waiting:'查看是否需要「放入收件箱 → 复制指令」。只收到通知不代表助手已领取。',
+    ok:'下次可以从训练总结页发起复盘。'
+  }:{
+    login:'Try Free workout first. Check your email spelling and use the latest code.',
+    no_connector:'Use Copy question first. Check connector access later.',
+    auth:'Start authorization in the other app, then check Boji. Renew expired invitations.',
+    read:'Check sync and verify that you selected your personal connector, not the demo.',
+    waiting:'Check whether the request needs a manual handoff. A notification is not a reply.',
+    ok:'Next time, try asking for a review from the workout summary.'
+  };
+  const issues=document.querySelectorAll<HTMLButtonElement>('[data-issue]');
+  issues.forEach(b=>b.onclick=()=>{
+    const issue=b.dataset.issue!;
+    measure('feedback',who.value,issue);
+    issues.forEach(i=>i.setAttribute('aria-pressed',String(i===b)));
+    q('answer').textContent=tips[issue];
+  });
+</script>
+<style>
+.start {max-width:1160px;padding-bottom:78px}
+.begin,.road {display:grid;grid-template-columns:1fr 1fr;gap:clamp(36px,7vw,104px);align-items:center}
+.begin {padding:clamp(42px,6.4vw,94px) 0}
+.tag {background:var(--signal);padding:5px 10px;border-radius:5px;font:700 .78rem var(--mono)}
+h1 {font-size:clamp(3.45rem,6vw,5.5rem);letter-spacing:-.06em;line-height:1.08;margin:24px 0}
+h2 {font-size:clamp(2rem,3.6vw,3.4rem);margin-bottom:16px}
+h3 {font-size:clamp(1.1rem,1.55vw,1.45rem)}
+p {line-height:1.68;text-wrap:pretty;margin:12px 0}
+.begin p {font-size:1.08rem;max-width:27em}
+.links,.spread,.picker,.issues {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.spread {justify-content:space-between}
+.links {margin-top:24px;gap:14px 24px}
+.links a,.spread a {font-size:.95rem;font-weight:650}
+.links a:hover,.spread a:hover {text-decoration:underline;text-underline-offset:5px}
+.practice {background:radial-gradient(ellipse at 95% 2%,color-mix(in srgb,var(--plate),var(--signal) 14%),var(--iron) 75%);border-radius:var(--stage);padding:clamp(22px,3.1vw,47px);color:var(--paper);min-width:0;box-shadow:0 25px 54px -40px var(--iron)}
+.practice strong {font:750 1.45rem var(--display);letter-spacing:-.03em}
+.practice small {font-size:.82rem;color:var(--ash)}
+.practice .spread small {color:var(--signal);font:600 .8rem var(--mono)}
+.practice p {color:var(--paper);font-size:.97rem}
+.sets {display:flex;gap:9px;margin:20px 0 32px}
+.sets i {height:6px;flex:1;background:var(--iron-line);border-radius:6px}
+.sets i:nth-child(-n+2) {background:var(--signal)}
+#swipeTip {font-size:.92rem}
+.swipe {margin:14px 0;position:relative;background:var(--signal);border-radius:19px;overflow:hidden}
+.swipe>span {position:absolute;top:50%;left:12px;transform:translateY(-50%);color:var(--ink);font-weight:700}
+#sampleRow {position:relative;display:flex;justify-content:space-between;align-items:center;padding:18px 20px;color:var(--paper);border-radius:18px;box-shadow:inset 0 0 0 1px var(--graphite);background:var(--iron-line);width:100%;touch-action:pan-y;user-select:none}
+#sampleRow:focus-visible {outline-offset:-4px;outline-color:var(--signal)}
+#sampleRow b {font:700 1.22rem var(--mono)}
+#sampleRow span {background:var(--signal);color:var(--ink);padding:5px 10px;font-weight:800;border-radius:11px}
+#sampleQuestion {margin:18px 0}
+.practice details {margin-top:14px;font-size:.85rem}
+section {border-top:1px solid var(--line);padding-block:clamp(40px,5.8vw,85px)}
+.first h2 {margin:0}
+ol {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;list-style:none;gap:18px;margin:32px 0 0}
+li {border:1px solid var(--line);background:var(--card);border-radius:var(--panel);padding:clamp(20px,2.4vw,33px);color:var(--ink)}
+li b {display:block;font:650 .95rem var(--mono);margin-bottom:32px}
+li:nth-child(2) {background:var(--signal);border-color:transparent}
+li:nth-child(2) p {color:var(--ink)}
+li p{margin-bottom:0}
+#connect h2,.feedback h2 {margin-top:18px}
+.mode {margin-top:24px;display:inline-flex;gap:3px;border-radius:32px;background:var(--sunk);padding:4px}
+.mode button {padding:11px 17px;border-radius:26px;font-weight:650;font-size:.96rem}
+.mode [aria-pressed=true] {background:var(--ink);color:var(--paper)}
+.picker {margin:16px 0 2px;gap:10px}
+.shortcut {margin:0 0 28px}
+.shortcut a{font-size:.87rem;text-decoration:underline;text-underline-offset:5px}
+.server-url {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.server-url code{background:var(--sunk);border-radius:12px;padding:12px;font-size:.88rem;flex:1 1 216px}
+.server-url .btn {font-size:.8rem;padding-inline:14px}
+.picker button {background:var(--card);color:var(--ink);border:1px solid var(--line);padding:10px 16px;min-height:48px;box-shadow:none}
+.picker button[aria-pressed=true],.issues button[aria-pressed=true] {background:var(--signal);color:var(--ink);border-color:var(--ink)}
+.picker img {background:var(--card);border-radius:7px;object-fit:contain;padding:3px}
+.picker .invert {background:var(--ink)}
+.road {grid-template-columns:1.2fr 1fr;align-items:start;gap:clamp(24px,5vw,74px)}
+.steps {counter-reset:step}
+.item:not([hidden]) {position:relative;padding-left:52px;counter-increment:step;padding-bottom:18px}
+.item:not([hidden])::before {content:counter(step,decimal-leading-zero);position:absolute;left:0;top:-2px;font:650 .85rem var(--mono);padding:6px 8px;border-radius:9px;background:var(--sunk)}
+.item.route::before {background:var(--signal)}
+.item p,.faq p,.caution {max-width:55em}
+.item .links {margin:0 0 10px}
+.links .soft {color:var(--graphite);font-size:.82rem}
+aside {background:var(--card);border-radius:var(--tile);border:1px solid var(--line);overflow:hidden}
+aside img {width:100%;height:auto}
+aside>div {padding:clamp(20px,2.4vw,32px)}
+aside p:last-child {font-size:.88rem;margin:16px 0 0}
+.caution {margin-top:24px;font-size:.95rem;line-height:1.6}
+summary {font-weight:655}
+.faq details {padding:19px 0;border-bottom:1px solid var(--line)}
+.feedback {background:var(--card);border:1px solid var(--line);border-radius:var(--stage);padding:clamp(22px,4vw,58px)}
+.feedback select {background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 18px;min-height:46px}
+.issues {gap:9px;margin-top:18px}
+.issues button {padding:10px 16px}
+#answer:not(:empty) {padding:16px;border-radius:16px;background:var(--paper);color:var(--ink)}
+#toast:not(:empty) {position:fixed;bottom:32px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:14px;background:var(--ink);color:var(--signal);font-size:.95rem;z-index:50;max-width:90vw;width:max-content}
+@media(max-width:820px){
+ .begin,.road,ol {grid-template-columns:1fr}
+ .start{max-width:650px}
+ .begin {gap:28px}
+ .begin p {font-size:1rem}
+ h1,h1:lang(zh-CN){font-size:clamp(2.65rem,11vw,4.5rem);line-height:1.07;margin:18px 0}
+ .links{margin-top:18px}
+ .item:not([hidden]) {padding-left:42px}
+ .picker {gap:7px;margin-bottom:3px}
+ .mode button{font-size:.88rem;padding-inline:13px}
+ .picker button {min-height:44px;padding:8px 12px;font-size:.85rem}
+ .first li b {margin-bottom:14px}
+ .first ol {gap:12px;margin-top:20px}
+ .road {gap:6px}
+ .issues button {font-size:.82rem;padding-inline:12px}
+}
+@media(max-width:360px){
+ .mode button{font-size:.79rem;padding-inline:9px}
+ .links {gap:8px 14px}
+ .links a {font-size:.83rem}
+ .practice strong{font-size:1.05rem}
+ #sampleRow {padding:13px}
+}
+</style>

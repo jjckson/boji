@@ -36,7 +36,7 @@
       "workoutID"
     ],
     "optional": [],
-    "zh": "实时读取某次训练的逐组完成状态、实际重量/次数/0–10 力竭指数/备注及独立目标。未知实际值为 null，不将目标算成完成。firstCompletedAt 是手机上第一次勾选这组完成的时间，可用来对齐 Apple 健康的心率；取消勾选后它仍保留，是否完成以 completed 为准。"
+    "zh": "实时读取某次训练的逐组完成状态、实际重量/次数/0–10 力竭指数/备注及独立目标。未知实际值为 null，不将目标算成完成。setStartedAt 表示正在进行的组，即使尚未填写数值也不可调整。firstCompletedAt 是手机上第一次勾选这组完成的时间，可用来对齐 Apple 健康的心率；取消勾选后它仍保留，是否完成以 completed 为准。"
   },
   {
     "name": "get_exercise_alternatives",
@@ -94,7 +94,7 @@
     "optional": [
       "taskID"
     ],
-    "zh": "调整 planned 或 in_progress 单次训练。协作提案模式下可用新 workoutID 和 baseVersion=0 提交新建草案，等待手机确认。先读 get_record，传 taskID、workoutID、baseVersion、完整 data、理由 summary 和 requestID。保留已记录组、计划归属与日期。协作事项调用 finish_external_task 后才可确认，用 get_request 读决定。独立提案用 get_context(view=training) 查看决定与实绩。"
+    "zh": "调整 planned 或 in_progress 单次训练。协作提案模式下可用新 workoutID 和 baseVersion=0 提交新建草案，等待手机确认。先读 get_record，传 taskID、workoutID、baseVersion、完整 data、理由 summary 和 requestID。保留已记录组、计划归属与日期。练中协作可用精简 data={request:snapshot.request,adjustment,finish:true} 一次提交并交回（仅外部 Agent）。其他提交仍需交回任务结果。用 get_request 读决定。独立提案用 get_context(view=training) 查看决定与实绩。"
   },
   {
     "name": "get_exercise_history",
@@ -344,7 +344,7 @@
     "optional": [
       "provider"
     ],
-    "zh": "原子领取本轮协作。直接用返回的 task.id 读取上下文并交回结果。不要另行登记任务。只按本事项授权操作。"
+    "zh": "收到 boji.request.queued 先用通知中的 requestID 作 id、revision 作 expectedRevision、deliveryID 作 requestID 原子领取。返回 request.question 和 mode。直接用返回的 task.id 读取上下文并交回结果。不要另行登记任务。只按本事项授权操作。"
   },
   {
     "name": "begin_external_task",
@@ -387,6 +387,6 @@
       "result",
       "error"
     ],
-    "zh": "外部任务结束时必须调用，将波吉需要的 summary、questions、referencedRecordIDs、evidence 交回 App；真实修改由后台自动关联。仅聊天回复不会同步。失败需 status=failed 和 error；questions 非空则为 needs_input。重试沿用 requestID。"
+    "zh": "精简提案 finish:true 已成功时不要再调用。其他外部任务结束时必须调用，将波吉需要的 summary、questions、referencedRecordIDs、evidence 交回 App；真实修改由后台自动关联。提案的采纳确认由波吉展示，questions 只填缺失信息。仅聊天回复不会同步。失败需 status=failed 和 error；questions 非空则为 needs_input。重试沿用 requestID。"
   }
 ]

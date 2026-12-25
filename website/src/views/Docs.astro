@@ -18,7 +18,7 @@ import { tools } from '../data/mcp-tools';
 import CodePanel from '../components/CodePanel.astro';
 import McpToolInspector from '../components/McpToolInspector.astro';
 import SetTicks from '../components/SetTicks.astro';
-const { t, zh } = locale(Astro.url.pathname);
+const { t, zh, url } = locale(Astro.url.pathname);
 const demoPrompt = zh ? demoPromptZh : demoPromptEn;
 const sections = [
   ['demo', t('30s Demo MCP', '30 秒公开试玩')],
@@ -93,12 +93,12 @@ const contextViews = [
         <h2>{sections[0][1]}</h2>
         <p>
           {t(
-            'Try Boji MCP in 30 seconds without installing the iOS app, hosting a server, or signing in. Connect any MCP-compatible agent to the public read-only sandbox—loaded with 4 weeks of synthetic workouts (squat PR progression, bench fatigue note, mid-workout machine swap, governed edit history), body weight trends, and multi-status meals.',
-            '无需安装 iOS App、无需部署服务器或注册账号，30 秒内直接用自己的 Agent 体验波吉 MCP。公开只读沙盒内置 4 周真实感合成档案：深蹲冲 PR 曲线、卧推疲劳护肩备注、练中临时换器械记录、受治理修改证据链、28 天体重与多来源饮食记录。',
+            'Try Boji MCP with a compatible agent without installing the iOS app, hosting a server, or signing in. Connect any MCP-compatible agent to the public read-only sandbox—loaded with 4 weeks of synthetic workouts (squat PR progression, bench fatigue note, mid-workout machine swap, governed edit history), body weight trends, and multi-status meals.',
+            '无需安装 iOS App、无需部署服务器或注册账号，可用支持 MCP 的 Agent 体验波吉，首次设置时间取决于客户端。公开只读沙盒内置 4 周真实感合成档案：深蹲冲 PR 曲线、卧推疲劳护肩备注、练中临时换器械记录、受治理修改证据链、28 天体重与多来源饮食记录。',
           )}
         </p>
         <CodePanel
-          title={t('One-Click Trial Prompt · Paste directly into Claude / ChatGPT / Cursor', '一键复制 · 直接发给 Claude / ChatGPT / Cursor 的 30 秒体验 Prompt（含介绍与 MCP 地址）')}
+          title={t('Sample prompt for a compatible MCP client', '已接入试玩服务？复制这段示例提问')}
           code={demoPrompt}
         />
         <CodePanel title={t('Public Read-Only Endpoint · No Auth', '公开只读入口 · 无需认证')} code={demoMcpUrl} />
@@ -162,6 +162,15 @@ const contextViews = [
 
       <section id="agents">
         <h2>{sections[3][1]}</h2>
+        <h3>{t('Choose your assistant first.', '先选你常用的助手。')}</h3>
+        <a class="text-link" href={url('start')+'#connect'}>{t('Show the shortest route for my AI','查看对应的接入方法')} →</a>
+        <ol>
+          <li>{t('In Boji, choose your AI and what it can access. Generate a one-time invitation.', '在波吉选好自己的 AI 和允许访问的资料，生成一次性邀请。')}</li>
+          <li>{t('Add the full URL in your trusted private connector settings. Your client needs remote OAuth MCP support.', '在可信的私有连接器设置中填写完整地址。客户端需要支持远程 MCP 与 OAuth。')}</li>
+          <li>{t('Check the account and permissions on your iPhone, then tap Confirm to connect.', '在手机核对账户和权限，点「确认连接」就能用。')}</li>
+        </ol>
+        <p>{t('No coding for agents that accept invites directly. Boji charges no connection fee. Your AI provider or hosting service may still charge for usage.', '支持直接接收邀请的 AI 无需写代码。波吉不收连接费，AI 订阅、用量和服务托管费用由各自的服务商收取。')}</p>
+        <h3>{t('Manual setup for other clients', '其他客户端的手动设置')}</h3>
         <p>
           {t(
             'Create a one-time invitation in the Boji iOS app and keep the complete /boji/i/…/mcp URL. Cloud clients with native OAuth MCP connect directly; local IDE or CLI agents without built-in OAuth UI can bridge with npx -y mcp-remote. No pairing code is needed—verify your account card and permissions on iPhone and tap Confirm.',

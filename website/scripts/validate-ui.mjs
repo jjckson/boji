@@ -64,7 +64,7 @@ const viewports = [
   [390, 844],
 ];
 const routes = ['', 'zh/'].flatMap((lang) =>
-  ['', 'story/', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
+  ['', 'start/', 'story/', 'docs/', 'skills/', 'security/', 'privacy/'].map((page) => '/' + lang + page),
 );
 const problems = [];
 let browser,
@@ -74,49 +74,74 @@ async function checkFilm(page, lang, reduced, width) {
   const player = page.locator('[data-film]');
   await expect(player.locator('img')).toHaveJSProperty('naturalWidth', 960);
   await expect(player.locator('img')).toHaveAttribute('src', new RegExp('/workout-help-' + lang + '[.].*webp$'));
-  await expect(player.locator('.watch')).toHaveAttribute('href', new RegExp('/workout-help-' + lang + '[.].*mp4$'));
-  assert.ok(await player.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  await expect(player.locator('video')).toHaveAttribute('data-src', new RegExp('/workout-help-' + lang + '[.].*mp4$'));
+  const launch = page.locator('.launch');
+  await expect(launch.locator('h1')).toBeInViewport();
+  await expect(launch.locator('a[href="#waitlist"]')).toBeInViewport();
+  await expect(launch.locator('img')).toHaveJSProperty('naturalWidth',960);
+  await expect(launch.locator('a[href="#next-set"]')).toHaveCount(1);
+  await expect(launch.locator('[data-play-film]')).toHaveCount(2);
   assert.ok(await page.locator('#playground').evaluate(el => el.getBoundingClientRect().top >= innerHeight * 0.8));
   if (reduced || width < 960) {
     await expect(player.locator('video[src]')).toHaveCount(0);
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('.mp4'))), false);
   }
-  const full = player.locator('.full');
-  await player.locator('.watch').click();
-  await expect(player.locator('dialog')).toBeVisible();
+  const full = player.locator('video');
+  const url = page.url();
+  await expect(page.locator('.navtools .langs')).toBeVisible();
+  await expect(player.locator('.audio')).toBeVisible();
+  await expect(full).toHaveJSProperty('playsInline',true);
+  await launch.locator('.log').click();
+  await expect.poll(() => full.evaluate(el => el.currentTime)).toBeGreaterThanOrEqual(13.34);
+  await expect(full).toBeInViewport();
+  await launch.locator('.play-film').click();
+  await expect.poll(() => full.evaluate(el => el.currentTime)).toBeLessThan(3);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(full).toHaveJSProperty('muted', false);
   await expect(full).toHaveJSProperty('paused', false);
   await expect.poll(() => full.evaluate(el => el.currentTime)).toBeGreaterThan(0);
-  await expect(full).toHaveJSProperty('duration', 22);
-  if (width < 960) await player.locator('.close').tap();
-  else await page.keyboard.press('Escape');
-  await expect(player.locator('dialog')).toBeHidden();
-  await expect(full).toHaveJSProperty('paused', true);
+  await expect(full).toHaveJSProperty('duration', 27);
+  await expect(full).toBeInViewport();
+  await player.locator('.audio').click();
+  await expect(full).toHaveJSProperty('muted', true);
+  await player.locator('.audio').click();
+  await expect(full).toHaveJSProperty('muted', false);
+  await player.locator('.toggle').click();
+  await expect(full).toHaveJSProperty('paused',true);
   const chapters = page.locator('#film [data-start]');
-  await expect(chapters).toHaveCount(4);
+  await expect(chapters).toHaveCount(5);
   await chapters.nth(2).click();
   await expect.poll(() => full.evaluate(el => el.currentTime)).toBeGreaterThan(10.42);
-  await expect(player.locator('.preview')).toHaveJSProperty('paused', true);
-  await player.locator('.close').click();
-  await expect(full).toHaveJSProperty('paused', true);
+  await chapters.nth(4).click();
+  await expect.poll(() => full.evaluate(el => el.currentTime)).toBeGreaterThan(19.59);
+  await expect.poll(() => full.evaluate(el => el.currentTime)).toBeLessThan(24.59);
+  assert.equal(page.url(),url);
+  await player.locator('.watch').click();
+  await expect(full).toHaveJSProperty('paused',true);
   const sample = page.locator('[data-training-demo]');
   await page.locator('.film-link').click();
   await expect(sample).toBeInViewport();
-  await expect(sample.locator('[data-value]')).toHaveText('55');
+  await expect(sample.locator('[data-value]')).toHaveText('4');
   const loads = sample.locator('[data-load]');
-  await sample.locator('[data-next]').click();
-  await expect(loads).toHaveText(['60 kg', '60 kg', '55 kg', '55 kg']);
-  await sample.locator('[data-next]').click();
+  const next = sample.locator('[data-next]');
+  const zh = lang === 'zh';
+  await next.click();
+  await expect(loads).toHaveText(zh?['2 组','0 / 2 组','0 / 2 组','今天取消']:['2 sets','0 / 2 sets','0 / 2 sets','Skipped today']);
+  for(let i=0;i<4;i++)await next.click();
   await expect(sample.locator('li.done')).toHaveCount(3);
-  await sample.locator('[data-next]').click();
-  await expect(sample.locator('[data-value]')).toHaveText('2,300');
-  await sample.locator('[data-next]').click();
+  await expect(sample.locator('[data-value]')).toHaveText('6');
+  await expect(sample.locator('[data-after]')).toBeVisible();
+  await sample.locator('[data-after] a[href="#waitlist"]').click();
+  await expect(page.locator('#join-email')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await next.click();
+  await expect(sample.locator('[data-after]')).toBeHidden();
   await sample.locator('[data-keep]').click();
-  await expect(loads).toHaveText(['60 kg', '60 kg', '60 kg', '60 kg']);
-  await sample.locator('[data-next]').click();
-  await sample.locator('[data-next]').click();
-  await expect(sample.locator('[data-value]')).toHaveText('2,400');
-  await sample.locator('[data-next]').click();
+  await expect(sample.locator('[data-value]')).toHaveText('8');
+  for(let i=0;i<8;i++)await next.click();
+  await expect(sample.locator('li.done')).toHaveCount(4);
+  await expect(sample.locator('[data-value]')).toHaveText('10');
+  await next.click();
 }
 
 async function checkHome(page, reduced, width) {
@@ -302,7 +327,7 @@ try {
           }
           if (!reduced && (path === '/' || width === 1440 || width === 390)) {
             if (path === '/' || path === '/zh/') {
-              await expect(page.locator('h1 span').last()).toHaveCSS('opacity', '1');
+              await expect(page.locator('h1#promise')).toHaveCSS('opacity', '1');
               const stat = page.locator('.stats [data-count]').first();
               await expect(stat).toHaveText(await stat.getAttribute('data-count'));
             }
@@ -318,6 +343,18 @@ try {
           }
           if (path === '/' || path === '/zh/') await checkFilm(page, path === '/' ? 'en' : 'zh', reduced, width);
           if (path === '/') await checkHome(page, reduced, width);
+          if (path === '/start/' || path === '/zh/start/') {
+            await page.locator('#sampleRow').click();
+            await expect(page.locator('#sampleQuestion')).toBeVisible();
+            await page.locator('[data-mode-key=demo]').click();
+            await page.locator('[data-path=codex]').click();
+            await expect(page.locator('#demoCLI')).toBeVisible();
+            await page.locator('[data-mode-key=personal]').click();
+            await expect(page.locator('#demoCLI')).toBeHidden();
+            await expect(page.locator('#readText')).toBeVisible();
+            await page.locator('[data-issue=waiting]').click();
+            await expect(page.locator('#answer')).not.toBeEmpty();
+          }
           if (path === '/docs/') {
             if (!reduced && width === 1440) {
               await page

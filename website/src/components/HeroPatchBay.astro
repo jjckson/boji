@@ -6,18 +6,18 @@ import { tools } from '../data/mcp-tools';
 import { agentBrands } from '../data/brands';
 import CodePanel from './CodePanel.astro';
 import WorkoutPreview from './WorkoutPreview.astro';
-import { brand } from '../lib/brand';
-const { t, url, zh } = locale(Astro.url.pathname);
-const { hook } = brand(zh);
+
+const { t, url } = locale(Astro.url.pathname);
+
 ---
 
 <section class="wrap playground" id="playground" aria-labelledby="playground-title">
   <div class="intro">
-    <span class="eyebrow">{t('Try the next set', '试试影片里的下一组')}</span>
-    <h2 id="playground-title"><span>{hook[0]}</span><span>{hook[1]}</span></h2>
+    <span class="eyebrow">{t('20-minute workout · Interactive demo', '20 分钟训练 · 互动演示')}</span>
+    <h2 id="playground-title"><span>{t("Eight sets left.", "还剩 8 组，")}</span><span>{t("Which would you keep?", "你会留下哪几组？")}</span></h2>
     <p class="lead">{t(
-      'Two sets in, 60 kg feels heavy. Your AI suggests 55 kg. Choose a weight and log the last two sets to see what your AI can review.',
-      '60 公斤练了两组，有点重。AI 建议降到 55 公斤。试着选个重量，记完后两组，看看 AI 能读到什么。'
+      'You need to leave in 20 minutes. Your AI has seen the two sets you finished. Review what stays, what gets cut and what comes next.',
+      '临时有事，20 分钟后就得走。AI 看过你练完的两组，建议保留下拉、缩短划船，今天先跳过弯举。你会怎么选？'
     )}</p>
   </div>
   <div class="resources">
@@ -75,14 +75,14 @@ const { hook } = brand(zh);
         <i></i>
         <i></i>
       </span>
-      <b>{t('Protocol playground', '协议演示台')}</b>
+      <b>{t('Try Boji', '体验波吉')}</b>
       <span class="local">
         <i class="dot"></i>
         <span data-beat-label>{t('Sample data', '示例数据')}</span>
       </span>
     </div>
     <div class="modes seg">
-      <button data-mode="3" aria-pressed="true">{t('Next set','下一组')}</button>
+      <button data-mode="3" aria-pressed="true">{t('20 min','20 分钟')}</button>
       {scenarios.map((s, i) => (
         <button data-mode={i} aria-pressed="false">
           {t(...(s.name as [string, string]))}

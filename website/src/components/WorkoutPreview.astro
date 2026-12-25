@@ -1,94 +1,114 @@
 ---
 import { locale } from '../lib/i18n';
-const { t } = locale(Astro.url.pathname);
+const { t, url } = locale(Astro.url.pathname);
+const items = [
+  [t('Pulldowns · logged', '高位下拉 · 已完成'), t('2 sets', '2 组')],
+  [t('Pulldowns', '高位下拉'), t('Keep 2 sets', '保留 2 组')],
+  [t('Seated rows', '坐姿划船'), t('3 → 2 sets', '3 → 2 组')],
+  [t('Dumbbell curls', '哑铃弯举'), t('Skip 3 sets', '取消 3 组')],
+];
 ---
 
 <div class="example" data-training-demo>
   <div class="movement">
-    <span>{t('Lat pulldown', '高位下拉')}</span>
-    <span>{t('4 sets × 10 reps', '4 组 × 10 次')}</span>
+    <span>{t('Back day', '背部训练')}</span>
+    <span>{t('2 sets logged · 20 min left', '已练 2 组 · 还剩 20 分钟')}</span>
   </div>
   <div role="status" aria-live="polite" aria-atomic="true">
-    <p data-coach>{t('Your AI suggests a lighter load for sets 3 and 4.', '你的 AI 建议，后两组轻一点。')}</p>
+    <p data-coach>{t('Prioritize the two back exercises', '优先保留两个练背动作')}</p>
     <div class="change number">
-      <span data-original>60 <span>→</span></span>
-      <strong data-value>55</strong>
-      <span data-unit>kg</span>
+      <span data-original>8 <span>→</span></span>
+      <strong data-value>4</strong>
+      <span data-unit>{t('sets left','组待练')}</span>
     </div>
-    <p data-note>{t('Your first two sets stay at 60 kg.', '已完成的两组保留 60 公斤。')}</p>
+    <p data-note>{t('8 min each, plus 4 min to switch stations.', '下拉、划船各 8 分钟，留 4 分钟换器械。')}</p>
   </div>
   <ol>
-    {[1,2,3,4].map(n=>(
-      <li class:list={{done:n<=2}}>
-        <span>{t('Set '+n,'第 '+n+' 组')}</span>
-        <span data-load>{n<=2?'60 kg':t('Pending','待确认')}</span>
+    {items.map(([name, detail],i)=>(
+      <li class:list={{done:i===0}}>
+        <span>{name}</span>
+        <span data-load>{detail}</span>
       </li>
     ))}
   </ol>
   <div class="controls">
-    <button class="btn signal" data-next>{t('Apply change', '采纳调整')}</button>
-    <button class="btn outline" data-keep>{t('Keep 60 kg', '保留 60 公斤')}</button>
+    <button class="btn signal" data-next>{t('Apply for today', '仅本次采纳')}</button>
+    <button class="btn outline" data-keep>{t('Keep plan', '保留原安排')}</button>
+  </div>
+  <div class="after-demo" data-after hidden>
+    <a class="btn light" href="#waitlist">{t('Join iPhone beta waitlist','预约 iPhone 内测')} ↗</a>
+    <a href={url('start')+'?mode=demo#connect'}>{t('Try with your AI','用你的 AI 试连')} →</a>
   </div>
   <small>{t('Interactive example · No changes to your data', '交互演示 · 不会改动你的训练记录')}</small>
 </div>
 
 <script>
   import { locale } from '../lib/i18n';
+  import { measure } from '../lib/growth';
   const { t } = locale(location.pathname);
   const root = document.querySelector<HTMLElement>('[data-training-demo]')!;
   const get = (name: string) => root.querySelector<HTMLElement>('[data-' + name + ']')!;
   const next = get('next');
   const keep = get('keep');
-  let completed = 2;
-  let load: number | null = null;
+  const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-load]'));
+  const original = rows.map(row=>row.textContent);
+  const copy = ['coach','value','unit','note','next','keep'].map(key=>get(key));
+  const initial = copy.map(el=>el.textContent);
+  const exercises = [t('Pulldowns','高位下拉'),t('Seated rows','坐姿划船'),t('Curls','哑铃弯举')];
+  let plan: number[] = [];
+  let logged = 0;
 
-  function render() {
-    const pending = load === null;
-    const finished = completed === 4;
-    get('coach').textContent = pending
-      ? t('Your AI suggests a lighter load for sets 3 and 4.', '你的 AI 建议，后两组轻一点。')
-      : finished
-        ? t('Workout complete · Total volume', '本次训练完成 · 总训练量')
-        : t('Target for set ' + (completed + 1), '第 ' + (completed + 1) + ' 组目标');
-    get('original').hidden = !pending;
-    get('value').textContent = finished
-      ? (1200 + load! * 20).toLocaleString('en-US')
-      : String(load ?? 55);
-    get('note').textContent = finished
-      ? t('Your authorized AI can now review all four sets.', '获授权的 AI 可以直接复盘这四组实绩。')
-      : t('Your first two sets stay at 60 kg.', '已完成的两组保留 60 公斤。');
-    root.querySelectorAll<HTMLElement>('[data-load]').forEach((item, i) => {
-      item.parentElement!.classList.toggle('done', i < completed);
-      item.textContent = i < 2 ? '60 kg' : pending ? t('Pending', '待确认') : load + ' kg';
+  function reset(){
+    get('after').hidden=true;
+    plan=[];
+    logged=0;
+    get('original').hidden=false;
+    keep.hidden=false;
+    copy.forEach((el,i)=>el.textContent=initial[i]);
+    rows.forEach((el,i)=>{
+      el.textContent=original[i];
+      el.parentElement!.classList.toggle('done',i===0);
     });
-    next.textContent = pending
-      ? t('Apply change', '采纳调整')
-      : finished
-        ? t('Try again', '重新体验')
-        : t('Log set ' + (completed + 1), '完成第 ' + (completed + 1) + ' 组');
-    keep.hidden = finished;
-    keep.textContent = pending ? t('Keep 60 kg', '保留 60 公斤') : t('Restart demo', '重置演示');
   }
-
-  function reset() {
-    completed = 2;
-    load = null;
-    render();
+  function render(){
+    const left=plan.reduce((a,b)=>a+b,0)-logged;
+    const finished=left===0;
+    let completed=logged;
+    let current=-1;
+    plan.forEach((count,i)=>{
+      const done=Math.min(count,completed);
+      completed-=done;
+      if(current<0 && done<count) current=i;
+      const row=rows[i+1];
+      row.parentElement!.classList.toggle('done',count>0 && count===done);
+      row.textContent=count ? done+' / '+count+t(' sets',' 组') : t('Skipped today','今天取消');
+    });
+    measure(finished?'finish':'demo');
+    get('original').hidden=true;
+    get('coach').textContent=finished?t('Workout complete','训练完成'):t('Up next · ','下一组 · ')+exercises[current];
+    get('value').textContent=String(finished ? logged+2 : left);
+    get('unit').textContent=finished?t('sets logged','组已完成'):t('sets left','组待练');
+    get('note').textContent=finished?t('Your authorized AI can review the completed sets.', '获授权的 AI 现在可以复盘这次训练。'):t('The first two sets and your long-term plan stay intact.', '已练的两组和长期计划不变。');
+    next.textContent=finished?t('Try again','重新体验'):t('Log next set','完成下一组');
+    keep.hidden=finished;
+    get('after').hidden=!finished;
+    keep.textContent=t('Reset','重置');
   }
-  next.addEventListener('click', () => {
-    if (completed === 4) return reset();
-    if (load === null) load = 55;
-    else completed++;
+  next.onclick=()=>{
+    if(!plan.length) plan=[2,2,0];
+    else if(logged===plan.reduce((a,b)=>a+b,0))return reset();
+    else logged++;
     render();
-  });
-  keep.addEventListener('click', () => {
-    if (load !== null) return reset();
-    load = 60;
+  };
+  keep.onclick=()=>{
+    if(plan.length)return reset();
+    plan=[2,3,3];
     render();
-  });
+  };
 </script>
 
 <style>
+  .after-demo {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:14px;margin:18px 0 12px;font-size:.9rem;font-weight:650}
   .example {
     text-align: center;
     padding: 8px 0 0;
@@ -106,7 +126,7 @@ const { t } = locale(Astro.url.pathname);
     font-weight: 500;
   }
   [role='status'] {
-    padding: clamp(20px, 2.4vw, 36px) 0;
+    padding: 18px 0 10px;
   }
   [data-coach] {
     text-wrap: balance;
@@ -147,36 +167,12 @@ const { t } = locale(Astro.url.pathname);
     margin-top: 0.58em;
     font-weight: 650;
   }
-  ol {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin: 0;
-    padding: 0;
-  }
-  li {
-    list-style: none;
-    display: grid;
-    gap: 3px;
-    text-align: left;
-    font-size: 0.75rem;
-    color: var(--ash);
-  }
-  li::before {
-    content: '';
-    height: 7px;
-    border-radius: 5px;
-    background: var(--iron-line);
-    margin-bottom: 6px;
-    transition: background 0.25s;
-  }
-  li.done::before {
-    background: var(--signal);
-  }
-  [data-load] {
-    font: 600 clamp(0.72rem, 1.1vw, 1rem) var(--body);
-    color: var(--chalk);
-  }
+  ol { display:grid; margin:0; padding:0; }
+  li { list-style:none; display:grid; grid-template-columns:12px 1fr auto; align-items:center; text-align:left; padding:9px 2px; border-bottom:1px solid var(--iron-line); gap:8px; font-size:clamp(.8rem,1.12vw,1rem); color:var(--ash) }
+  li::before { content:'';width:8px;height:8px;border-radius:50%;background:var(--iron-line) }
+  li.done::before {background:var(--signal)}
+  [data-load] { color:var(--chalk); font-weight:660 }
+  .done [data-load] {color:var(--signal)}
   .controls {
     margin-top: 25px;
     display: flex;
@@ -197,10 +193,11 @@ const { t } = locale(Astro.url.pathname);
     margin-top: 17px;
   }
   @media (max-width: 540px) {
-    ol {
-      gap: 6px;
+    li {
+      padding-block:6px; font-size:.76rem;
     }
-    .example {
+    .after-demo {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:14px;margin:18px 0 12px;font-size:.9rem;font-weight:650}
+  .example {
       padding-top: 0;
     }
     [role='status'] {

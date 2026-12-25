@@ -4,8 +4,8 @@ import En from '../components/PrivacyEn.astro';
 import Zh from '../components/PrivacyZh.astro';
 const { t, zh } = locale(Astro.url.pathname);
 const summary = [
-  [t('Tracking', '第三方追踪'), '0'],
-  [t('Storage', '存储'), t('Local SQLite', '本地 SQLite')],
+  [t('Website analytics', '官网统计'), t('GA4 opt-in only · 0 ads', 'GA4 仅同意后启用 · 零广告')],
+  [t('Storage', '存储'), t('Local or synced', '本地或同步')],
   ['HealthKit', t('App features only', '仅限 App 功能')],
   [t('Exit', '退出与迁移'), t('JSON · CSV + deletion', 'JSON · CSV + 删除账号')],
 ];
@@ -18,8 +18,8 @@ const summary = [
       <h1>{t('Your health records belong to you.', '你的健康数据只属于你。')}</h1>
       <p>
         {t(
-          'Updated December 12, 2026. This policy covers the Boji iOS app, self-hosted service, public read-only Demo MCP sandbox, and optional hosted sync.',
-          '更新于 2026 年 12 月 12 日。本政策适用于波吉 iOS App、自托管服务、公开只读 Demo MCP 沙盒与可选托管同步。',
+          'Updated December 25, 2026. This policy covers the website beta waitlist, the Boji iOS app, self-hosted service, public read-only Demo MCP sandbox, and optional hosted sync.',
+          '更新于 2026 年 12 月 25 日。本政策适用于官网内测预约、波吉 iOS App、自托管服务、公开只读 Demo MCP 沙盒与可选托管同步。',
         )}
       </p>
     </div>
@@ -43,7 +43,14 @@ const summary = [
     ))}
   </div>
 
-  <article class="policy-stack">{zh ? <Zh /> : <En />}</article>
+  <article class="policy-stack">
+    <section id="beta-privacy" class="policy-section">
+      <h2>{t('Website beta waitlist','官网内测预约')}</h2>
+      <p>{t('When you join, Boji stores your email, signup time, language and any AI preference or region you volunteer. We use these to organize the beta, contact you and track progress you report. We record the channel and campaign material when available. Only authorized administrators can access the list. To leave and delete your entry, contact ', '波吉保存预约邮箱、时间、页面语言和选填的 AI 偏好与地区，并在可用时记录来源渠道和素材。仅限获授权的管理员用于内测联系、招募统计、记录你反馈的使用进度。如需取消预约并删除记录，请联系 ')}<a href="mailto:hello@getboji.com">hello@getboji.com</a>{t('.', '。')}</p>
+      <p>{t('We count visits, deliberate video plays, demo actions, signup steps and guide choices or feedback in aggregate. We use tab storage for daily deduplication, without tracking cookies, visitor IDs, workout data, or saving IP addresses in the analytics database. Do Not Track and Global Privacy Control disable these counters and campaign attribution.', '官网按日汇总访问、主动播放、体验、预约步骤、指南选项和卡点反馈。在当前标签页内去重，不使用追踪 Cookie 或访客编号，统计库不存 IP 地址、训练记录或对话。开启浏览器的「请勿追踪」或全球隐私控制后，不计入这些统计，也不记录预约渠道。')}</p>
+      <p>{t('On public pages of getboji.com (never in the Boji app, admin pages, or token links), we also offer optional Google Analytics 4. No request is sent to Google unless you click Accept, and Do Not Track or Global Privacy Control disables it automatically. Your choice is stored locally in your browser and can be changed or revoked anytime via “Analytics settings” in the footer (which reloads the page). When enabled, Google Analytics 4 uses analytics cookies to measure sanitized page paths (with blank referrer and only allowlisted campaign labels) and basic funnel actions (video play, demo, guide, and waitlist open/submission). Ads, Google Signals, ad personalization, and automatic form collection are disabled, and we never send user input, email addresses, feedback, AI preferences, or health records to Google.', '在 getboji.com 的公开页面上（不含波吉 App、管理后台或含令牌链接），我们还提供可选的 Google Analytics 4。未经你明确点击「同意」不会向 Google 发送任何请求，开启浏览器的「请勿追踪」或全球隐私控制时也会自动关闭。你的选择仅保存在本地浏览器中，可随时通过页脚的「统计设置」更改或撤回（将刷新页面生效）。启用后，Google Analytics 4 会使用分析 Cookie 仅统计脱敏页面路径（不含查询参数与来源网址，仅限白名单内的渠道标签）及基础漏斗事件（播放、体验、指南、打开与提交预约）。广告、Google Signals、个性化广告与表单自动收集均已关闭，绝不向 Google 发送用户输入、邮箱、卡点反馈、AI 偏好或健康记录。')}</p>
+    </section>
+    {zh ? <Zh /> : <En />}</article>
 </div>
 
 <style>
