@@ -132,11 +132,6 @@ private struct Panel: View {
         default: return linked ? "训练时，直接在波吉里提问。" : scanned ? "数字一致，就可以确认连接。" : "在 Personal Agent 右上角点扫一扫。"
         }
     }
-    func logo(_ id: String, size: CGFloat) -> some View {
-        asset(id).resizable().scaledToFit().padding(size * 0.15).frame(width: size,height: size)
-            .background(id == "codex" ? Color.indigo : id == "cursor" ? Color.black : Color.white).clipShape(RoundedRectangle(cornerRadius: size * 0.3))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.3).stroke(.black.opacity(0.06)))
-    }
     var body: some View {
         VStack(spacing: 0) {
             HStack { asset("logo").resizable().frame(width: 22,height: 22).clipShape(RoundedRectangle(cornerRadius: 5)); Text("波吉助手").bold() }
@@ -163,9 +158,9 @@ private struct Panel: View {
                     Label("助手运行中",systemImage:"circle.fill").font(.caption.bold())
                     Spacer(); Text("可在手机上管理连接").foregroundStyle(.secondary)
                 } else {
-                    ForEach(model.providers,id:\.self) { id in
-                        logo(id,size: 21).help(labels[id] ?? id).accessibilityLabel(labels[id] ?? id)
-                    }
+                    Text(model.providers.map { labels[$0] ?? $0 }.joined(separator: "  ·  "))
+                        .lineLimit(2).truncationMode(.tail).font(.callout.weight(.semibold))
+                        .help(model.providers.map { labels[$0] ?? $0 }.joined(separator: "、"))
                     Spacer()
                     if model.phase == "invite" || scanned {
                         TimelineView(.periodic(from:.now,by:1)) { context in
@@ -183,15 +178,18 @@ private struct Panel: View {
         if linked {
             VStack(alignment:.leading,spacing: 16) {
                 Text("可接手的 Agent").bold()
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 5), spacing: 12) {
-                    ForEach(model.providers,id:\.self) { id in
-                        let state = model.status[id] ?? ""
-                        let description = (labels[id] ?? id) + " · " + (states[state] ?? "检查中")
-                        logo(id,size:30)
-                            .overlay(alignment:.bottomTrailing) {
-                                Circle().fill(state == "ready" ? Color.green : .orange).frame(width:8,height:8)
-                                    .overlay(Circle().stroke(.white,lineWidth:2)).offset(x:1,y:1)
-                            }.help(description).accessibilityLabel(description)
+                ScrollView {
+                    VStack(spacing: 7) {
+                        ForEach(model.providers,id: \.self) { id in
+                            let state = model.status[id] ?? ""
+                            let description = (labels[id] ?? id) + " · " + (states[state] ?? "检查中")
+                            HStack {
+                                Text(labels[id] ?? id).font(.callout.weight(.semibold))
+                                Spacer()
+                                Circle().fill(state == "ready" ? Color.green : .gray).frame(width: 8, height: 8)
+                            }.padding(9).background(paper, in: RoundedRectangle(cornerRadius: 10))
+                                .help(description).accessibilityElement(children: .ignore).accessibilityLabel(description)
+                        }
                     }
                 }
                 Divider()

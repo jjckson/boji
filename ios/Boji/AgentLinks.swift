@@ -942,7 +942,6 @@ struct AgentConnectEditor: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(alignment: .top) {
-                                    AgentBrandGlyph(brand: brand, size: 38, circular: false)
                                     Spacer(minLength: 4)
                                     selectionDot(selected: selected)
                                 }
@@ -1881,7 +1880,7 @@ struct AgentProfileAvatar: View {
     }
 }
 
-// MARK: - Agent 专属字体、品牌矢量徽标与毛毡插画系统
+// MARK: - Agent 专属字体、文字头像与毛毡插画系统
 
 enum AgentType {
     static let editorialDisplay = BojiType.heroTitle
@@ -1936,48 +1935,6 @@ enum AgentBrand: String, CaseIterable, Identifiable {
         }
     }
 
-    var logoAssetName: String? {
-        switch self {
-        case .claude: "AgentLogoClaude"
-        case .gemini: "AgentLogoGemini"
-        case .chatgpt: "AgentLogoChatGPT"
-        case .cursor: "AgentLogoCursor"
-        case .codex: "AgentLogoCodex"
-        case .antigravity: "AgentLogoAntigravity"
-        case .deepseek: "AgentLogoDeepSeek"
-        case .grok: "AgentLogoGrokbot"
-        case .mascot: nil
-        }
-    }
-
-    var surface: Color {
-        switch self {
-        case .claude: Color(hex: 0xFFF7F2)
-        case .gemini: Color.white
-        case .chatgpt: Color(hex: 0x10A37F)
-        case .cursor: Color(hex: 0x141413)
-        case .codex: Color(hex: 0x4F46E5)
-        case .antigravity: Color.white
-        case .deepseek: Color.white
-        case .grok: BojiStyle.ink
-        case .mascot: Color(hex: 0xF4F3EE)
-        }
-    }
-
-    var ink: Color {
-        switch self {
-        case .claude: Color(hex: 0xD97757)
-        case .gemini: Color(hex: 0x4285F4)
-        case .chatgpt: Color.white
-        case .cursor: Color.white
-        case .codex: Color.white
-        case .antigravity: BojiStyle.ink
-        case .deepseek: Color(hex: 0x4D6BFE)
-        case .grok: BojiStyle.signal
-        case .mascot: BojiStyle.ink
-        }
-    }
-
     static func match(_ name: String) -> AgentBrand {
         let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if lower.contains("grok") { return .grok }
@@ -2005,50 +1962,17 @@ struct AgentBrandGlyph: View {
         self.brand = AgentBrand.match(name); self.size = size; self.circular = circular
     }
 
-    private var iconScale: CGFloat {
-        switch brand {
-        case .gemini, .antigravity, .claude, .deepseek: 0.68
-        case .chatgpt, .codex, .cursor: 0.62
-        case .grok: 0.7
-        case .mascot: 1.0
-        }
-    }
-
     var body: some View {
-        ZStack {
-            if circular {
-                Circle().fill(brand.surface)
+        Group {
+            if brand == .mascot {
+                Image("AgentEmptyWelcome").resizable().scaledToFill()
             } else {
-                RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(brand.surface)
-            }
-
-            if let asset = brand.logoAssetName, UIImage(named: asset) != nil {
-                Image(asset)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: size * iconScale, height: size * iconScale)
-            } else if UIImage(named: "AgentEmptyWelcome") != nil {
-                Image("AgentEmptyWelcome")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: size, height: size)
-                    .clipShape(circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)))
-            } else {
-                Image(systemName: "sparkles")
-                    .font(.system(size: size * 0.42, weight: .semibold))
-                    .foregroundStyle(brand.ink)
+                Text(String(brand.displayName.prefix(1))).font(.system(size: size * 0.46, weight: .semibold))
+                    .foregroundStyle(BojiStyle.ink).frame(width: size, height: size).background(BojiStyle.signal)
             }
         }
         .frame(width: size, height: size)
-        .overlay {
-            if circular {
-                Circle().strokeBorder(BojiStyle.ink.opacity(0.08), lineWidth: 0.8)
-            } else {
-                RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                    .strokeBorder(BojiStyle.ink.opacity(0.08), lineWidth: 0.8)
-            }
-        }
+        .clipShape(circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: size * 0.28)))
         .accessibilityHidden(true)
     }
 }

@@ -570,101 +570,120 @@ struct CollaborationRoutingHeader: View {
     private var box: CollaborationInbox { store.inbox }
     private var receiver: CollaborationRecipient? { recipients.first { $0.id == draft.assignedActorID } }
 
+    private func select(_ item: CollaborationRecipient) {
+        BojiHaptics.tick()
+        draft.assignedActorID = item.id
+        if !item.canPropose { draft.mode = "advice" }
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            Menu {
-                ForEach(recipients) { item in
-                    Button {
-                        BojiHaptics.tick()
-                        draft.assignedActorID = item.id
-                        if !item.canPropose { draft.mode = "advice" }
-                    } label: {
-                        let label = collaborationRecipientName(item, among: recipients)
-                        if item.id == draft.assignedActorID {
-                            Label(label, systemImage: "checkmark")
-                        } else {
-                            Text(label)
-                        }
+        VStack(alignment: .leading, spacing: 8) {
+            if recipients.contains(where: { $0.computerProvider != nil }) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: 10)], spacing: 10) {
+                    ForEach(recipients) { item in
+                        AgentNameButton(title: collaborationRecipientName(item, among: recipients),
+                                        selected: draft.assignedActorID == item.id) { select(item) }
+                            .accessibilityIdentifier("recipient_" + item.id)
                     }
                 }
-            } label: {
+                HStack {
+                    if let receiver { PickupLabel(recipient: receiver).font(.caption).foregroundStyle(BojiStyle.graphite) }
+                    Spacer()
+                    modeMenu
+                }
+            } else {
                 HStack(spacing: 8) {
-                    if let receiver {
-                        if let provider = receiver.computerProvider, let logo = computerAssets[provider] {
-                            Image("AgentLogo" + logo).resizable().scaledToFit().padding(4)
-                                .frame(width: 26, height: 26)
-                                .background(AgentBrand(rawValue: provider)?.surface ?? .white, in: Circle())
-                                .accessibilityHidden(true)
-                        } else {
-                            AgentBrandGlyph(name: receiver.name, size: 26, circular: true)
-                        }
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(collaborationRecipientName(receiver, among: recipients))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(BojiStyle.ink)
-                                .lineLimit(1)
-                            PickupLabel(recipient: receiver)
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(BojiStyle.graphite)
-                                .lineLimit(1)
-                        }
-                    } else {
-                        Image(systemName: "sparkles").font(.caption.bold()).foregroundStyle(BojiStyle.ink)
-                        Text("选择 Agent").font(.subheadline.weight(.semibold)).foregroundStyle(BojiStyle.ink)
-                    }
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(BojiStyle.graphite)
+                    recipientMenu
+                    Spacer(minLength: 4)
+                    modeMenu
                 }
-                .padding(.leading, 6)
-                .padding(.trailing, 11)
-                .frame(minHeight: 38)
-                .bojiSurface(.card, in: Capsule())
             }
+        }
+    }
 
-            .accessibilityIdentifier("collaborationRecipient")
+    private var recipientMenu: some View {
+        Menu {
+            ForEach(recipients) { item in
+                Button {
+                    select(item)
+                } label: {
+                    let label = collaborationRecipientName(item, among: recipients)
+                    if item.id == draft.assignedActorID {
+                        Label(label, systemImage: "checkmark")
+                    } else {
+                        Text(label)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if let receiver {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(collaborationRecipientName(receiver, among: recipients))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(BojiStyle.ink)
+                            .lineLimit(1)
+                        PickupLabel(recipient: receiver)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(BojiStyle.graphite)
+                            .lineLimit(1)
+                    }
+                } else {
+                    Image(systemName: "sparkles").font(.caption.bold()).foregroundStyle(BojiStyle.ink)
+                    Text("选择 Agent").font(.subheadline.weight(.semibold)).foregroundStyle(BojiStyle.ink)
+                }
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(BojiStyle.graphite)
+            }
+            .padding(.horizontal, 11)
+            .frame(minHeight: 38)
+            .bojiSurface(.card, in: Capsule())
+        }
 
-            Spacer(minLength: 4)
+        .accessibilityIdentifier("collaborationRecipient")
+    }
 
-            Menu {
+    private var modeMenu: some View {
+
+        Menu {
+            Button {
+                BojiHaptics.tick()
+                draft.mode = "advice"
+            } label: {
+                Label("只给建议", systemImage: draft.mode == "advice" ? "checkmark" : "text.bubble")
+            }
+            if receiver?.canPropose == true && draft.source != "meal" {
                 Button {
                     BojiHaptics.tick()
-                    draft.mode = "advice"
+                    draft.mode = "proposal"
                 } label: {
-                    Label("只给建议", systemImage: draft.mode == "advice" ? "checkmark" : "text.bubble")
+                    Label("提案需我确认", systemImage: draft.mode == "proposal" ? "checkmark" : "slider.horizontal.3")
                 }
-                if receiver?.canPropose == true && draft.source != "meal" {
-                    Button {
-                        BojiHaptics.tick()
-                        draft.mode = "proposal"
-                    } label: {
-                        Label("提案需我确认", systemImage: draft.mode == "proposal" ? "checkmark" : "slider.horizontal.3")
-                    }
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(draft.mode == "proposal" ? BojiStyle.signal : BojiStyle.graphite.opacity(0.45))
-                        .frame(width: 6, height: 6)
-                    Text(draft.mode == "proposal" ? "提案需我确认" : "只给建议")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(BojiStyle.ink)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(BojiStyle.graphite)
-                }
-                .padding(.horizontal, 11)
-                .frame(minHeight: 36)
-                .bojiSurface(
-                    draft.mode == "proposal"
-                        ? .accent
-                        : .card,
-                    in: Capsule()
-                )
             }
-            .accessibilityIdentifier("collaborationMode")
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(draft.mode == "proposal" ? BojiStyle.signal : BojiStyle.graphite.opacity(0.45))
+                    .frame(width: 6, height: 6)
+                Text(draft.mode == "proposal" ? "提案需我确认" : "只给建议")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BojiStyle.ink)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(BojiStyle.graphite)
+            }
+            .padding(.horizontal, 11)
+            .frame(minHeight: 36)
+            .bojiSurface(
+                draft.mode == "proposal"
+                    ? .accent
+                    : .card,
+                in: Capsule()
+            )
         }
+        .accessibilityIdentifier("collaborationMode")
     }
 }
 

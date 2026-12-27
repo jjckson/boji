@@ -77,7 +77,7 @@ async function checkFilm(page, lang, reduced, width) {
   await expect(player.locator('video')).toHaveAttribute('data-src', new RegExp('/workout-help-' + lang + '[.].*mp4$'));
   const launch = page.locator('.launch');
   await expect(launch.locator('h1')).toBeInViewport();
-  await expect(launch.locator('a[href="#waitlist"]')).toBeInViewport();
+  await expect(launch.locator('a[href="https://testflight.apple.com/join/88MrNG31"]')).toBeInViewport();
   await expect(launch.locator('img')).toHaveJSProperty('naturalWidth',960);
   await expect(launch.locator('a[href="#next-set"]')).toHaveCount(1);
   await expect(launch.locator('[data-play-film]')).toHaveCount(2);
@@ -131,7 +131,8 @@ async function checkFilm(page, lang, reduced, width) {
   await expect(sample.locator('li.done')).toHaveCount(3);
   await expect(sample.locator('[data-value]')).toHaveText('6');
   await expect(sample.locator('[data-after]')).toBeVisible();
-  await sample.locator('[data-after] a[href="#waitlist"]').click();
+  await expect(sample.locator('[data-after] a[href="https://testflight.apple.com/join/88MrNG31"]')).toBeVisible();
+  await page.locator('.sublinks a[href="#waitlist"]').click();
   await expect(page.locator('#join-email')).toBeFocused();
   await page.keyboard.press('Escape');
   await next.click();

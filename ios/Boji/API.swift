@@ -141,6 +141,7 @@ struct API {
     }
     func raw(_ path: String, method: String = "GET", body: Data? = nil, contentType: String = "application/json") async throws -> Data {
         var request = URLRequest(url: try url(path))
+        if path == "/v1/accounts/self" { request.cachePolicy = .reloadIgnoringLocalCacheData }
         request.httpMethod = method; request.httpBody = body; request.timeoutInterval = 20
         request.setValue("Bearer " + credentials.token, forHTTPHeaderField: "Authorization")
         // 没有请求体时不带 Content-Type：服务端会拒绝声明为 JSON 却为空的请求（例如 DELETE）。

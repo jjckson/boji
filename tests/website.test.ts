@@ -52,6 +52,8 @@ test('home, film and brand story share the same localized message', () => {
     const home = read(prefix + 'index.html');
     const story = read(prefix + 'story/index.html');
     assert.equal(home.includes('href="/downloads/Boji.zip"'), existsSync(join(dist, 'downloads/Boji.zip')));
+    assert.ok(home.includes('href="https://testflight.apple.com/join/88MrNG31"'));
+    assert.ok(home.includes('href="#waitlist"'));
     assert.ok(home.includes(headline));
     assert.ok(home.includes(hook) && home.includes(signature));
     assert.ok(story.includes(question));

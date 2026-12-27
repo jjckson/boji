@@ -18,19 +18,10 @@ await copyFile(
   new URL('assets/logo.png', publicDir),
 );
 
-// Sync 7 official AI brand logos directly from the iOS asset catalog.
-const brands = [
-  ['claude', 'AgentLogoClaude'],
-  ['chatgpt', 'AgentLogoChatGPT'],
-  ['cursor', 'AgentLogoCursor'],
-  ['codex', 'AgentLogoCodex'],
-  ['antigravity', 'AgentLogoAntigravity'],
-  ['deepseek', 'AgentLogoDeepSeek'],
-  ['gemini', 'AgentLogoGemini'],
-];
-for (const [slug, imageset] of brands) {
+const brands = ['claude', 'chatgpt', 'cursor', 'codex', 'antigravity', 'deepseek', 'gemini'];
+for (const slug of brands) {
   await copyFile(
-    new URL(`ios/Boji/Assets.xcassets/${imageset}.imageset/icon.png`, root),
+    new URL(`website/assets/brands/${slug}.png`, root),
     new URL(`assets/brands/${slug}.png`, publicDir),
   );
 }

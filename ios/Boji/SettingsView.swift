@@ -15,7 +15,7 @@ struct SettingsView: View {
                         settingsRow(
                             "账户设置与邮箱登录",
                             icon: "person.crop.circle",
-                            detail: store.isAccountLoggedIn ? (store.accountIdentity?.email ?? "已登录") : "未登录"
+                            detail: store.isAccountLoggedIn || store.restoringAccount ? (store.accountIdentity?.email ?? "已登录") : "未登录"
                         ) { AccountView() }
                             .accessibilityIdentifier("openAccountSettings")
                         Divider()

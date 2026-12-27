@@ -105,7 +105,7 @@ private struct ReplyLogo: View {
     let name: String
     var size: CGFloat = 32
     var body: some View {
-        AgentBrandGlyph(brand: name.lowercased().contains("codex") ? .chatgpt : .match(name), size: size, circular: false)
+        AgentBrandGlyph(name: name, size: size, circular: false)
     }
 }
 

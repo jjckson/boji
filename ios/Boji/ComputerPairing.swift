@@ -1,7 +1,7 @@
 import SwiftUI
 
-private let computerLabels = ["codex": "Codex", "antigravity": "Antigravity", "claude": "Claude Code", "cursor": "Cursor", "copilot": "GitHub Copilot", "opencode": "OpenCode", "kimi": "Kimi", "qwen": "Qwen Code", "dsh": "DeepSeek Harness", "gemini": "Gemini CLI", "grok_build": "Grok Build", "amp": "Amp", "droid": "Factory Droid", "pi": "Pi", "ccr": "Claude Code Router"]
-let computerAssets = ["codex": "Codex", "antigravity": "Antigravity", "claude": "Claude", "cursor": "Cursor", "copilot": "Copilot", "opencode": "OpenCode", "kimi": "Kimi", "qwen": "Qwen", "dsh": "DeepSeek", "gemini": "Gemini", "grok_build": "GrokBuild", "amp": "Amp", "droid": "Droid", "pi": "Pi", "ccr": "Ccr"]
+let computerLabels = ["codex": "Codex", "antigravity": "Antigravity", "claude": "Claude Code", "cursor": "Cursor", "copilot": "GitHub Copilot", "opencode": "OpenCode", "kimi": "Kimi", "qwen": "Qwen Code", "dsh": "DeepSeek Harness", "gemini": "Gemini CLI", "grok_build": "Grok Build", "amp": "Amp", "droid": "Factory Droid", "pi": "Pi", "ccr": "Claude Code Router"]
+
 
 private struct ComputerInvitation: Decodable {
     let name, check, scope: String
@@ -24,32 +24,48 @@ private struct ComputerGrid: View {
     var choose: (String) -> Void
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 14) {
-            ForEach(providers.filter { computerAssets[$0] != nil }, id: \.self) { id in
-                let on = selected.contains(id)
-                let shape = RoundedRectangle(cornerRadius: 14)
-                Button { choose(id) } label: {
-                    Image("AgentLogo" + (computerAssets[id] ?? ""))
-                        .resizable().scaledToFit().padding(7)
-                        .frame(maxWidth: 46, minHeight: 46, maxHeight: 46)
-                        .background(AgentBrand(rawValue: id)?.surface ?? .white, in: shape)
-                        .overlay(shape.strokeBorder(on && states.isEmpty ? BojiStyle.signal : BojiStyle.line, lineWidth: on ? 2 : 1))
-                        .overlay(alignment: .bottomTrailing) {
-                            if let ready = states[id] {
-                                Circle().fill(ready ? Color.green : .orange).frame(width: 10, height: 10)
-                                    .overlay(Circle().stroke(.white, lineWidth: 2))
-                            } else if on {
-                                Image(systemName: "checkmark").font(.caption.bold())
-                                    .frame(width: 20, height: 20).background(BojiStyle.signal, in: Circle())
-                                    .overlay(Circle().stroke(.white, lineWidth: 2)).offset(x: 2, y: 3)
-                            }
-                        }
-                }
-                .buttonStyle(.plain).accessibilityIdentifier("computer_" + id)
-                .accessibilityLabel(computerLabels[id] ?? id)
-                .accessibilityValue(states[id].map { $0 ? "在线" : "请检查 Mac" } ?? (on ? "已选" : "未选"))
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: 10)], spacing: 10) {
+            ForEach(providers.filter { computerLabels[$0] != nil }, id: \.self) { id in
+                AgentNameButton(title: computerLabels[id] ?? id, selected: selected.contains(id),
+                                ready: states[id]) { choose(id) }
+                    .accessibilityIdentifier("computer_" + id)
             }
-        }.padding(16).background(.white, in: RoundedRectangle(cornerRadius: 20))
+        }
+    }
+}
+
+struct AgentNameButton: View {
+    let title: String
+    let selected: Bool
+    var ready: Bool? = nil
+    let action: () -> Void
+
+    var body: some View {
+        let active = selected && ready == nil
+        let shape = RoundedRectangle(cornerRadius: 14)
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title).font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if let ready {
+                    Circle().fill(ready ? Color.green : .gray).frame(width: 10, height: 10)
+                } else if active {
+                    Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(BojiStyle.ink)
+                        .frame(width: 20, height: 20).background(BojiStyle.signal, in: Circle())
+                } else {
+                    Circle().strokeBorder(BojiStyle.graphite.opacity(0.45)).frame(width: 18, height: 18)
+                }
+            }
+            .foregroundStyle(active ? BojiStyle.chalk : BojiStyle.ink)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(active ? BojiStyle.ink : BojiStyle.card, in: shape)
+            .overlay(shape.strokeBorder(active ? Color.clear : BojiStyle.line))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain).accessibilityLabel(title)
+        .accessibilityValue(ready.map { $0 ? "在线" : "请检查 Mac" } ?? (selected ? "已选" : "未选"))
     }
 }
 
@@ -85,7 +101,7 @@ struct ComputerOffers: View {
                 do {
                     let result = try await api.get("/v1/computers/offers", as: [Offer].self)
                     guard !Task.isCancelled else { return }
-                    offers = result.filter { $0.providers.contains { computerAssets[$0] != nil } }
+                    offers = result.filter { $0.providers.contains { computerLabels[$0] != nil } }
                     attempt += 1
                     try await Task.sleep(for: .seconds(attempt < 5 && offers.isEmpty ? 2 : 10))
                 } catch {
@@ -243,7 +259,7 @@ struct ComputerPairing: View {
         VStack(alignment: .leading, spacing: 10) {
             if done { Label(info.name, systemImage: "laptopcomputer").font(.headline) }
             ComputerGrid(providers: info.providers.filter { !done || selected.contains($0) },
-                         selected: selected, states: Dictionary(connected.map { ($0.provider, $0.ready) }, uniquingKeysWith: { _, last in last })) { name in
+                         selected: selected, states: Dictionary(connected.map { ($0.provider, $0.online && $0.ready) }, uniquingKeysWith: { _, last in last })) { name in
                 if !selected.insert(name).inserted { selected.remove(name) }
             }.disabled(approved || busy)
         }

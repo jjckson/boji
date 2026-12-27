@@ -45,11 +45,6 @@ struct OpenAgentButton: View {
             }
         } label: {
             HStack(spacing: 14) {
-                if provider == .muse {
-                    Text("M").font(.title3.bold()).foregroundStyle(Color(hex: 0x714BEC))
-                        .frame(width: 40, height: 40)
-                        .background(Color(hex: 0xEFEBFF), in: RoundedRectangle(cornerRadius: 13))
-                } else { AgentBrandGlyph(name: provider.title, size: 40, circular: false) }
                 Text(provider.title).font(.headline)
                 Spacer()
                 Image(systemName: "arrow.up.right").font(.body.weight(.semibold))

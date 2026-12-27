@@ -5,8 +5,8 @@ const {t,zh,url} = locale(Astro.url.pathname);
 ---
 <dialog id="waitlist" aria-labelledby="join-title" data-lenis-prevent>
   <button type="button" class="dismiss" aria-label={t('Close','关闭')}>×</button>
-  <span class="tag">BOJI　/　TESTFLIGHT</span>
-  <h2 id="join-title">{t('Join the iPhone beta waitlist','预约 iPhone 内测')}</h2>
+  <span class="tag">BOJI　/　CLOUD</span>
+  <h2 id="join-title">{t('Join the Boji Cloud waitlist','预约波吉云服务')}</h2>
   <form action="/api/waitlist" method="post" data-lang={zh?'zh':'en'}>
     <p>{t('Leave your email so we can reach you when spots open.','留下邮箱，方便我们在开放名额时联系你。')}</p>
     <label for="join-email">{t('Email address','邮箱地址')}</label>
@@ -27,10 +27,10 @@ const {t,zh,url} = locale(Astro.url.pathname);
     </details>
     <p role="alert"></p>
     <button class="btn" type="submit">{t('Join the waitlist','确认预约')} <span>→</span></button>
-    <small>{t('Beta contact and signup analytics. ','用于内测联系与预约统计。')}<a href={url('privacy')+'#beta-privacy'} target="_blank" rel="noopener">{t('Privacy policy','隐私说明')} ↗</a></small>
+    <small>{t('Cloud beta invitations and signup analytics. ','用于云服务内测联系与预约统计。')}<a href={url('privacy')+'#beta-privacy'} target="_blank" rel="noopener">{t('Privacy policy','隐私说明')} ↗</a></small>
   </form>
   <div class="success" hidden tabindex="-1" role="status">
-    <p>{t('You’re on the list. We’ll use this email for beta invitations. You don’t need to send us anything.','你的邮箱已登记。开放名额后，我们会通过邮箱联系你，无需再发邮件。')}</p>
+    <p>{t('You’re on the list. We’ll use this email for Boji Cloud beta invitations. You don’t need to send us anything.','你的邮箱已登记。云服务开放名额后，我们会通过邮箱联系你，无需再发邮件。')}</p>
     <a class="btn signal" href={url('start')+'#connect'}>{t('Try the getting started guide','先体验新手指南')} →</a>
     <button class="btn outline" type="button">{t('Done','完成')} ✓</button>
   </div>

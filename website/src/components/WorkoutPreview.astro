@@ -1,5 +1,5 @@
 ---
-import { locale } from '../lib/i18n';
+import { locale, testFlight } from '../lib/i18n';
 const { t, url } = locale(Astro.url.pathname);
 const items = [
   [t('Pulldowns · logged', '高位下拉 · 已完成'), t('2 sets', '2 组')],
@@ -36,7 +36,7 @@ const items = [
     <button class="btn outline" data-keep>{t('Keep plan', '保留原安排')}</button>
   </div>
   <div class="after-demo" data-after hidden>
-    <a class="btn light" href="#waitlist">{t('Join iPhone beta waitlist','预约 iPhone 内测')} ↗</a>
+    <a class="btn light" href={testFlight}>{t('Join TestFlight','直接加入 TestFlight')} ↗</a>
     <a href={url('start')+'?mode=demo#connect'}>{t('Try with your AI','用你的 AI 试连')} →</a>
   </div>
   <small>{t('Interactive example · No changes to your data', '交互演示 · 不会改动你的训练记录')}</small>
