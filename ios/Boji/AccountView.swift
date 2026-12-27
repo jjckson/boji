@@ -129,6 +129,8 @@ struct AccountView: View {
                         Text("删除账号会永久清除云端与本机的全部训练、饮食、体重记录、照片和 Agent 连接，无法恢复。")
                             .font(.caption).foregroundStyle(BojiStyle.graphite)
                     }
+                } else if store.restoringAccount {
+                    AccountRestoration()
                 } else if challenge == nil {
                     emailPage
                 } else {
@@ -137,7 +139,7 @@ struct AccountView: View {
                 ErrorNotice(message: error)
             }.padding(24).padding(.top, store.isAccountLoggedIn ? 0 : 32)
         }.scrollDismissesKeyboard(.interactively).pageCanvas()
-            .navigationTitle(store.isAccountLoggedIn ? "账户设置" : challenge == nil ? "邮箱登录" : "输入验证码")
+            .navigationTitle(store.isAccountLoggedIn || store.restoringAccount ? "账户设置" : challenge == nil ? "邮箱登录" : "输入验证码")
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(challenge != nil && !store.isAccountLoggedIn)
             .toolbar {
@@ -148,7 +150,7 @@ struct AccountView: View {
                     }
                 }
             }
-            .task { await load(); if !store.isAccountLoggedIn { editing = challenge == nil ? .email : .code } }
+            .task { await load(); if !store.isAccountLoggedIn && !store.restoringAccount { editing = challenge == nil ? .email : .code } }
             .onChange(of: photo) { _, item in Task { await loadPhoto(item) } }
             .onChange(of: name) { _, _ in saved = false }
             .onChange(of: code) { _, value in
@@ -386,17 +388,18 @@ struct AccountView: View {
         checkingCapabilities = true
         defer { checkingCapabilities = false; loaded = true }
         do {
-            let caps = try await api.get("/v1/accounts/capabilities", as: AccountCapabilities.self)
-            emailEnabled = caps.emailEnabled
-            humanVerificationRequired = caps.humanVerificationRequired ?? false
             error = nil
             if store.credentials != nil {
                 do {
                     try await store.loadAccountIdentity()
                 } catch let apiError as APIError where apiError.status == 401 {
-                    store.disconnect()
                     self.error = "当前登录状态已失效，请重新用邮箱验证码登录。"
                 }
+            }
+            if !store.isAccountLoggedIn {
+                let caps = try await api.get("/v1/accounts/capabilities", as: AccountCapabilities.self)
+                emailEnabled = caps.emailEnabled
+                humanVerificationRequired = caps.humanVerificationRequired ?? false
             }
             name = store.accountIdentity?.displayName ?? ""
             avatar = store.accountIdentity?.avatar
@@ -465,7 +468,7 @@ struct AccountView: View {
     }
     private func logout() async {
         busy = true; defer { busy = false }
-        do { try await store.logoutAccount(); challenge = nil; email = ""; error = nil }
+        do { try await store.logoutAccount(); challenge = nil; email = ""; error = nil; await load() }
         catch { self.error = error.localizedDescription }
     }
     private func deleteAccount() async {
@@ -533,25 +536,65 @@ struct AccountAvatar: View {
     }
 }
 
+struct AccountRestoration: View {
+    @Environment(AppStore.self) private var store
+    var body: some View {
+        VStack(spacing: 12) {
+            if let email = store.accountIdentity?.email { Text(email).font(.headline) }
+            if store.identityUnavailable {
+                Text("暂时无法验证账户，训练记录保留在本机。").font(.subheadline)
+                Button("重新连接") { Task { try? await store.loadAccountIdentity() } }
+            } else {
+                ProgressView("正在恢复登录")
+            }
+        }.frame(maxWidth: .infinity).padding()
+    }
+}
+
 extension AppStore {
     func loadAccountIdentity() async throws {
         guard let current = credentials, current.loginAccountID != "" else { return }
-        let identity: AccountIdentity
-        do {
-            identity = try await API(credentials: current).get("/v1/accounts/self", as: AccountIdentity.self)
-        } catch {
-            if credentials?.token == current.token, (error as? APIError)?.status == 401 { verifiedOwner = nil }
-            throw error
+        if let request = identityRequest { return try await request.value }
+        identityUnavailable = false
+        // Share the request across launch, sync and navigation. Leaving a tab must not cancel restoration.
+        let request = Task { @MainActor in
+            defer { if credentials?.token == current.token { identityRequest = nil } }
+            do {
+                let api = API(credentials: current)
+                let identity: AccountIdentity
+                do {
+                    identity = try await api.get("/v1/accounts/self", as: AccountIdentity.self)
+                } catch let error as URLError where [.networkConnectionLost, .timedOut, .cannotConnectToHost].contains(error.code) {
+                    try await Task.sleep(for: .milliseconds(450))
+                    identity = try await api.get("/v1/accounts/self", as: AccountIdentity.self)
+                }
+                try Task.checkCancellation()
+                try acceptIdentity(identity, for: current)
+            } catch {
+                guard credentials?.token == current.token else { throw CancellationError() }
+                if (error as? APIError)?.status == 401 {
+                    disconnect()
+                } else {
+                    identityUnavailable = true
+                }
+                throw error
+            }
         }
+        identityRequest = request
+        try await request.value
+    }
+
+    private func acceptIdentity(_ identity: AccountIdentity, for current: Credentials) throws {
         guard credentials?.id == current.id, credentials?.token == current.token,
               credentials?.baseURL == current.baseURL else { return }
         guard !(identity.email?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) else {
             verifiedOwner = nil
+            if current.loginAccountID != nil { disconnect() }
             return
         }
         let retained = UserDefaults.standard.string(forKey: "bojiRetainedAccountID")
         guard current.permitsLogin(identity.accountID, retained: retained) else {
-            verifiedOwner = nil
+            disconnect()
             throw APIError(message: "当前账号与本机资料不一致，未上传任何记录。请登录原账号。")
         }
         verifiedOwner = identity.accountID
@@ -586,10 +629,25 @@ extension AppStore {
     }
     func logoutAccount() async throws {
         guard let api, accountIdentity?.email != nil else { return }
+        guard !signingOut else { return }
+        signingOut = true
+        defer { signingOut = false }
+        for _ in 0..<300 {
+            if !syncBusy { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        guard credentials?.token == api.credentials.token else { return }
         guard !syncBusy else { throw APIError(message: "正在同步，请稍后退出。") }
-        retryFailedUploads(); await sync()
-        guard pending.isEmpty, conflicts.isEmpty else { throw APIError(message: "请先同步本机修改并处理冲突，再退出登录。") }
+        if !pending.isEmpty || attachments.contains(where: { !$0.uploaded }) {
+            retryFailedUploads()
+            await syncRecords()
+        }
+        guard credentials?.token == api.credentials.token else { return }
+        guard pending.isEmpty, conflicts.isEmpty, !attachments.contains(where: { !$0.uploaded }) else {
+            throw APIError(message: "请先同步本机修改并处理冲突，再退出登录。")
+        }
         _ = try await api.send("/v1/accounts/logout", body: EmptyBody(), as: OKResponse.self)
+        guard credentials?.token == api.credentials.token else { return }
         disconnect() // Keep local records and retained account ownership. Agent grants remain untouched.
     }
     func deleteAccount() async throws {

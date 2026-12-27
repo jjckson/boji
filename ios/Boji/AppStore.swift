@@ -12,15 +12,28 @@ import SwiftData
     let inbox = CollaborationInbox()
     var credentials: Credentials? {
         didSet {
+            identityRequest?.cancel()
+            identityRequest = nil
+            identityUnavailable = false
             verifiedOwner = nil
             inbox.bind(credentials?.id)
         }
     }
     // Never authorize uploads with an identity restored from defaults or a pairing token alone.
+    @ObservationIgnored var identityRequest: Task<Void, Error>?
+    var identityUnavailable = false
     var verifiedOwner: String?
+    // A locally matched email session may show a pending state, never grant API access.
+    var restoringAccount: Bool {
+        guard !isAccountLoggedIn, let owner = credentials?.loginAccountID, !owner.isEmpty,
+              owner == accountIdentity?.accountID, owner == UserDefaults.standard.string(forKey: "bojiRetainedAccountID")
+        else { return false }
+        return accountIdentity?.email?.isEmpty == false
+    }
     var accountIdentity: AccountIdentity?
     var serviceStatus: ServiceStatus?
     var syncBusy = false
+    var signingOut = false
     private var syncAgain = false
     var lastSync: Date?
     var connectionMessage = ""
@@ -343,6 +356,11 @@ import SwiftData
         }
     }
     func sync() async {
+        guard !signingOut else { return }
+        await syncRecords()
+    }
+
+    func syncRecords() async {
         guard let current = credentials, current.loginAccountID != "", !pairingBusy else { return }
         if syncBusy { syncAgain = true; return }
         syncBusy = true
@@ -461,7 +479,7 @@ import SwiftData
             await refreshWorkoutProposals(api)
             Task { [api] in await inbox.refresh(self, api: api) }
         } catch {
-            if (error as? APIError)?.status == 401 { verifiedOwner = nil }
+            if credentials?.token == current.token, (error as? APIError)?.status == 401 { verifiedOwner = nil }
             if context.hasChanges { context.rollback(); reload() }
             let message = (error as? APIError)?.message ?? "暂时无法连接，修改已保存在本机。"
             if connectionMessage != message { connectionMessage = message }

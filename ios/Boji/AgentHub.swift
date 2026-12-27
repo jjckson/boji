@@ -290,6 +290,8 @@ struct AgentHome: View {
                     ErrorNotice(message: error)
                 }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 24)
                     .accessibilityElement(children: .contain).accessibilityIdentifier("agentActivity")
+            } else if store.restoringAccount {
+                AccountRestoration()
             } else {
                 PersonalAgentConnectionContent().padding(18)
             }

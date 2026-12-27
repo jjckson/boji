@@ -100,7 +100,7 @@ private struct ProfileHomeContent: View {
                                     Text(sinceLabel(first)).font(.system(size: 15, weight: .semibold).width(.condensed)).tracking(1)
                                         .foregroundStyle(BojiStyle.graphite)
                                 }
-                                if store.isAccountLoggedIn, let boundEmail = store.accountIdentity?.email {
+                                if store.isAccountLoggedIn || store.restoringAccount, let boundEmail = store.accountIdentity?.email {
                                     HStack(spacing: 4) {
                                         Text(boundEmail).font(.caption).foregroundStyle(BojiStyle.graphite).lineLimit(1)
                                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(BojiStyle.graphite)
@@ -146,7 +146,7 @@ private struct ProfileHomeContent: View {
                         icon: "arrow.triangle.2.circlepath", warn: !store.conflicts.isEmpty) { SettingsView() }
                         .accessibilityIdentifier("settings")
                 }.overlay(alignment: .top) { Rectangle().fill(BojiStyle.line).frame(height: 1) }
-                Text("波吉 0.1 · 今天比昨天更了解自己").font(.caption).foregroundStyle(BojiStyle.graphite)
+                Text("波吉 \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0") · 今天比昨天更了解自己").font(.caption).foregroundStyle(BojiStyle.graphite)
                     .frame(maxWidth: .infinity, alignment: .center)
             }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 32)
         }.scrollBounceBehavior(.always)
