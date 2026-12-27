@@ -1,6 +1,6 @@
 ---
 import { existsSync } from 'node:fs';
-import { locale, waitlist } from '../lib/i18n';
+import { locale, testFlight } from '../lib/i18n';
 const hasMacDownload = existsSync('public/downloads/Boji.zip');
 const { zh, t, url } = locale(Astro.url.pathname);
 ---
@@ -12,7 +12,7 @@ const { zh, t, url } = locale(Astro.url.pathname);
       <h1 id="promise">{zh ? <>为你，也为<br/>你的 AI 而生。</> : <>Built for you<br/>and your AI.</>}</h1>
       <p>{t('Log your sets in Boji. Connect your own AI to review workouts and suggest changes you can approve.', '用波吉记录训练，让常用的 AI 帮你复盘。计划怎么改，由你确认。')}</p>
       <div class="choices">
-        <a class="btn" href={waitlist}>{t('Join the waitlist','预约 TestFlight')} <span aria-hidden="true">↗</span></a>
+        <a class="btn" href={testFlight}>{t('Join TestFlight','直接加入 TestFlight')} <span aria-hidden="true">↗</span></a>
         <a class="play-film" href="#film" data-play-film="0">
           <svg viewBox="0 0 24 24" width="23" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.6" stroke="currentColor" stroke-width="1.8"/><path d="M10 7.5v9l7-4.5z" fill="currentColor"/></svg>
           {t('Watch film','看短片')} <small>00:27</small>

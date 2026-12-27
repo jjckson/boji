@@ -1,5 +1,5 @@
 ---
-import { locale, waitlist } from '../lib/i18n';
+import { locale, testFlight, waitlist } from '../lib/i18n';
 import { scenarios } from '../data/scenarios';
 import { exerciseCount } from '../data/generated.json';
 import { tools } from '../data/mcp-tools';
@@ -26,8 +26,9 @@ const { t, url } = locale(Astro.url.pathname);
         {t('5-min self-host quickstart', '5 分钟快速自部署')} →
       </a>
       <span aria-hidden="true">·</span>
+      <a class="wait" href={testFlight}>{t('Join TestFlight', '直接加入 TestFlight')} ↗</a>
       <a class="wait" href={waitlist}>
-        {t('TestFlight / Cloud waitlist', '预约 TestFlight / 云服务')} ↗
+        {t('Cloud waitlist', '预约云服务')} ↗
       </a>
     </div>
     <div class="brand-strip" aria-label={t('Compatible AI agents', '兼容的 AI 助手')}>

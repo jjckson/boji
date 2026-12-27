@@ -1,6 +1,6 @@
 ---
 import Waitlist from '../components/Waitlist.astro';
-import {locale, waitlist} from '../lib/i18n';
+import {locale, testFlight} from '../lib/i18n';
 import growth from '../data/growth.json';
 import {demoMcpUrl} from '../data/connections';
 const {t,url}=locale(Astro.url.pathname);
@@ -49,7 +49,7 @@ const paths=[
  link:url('docs')+'#agents',cta:t('Technical setup','查看技术文档')}
 ];
 const qa=[
- [t('How do I install the beta?','怎么安装内测版？'),t('Join the waitlist first. Registration does not grant immediate access. Once invited, install Apple’s TestFlight on an iPhone running iOS 18 or later. Open the invitation on that iPhone, accept it and install Boji.','先在官网预约，提交邮箱不会立即获得安装资格。收到邀请后，在 iOS 18 或以上的 iPhone 安装 Apple 的 TestFlight，用这台手机打开邀请，接受后安装 Boji。')],
+ [t('How do I install the beta?','怎么安装内测版？'),t('Install Apple’s TestFlight on your iPhone, then tap “Join TestFlight” on this page. Accept the invitation and install Boji.','在 iPhone 上安装 Apple 的 TestFlight，再点本页的「直接加入 TestFlight」。接受邀请后即可安装波吉。')],
  [t('Can I create a plan or import old logs?','怎么建计划或导入旧记录？'),t('Go to Training → + → New plan. Name the plan, add training days, exercises and set targets, then save. To import Strong or Hevy CSV, sign in and open Profile → Settings & Sync → Import & Export. Check the preview before confirming.','点「训练 → ＋ → 新建计划」，填计划名称，设置训练日、动作和每组目标，点「保存计划」。导入 Strong 或 Hevy 的 CSV 需要登录，在「我的 → 设置与同步 → 导入与导出」选择文件，先预览再确认。')],
  [t('I received an invitation but no approval prompt.','生成邀请后，为什么手机没有弹窗？'),t('The assistant has to start authorization. Check that its server field contains the full personal URL, not the public demo. Reopen Personal Agent and check pending approvals. Delete an expired, used or exposed invitation and create a fresh one.','外部助手需要先发起授权。确认服务器栏里是完整的个人邀请地址，没有用公开试玩地址。回「Personal Agent」查看待确认事项。邀请已用、过期或外泄时，请撤销后重新生成。')],
  [t('I only see demo data, or the number of sets is wrong.','能连接，但读到的组数不对？'),t('Check sync status in Profile → Settings & Sync. Use the same account and service on both sides. Check workout permissions and start a fresh chat with the personal connector enabled. Never share your invitation to troubleshoot.','在「我的 → 设置与同步」确认上传已完成。核对两端是同一账户和服务，确认授权包含训练记录，再开一个启用个人连接的新对话。排查时不要分享邀请地址。')],
@@ -62,8 +62,8 @@ const qa=[
   <div>
    <span class="tag">{t('GET STARTED','新手指南')}</span>
    <h1>{t('One set.','先记一组，')}<br/>{t('One question.','再问一句。')}</h1>
-   <p>{t('Try asking about a set with sample data. No login or AI connection needed for this walkthrough.','拿一组示例数据试试训练求助。还没收到内测邀请，或者没连 AI，也能先体验。')}</p>
-   <div class="links"><a class="btn" href="#connect">{t('Connect my AI','连接我的 AI')} ↓</a><a class="text-link" href={waitlist}>{t('Join waitlist','预约内测')} ↗</a></div>
+   <p>{t('Try asking about a set with sample data. No login or AI connection needed for this walkthrough.','拿一组示例数据试试训练求助。还没安装波吉或连接 AI，也能先体验。')}</p>
+   <div class="links"><a class="btn" href="#connect">{t('Connect my AI','连接我的 AI')} ↓</a><a class="text-link" href={testFlight}>{t('Join TestFlight','直接加入 TestFlight')} ↗</a></div>
   </div>
   <div class="practice" id="sample">
    <div class="spread"><strong>{t('Lat pulldown','高位下拉')}</strong><small>{t('Try it here','模拟体验')}</small></div>
@@ -164,7 +164,7 @@ const qa=[
  <section class="faq" id="install">
   <h2>{t('Before your next set','常见问题')}</h2>
   {qa.map(([q,a],i)=><details><summary>{q}</summary><p>{a}</p>
-    {i===0&&<div class="links"><a class="text-link" href={waitlist}>{t('Join waitlist','预约内测')} ↗</a><a target="_blank" rel="noreferrer" href="https://testflight.apple.com/">{t('TestFlight help','TestFlight 使用说明')} ↗</a></div>}
+    {i===0&&<div class="links"><a class="text-link" href={testFlight}>{t('Join TestFlight','直接加入 TestFlight')} ↗</a><a target="_blank" rel="noreferrer" href="https://testflight.apple.com/">{t('TestFlight help','TestFlight 使用说明')} ↗</a></div>}
    </details>)}
  </section>
  <section class="feedback">
